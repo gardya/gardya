@@ -136,3 +136,16 @@ test('config: blocks of applications installed later are added, the rest is left
   assert.deepEqual(mergeMissing({ configFile: cfg, extraFile: extra }).added, []);
   fs.rmSync(d, { recursive: true, force: true });
 });
+
+test('check on a new box: no budget in Actual yet is a warning, not a failure', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bxk-'));
+  fs.mkdirSync(path.join(d, 'user-files'));
+  fs.writeFileSync(path.join(d, 'privacy.json'), JSON.stringify({ documents: { allowed_types: [], untyped: 'deny' } }));
+  fs.writeFileSync(path.join(d, 'hearthold.json'), JSON.stringify({ actual: { files: path.join(d, 'user-files'), budget: null }, privacy: 'privacy.json' }));
+  const cli = new URL('../src/cli.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'check', '--config', path.join(d, 'hearthold.json')], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /WARNING: budget: no budget in Actual yet/);
+  fs.rmSync(d, { recursive: true, force: true });
+});

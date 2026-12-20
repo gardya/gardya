@@ -90,8 +90,12 @@ async function main(argv) {
     console.log(cfg.notify.enabled ? `notify: on, ${cfg.notify.format}, titles ${cfg.notify.titles ? 'sent' : 'hidden'}, URL set` : 'notify: off');
     console.log(cfg.triage.enabled ? `triage: on, model "${cfg.llm?.model ?? 'demo'}", documents without a type ${cfg.triage.untyped === 'send' ? 'SENT' : 'not sent'}, ${cfg.triage.max_docs_per_day} documents / ${cfg.triage.max_tokens_per_day} tokens a day` : 'triage: off');
     if (sources.finances) { // open the budget now, so that a wrong folder or budget name shows up before serving
-      const s = await sources.finances.snapshot();
-      console.log(`budget OK — "${s.budget}", data as of ${s.updated || 'unknown'}, ${new Set(s.rows.map((r) => r.month)).size} months`);
+      let s = null;
+      try { s = await sources.finances.snapshot(); } catch (e) {
+        if (!/^actual: no budget file/.test(e.message)) throw e;
+        console.log('WARNING: budget: no budget in Actual yet (fine on a new installation: create one in Actual, Hearthold will find it)');
+      }
+      if (s) console.log(`budget OK — "${s.budget}", data as of ${s.updated || 'unknown'}, ${new Set(s.rows.map((r) => r.month)).size} months`);
     }
     console.log(JSON.stringify(cfg.policy.describe(), null, 2));
     return;
