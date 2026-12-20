@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.7.0-alpha.1] - 2026-12-20
+
+La box installe aussi les agendas, le budget et les abonnements, reliés à Hearthold.
+
 ### Ajouté
 - Box : **agendas (Radicale), budget (Actual) et abonnements (Wallos)**, installés et reliés à Hearthold (`--apps` pour choisir). Radicale : compte du foyer avec un premier agenda, compte `hearthold` en lecture seule ; Actual : mot de passe du serveur choisi par la box ; Hearthold lit les fichiers d'Actual et la base de Wallos en lecture seule. Une application ajoutée plus tard est ajoutée à la configuration existante sans la modifier. `box secrets show agenda|budget`. Voir docs/box.md.
 
