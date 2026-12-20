@@ -8,6 +8,9 @@ import { createHttpServer } from './http.mjs';
 import { envSuffix, ambiguities } from './members.mjs';
 import { memberReport, exitPlan, formatReport, formatPlan } from './exit.mjs';
 import { serveStdio } from './stdio.mjs';
+import { runTriage, formatTriage, FakeLlm } from './triage.mjs';
+import { Llm } from './llm.mjs';
+import { isDate } from './dates.mjs';
 import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
 
 const HELP = `${NAME} ${VERSION} — household data for your AI assistant, with privacy rules enforced in code.
@@ -19,6 +22,7 @@ Usage:
   ${NAME} audit [N] --config FILE                  show the last N audit entries (default 20)
   ${NAME} member report ID [--json] --config FILE  what is attributed to a household member (no contents)
   ${NAME} member remove ID [--json] --config FILE  exit plan for a member who leaves: writes nothing anywhere
+  ${NAME} triage [--since DATE] [--json] --config FILE  AI triage of new Paperless documents: proposals only, nothing written
   ${NAME} token                                    print a new random access token
 
 Secrets (environment, or NAME_FILE pointing to a file):
@@ -27,6 +31,7 @@ Secrets (environment, or NAME_FILE pointing to a file):
   ${ENV_PREFIX}PAPERLESS_TOKEN   Paperless API token of a read-only user
   ${ENV_PREFIX}TOKEN_<ID>        bearer token of a household member (see docs/membres.md)
   ${ENV_PREFIX}CALENDAR_TOKEN_<ID>  calendar key of a member (optional; their own deadlines only)
+  ${ENV_PREFIX}LLM_KEY           API key of the model provider used by the triage (optional for a local model)
 
 Docs: ${HOMEPAGE}`;
 
@@ -34,7 +39,7 @@ const log = (m) => process.stderr.write(`[${NAME}] ${m}\n`);
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -45,6 +50,7 @@ async function main(argv) {
   if (cmd === 'token') return console.log(crypto.randomBytes(32).toString('base64url'));
 
   const cfg = loadConfig({ file, demo });
+  for (const w of cfg.warnings) log(`WARNING: ${w}`);
 
   if (cmd === 'check') {
     const { tools, sources } = buildApp(cfg, { log });
@@ -55,6 +61,7 @@ async function main(argv) {
         + `, calendar ${secret('CALENDAR_TOKEN' + envSuffix(m.id)) ? 'set' : 'off'}; data assigned to nobody: ${cfg.household.unassigned}`);
     }
     if (cfg.household.members.length) for (const w of await ambiguities(sources)) console.log(`WARNING: ${w}`);
+    console.log(cfg.triage.enabled ? `triage: on, model "${cfg.llm?.model ?? 'demo'}", documents without a type ${cfg.triage.untyped === 'send' ? 'SENT' : 'not sent'}, ${cfg.triage.max_docs_per_day} documents / ${cfg.triage.max_tokens_per_day} tokens a day` : 'triage: off');
     if (sources.finances) { // open the budget now, so that a wrong folder or budget name shows up before serving
       const s = await sources.finances.snapshot();
       console.log(`budget OK — "${s.budget}", data as of ${s.updated || 'unknown'}, ${new Set(s.rows.map((r) => r.month)).size} months`);
@@ -69,6 +76,16 @@ async function main(argv) {
     const report = await memberReport(sources, cfg.household, id, cfg.audit.file ? audit : null);
     const out = action === 'report' ? report : exitPlan(report, { configFile: file });
     console.log(values.json ? JSON.stringify(out, null, 2) : action === 'report' ? formatReport(out) : formatPlan(out));
+    return;
+  }
+  if (cmd === 'triage') {
+    if (!cfg.triage.enabled) throw new Error('triage is disabled: set triage.enabled to true (see docs/triage.md)');
+    if (values.since && !isDate(values.since)) throw new Error('--since: a date such as 2026-12-01');
+    const { audit, sources: { documents } } = buildApp(cfg, { log });
+    const llm = demo ? new FakeLlm() : new Llm(cfg.llm);
+    const r = await runTriage({ documents, policy: cfg.policy, triage: cfg.triage, llm, stateDir: demo ? null : cfg.triage.state_dir, audit, since: values.since || null });
+    console.log(values.json ? JSON.stringify(r, null, 2) : formatTriage(r, cfg.triage));
+    if (r.refused) process.exit(3);
     return;
   }
   if (cmd === 'audit') {

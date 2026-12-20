@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+- `gardya triage` : triage IA des nouveaux papiers Paperless, **en proposition seulement** (rien n'est écrit). Titre générique, type, correspondant et échéance proposés pour les champs vides. N'importe quelle API compatible OpenAI (`llm.url`, `llm.model`, `GARDYA_LLM_KEY`), sans modèle imposé. Types refusés, « date seule », `block_patterns` et `triage.never_send` jamais envoyés ; documents sans type non envoyés par défaut ; texte masqué et tronqué ; correspondants proposés limités à ceux des types autorisés. Réponse validée (listes existantes, dates plausibles, titres propres). Plafonds par jour en documents et en jetons, estimation et coût affichés. Aucun appel réseau en démo. Voir docs/triage.md.
+
 ## [0.3.0-alpha.1] - 2026-12-20
 
 Les membres du foyer : chacun son jeton et son périmètre, et un plan de sortie propre quand quelqu'un s'en va.

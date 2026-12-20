@@ -4,6 +4,8 @@ import path from 'node:path';
 import { ENV_PREFIX } from './meta.mjs';
 import { Policy } from './privacy.mjs';
 import { parseMembers } from './members.mjs';
+import { parseTriage } from './triage.mjs';
+import { checkLlmUrl } from './llm.mjs';
 
 const DEFAULTS = {
   paperless: null, // { url, public_url? }
@@ -18,6 +20,8 @@ const DEFAULTS = {
   audit: { file: null }, // JSON Lines; null = standard error only
   http: { host: '127.0.0.1', port: 8765, allowed_origins: [] },
   calendar: { name: 'Échéances', past_days: 30, future_days: 400 },
+  triage: {}, //      AI triage of new documents (gardya triage), see docs/triage.md
+  llm: null, //       { url, model, timeout_s? }: any OpenAI-compatible API, for the triage only
 };
 
 /** Read a secret from NAME or from the file named by NAME_FILE (Docker secrets). */
@@ -57,6 +61,19 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
     cfg.shared = h.shared;
   }
   cfg.policy = new Policy(cfg.privacy);
+  cfg.warnings = [];
+  cfg.triage = parseTriage(raw.triage);
+  if (demo && !file) cfg.triage.enabled = true; // with a fake model: the demo never calls one
+  if (cfg.triage.enabled && !demo) {
+    if (!cfg.paperless) throw new Error('triage.enabled needs paperless');
+    if (!cfg.llm?.url || !cfg.llm?.model) throw new Error('triage.enabled needs llm.url and llm.model (no default model is imposed)');
+    cfg.llm.key = secret('LLM_KEY', env);
+    const { warning } = checkLlmUrl(cfg.llm.url, { hasKey: !!cfg.llm.key });
+    if (warning) cfg.warnings.push(warning);
+    cfg.llm.timeout_s ??= 30;
+    if (!(Number.isInteger(cfg.llm.timeout_s) && cfg.llm.timeout_s >= 5 && cfg.llm.timeout_s <= 600)) throw new Error('llm.timeout_s: integer in 5..600');
+  }
+  cfg.triage.state_dir = path.resolve(base, cfg.triage.state_dir);
   cfg.household = parseMembers(cfg.members, cfg.shared, cfg.members_unassigned);
 
   if (!demo) {
