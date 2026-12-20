@@ -84,7 +84,7 @@ ACTPW=$(cat "$BOX/secrets/actual_password")
 curl -fsS "${CA[@]}" -H 'Content-Type: application/json' -d "{\"loginMethod\":\"password\",\"password\":\"$ACTPW\"}" "https://$IP:8446/account/login" | grep -q '"token"' \
   || fail "Actual does not accept the server password set by the box"
 spend=$(mcp spending_by_category '{}' || true)
-echo "$spend" | grep -q 'no budget file' || fail "Hearthold on an empty Actual: $spend"
+echo "$spend" | grep -q 'unavailable right now' || fail "Hearthold on an empty Actual: $spend"  # details stay in the logs, not for the model
 ok "budget: server password set by the box, Hearthold waits for a first budget"
 
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "https://$IP:8447/")
