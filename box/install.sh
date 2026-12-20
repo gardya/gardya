@@ -474,6 +474,7 @@ start() {
   mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold" \
     "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos"
   chown "$RADICALE_UID:$RADICALE_UID" "$DATA_DIR/radicale"
+  chown -R "$HEARTHOLD_UID:$HEARTHOLD_UID" "$DATA_DIR/actual"
   [ -e "$DATA_DIR/$MARKER" ] || printf 'Data of the Hearthold box. « box uninstall --purge » deletes the folders of its applications here.\n' > "$DATA_DIR/$MARKER"
   chmod 755 "$DATA_DIR"
   owned_by_hearthold "$DATA_DIR/hearthold"

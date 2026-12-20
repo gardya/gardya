@@ -121,6 +121,8 @@ services:
     <<: *common
     image: ${IMG_ACTUAL}
     profiles: [actual]
+    # Same unprivileged user as Hearthold, which reads the budget files through a read-only mount (Actual keeps them private)
+    user: "1000:1000"
     environment:
       ACTUAL_PORT: "5006"
     volumes:
