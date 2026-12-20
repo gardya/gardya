@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# box: day-to-day commands of the Hearthold box (installed in /usr/local/bin by install.sh).
+set -euo pipefail
+BOX_DIR=${BOX_DIR:-/opt/hearthold-box}
+[ -f "$BOX_DIR/state.env" ] || { echo "no box in $BOX_DIR (install it with install.sh)" >&2; exit 1; }
+# shellcheck disable=SC1091
+. "$BOX_DIR/state.env"
+compose() { docker compose --project-directory "$BOX_DIR" -f "$BOX_DIR/compose.yaml" --env-file "$BOX_DIR/.env" "$@"; }
+
+usage() {
+  cat <<'EOF'
+box status                     health, address and version of each application
+box up | down                  start or stop everything (data is kept)
+box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
+box secrets show APP           show a password or token (paperless, hearthold), on this terminal only
+box uninstall [--purge]        remove the box; keeps the data and secrets unless --purge
+EOF
+}
+
+url_of() { case "$1" in caddy) echo "$URL_HOME" ;; paperless) echo "$URL_PAPERLESS" ;; hearthold) echo "$URL_HEARTHOLD" ;; *) echo "" ;; esac; }
+
+status() {
+  printf '%-22s %-10s %-34s %s\n' SERVICE STATE ADDRESS VERSION
+  compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.Image}}' | sort | while IFS='|' read -r svc state health image; do
+    local ref=${image%@*} tag; tag=${ref##*:}
+    printf '%-22s %-10s %-34s %s\n' "$svc" "${health:-$state}" "$(url_of "$svc")" "$tag"
+  done
+}
+
+secrets_show() {
+  case "${1:-}" in
+    paperless) printf 'Paperless %s\n  user: admin\n  password: %s\n' "$URL_PAPERLESS" "$(cat "$BOX_DIR/secrets/paperless_admin_password")" ;;
+    hearthold) printf 'Hearthold %s\n  token (Authorization: Bearer …): %s\n' "$URL_HEARTHOLD" "$(cat "$BOX_DIR/secrets/hearthold_token")" ;;
+    *) echo "box secrets show paperless|hearthold" >&2; exit 2 ;;
+  esac
+}
+
+uninstall() {
+  [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box uninstall" >&2; exit 1; }
+  local purge=0; [ "${1:-}" = --purge ] && purge=1
+  compose down --remove-orphans
+  rm -f /usr/local/bin/box
+  if [ "$purge" = 1 ]; then
+    printf 'This DELETES all the data of the box (%s) and its secrets (%s). Type « supprimer » to confirm: ' "$DATA_DIR" "$BOX_DIR/secrets"
+    local a; read -r a || a=""
+    [ "$a" = supprimer ] || { echo "nothing deleted"; exit 1; }
+    rm -rf -- "$DATA_DIR" "$BOX_DIR"
+    echo "box and data deleted"
+  else
+    echo "box stopped and removed; data kept in $DATA_DIR, secrets and settings in $BOX_DIR (install.sh again finds them)"
+  fi
+}
+
+case "${1:-}" in
+  status) status ;;
+  up) compose up -d --wait ;;
+  down) compose down ;;
+  logs) shift; compose logs --tail 100 "$@" ;;
+  secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
+  uninstall) shift; uninstall "$@" ;;
+  ''|-h|--help|help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

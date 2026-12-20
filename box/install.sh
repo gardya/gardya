@@ -1,0 +1,407 @@
+#!/usr/bin/env bash
+# Hearthold box: household applications and Hearthold on one machine, in one command.
+#   sudo ./install.sh                      questions, then installation
+#   sudo ./install.sh --yes                default answers (installs Docker if missing)
+#   ./install.sh --dry-run --install-dir /tmp/box --ip 192.168.1.10    files only, no Docker, no root
+# Re-running it is safe: secrets, data and the Hearthold configuration already there are kept.
+set -euo pipefail
+umask 077
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+INSTALL_DIR=/opt/hearthold-box
+DATA_DIR=/srv/hearthold-box
+DOMAIN=""
+BOX_LANG=""
+BOX_IP=""
+YES=0
+DRY=0
+INSTALL_DOCKER=ask
+HEARTHOLD_IMAGE=""
+APPS="paperless"          # Paperless is the first source of Hearthold; other applications come in later versions
+HEARTHOLD_UID=1000           # user « node » of the Hearthold image
+
+usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; cat <<'EOF'
+Options:
+  --yes                  default answers, no questions
+  --data-dir DIR         where the data goes (default /srv/hearthold-box)
+  --domain NAME          your own domain (HTTPS certificates from Let's Encrypt); without it: local certificates
+  --lang fr|en           language of the starter document types (default: from the system locale)
+  --no-install-docker    never install Docker (stop if it is missing)
+  --dry-run              write the files only (no root, no Docker); with --install-dir and --ip
+  --install-dir DIR      where the box files go (default /opt/hearthold-box)
+  --ip ADDRESS           address of the box on the local network (default: detected)
+  --hearthold-image IMAGE   Hearthold image to use instead of the pinned one (tests)
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --yes|-y) YES=1 ;;
+    --dry-run) DRY=1 ;;
+    --data-dir) DATA_DIR=${2:?}; shift ;;
+    --install-dir) INSTALL_DIR=${2:?}; shift ;;
+    --domain) DOMAIN=${2:?}; shift ;;
+    --lang) BOX_LANG=${2:?}; shift ;;
+    --ip) BOX_IP=${2:?}; shift ;;
+    --no-install-docker) INSTALL_DOCKER=no ;;
+    --hearthold-image) HEARTHOLD_IMAGE=${2:?}; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+say()  { printf '%s\n' "$*"; }
+step() { printf '\n== %s\n' "$*"; }
+warn() { printf 'WARNING: %s\n' "$*" >&2; }
+die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+ask_yn() { # question default(y|n) → 0 for yes
+  local q=$1 def=$2 a
+  if [ "$YES" = 1 ] || [ ! -t 0 ]; then [ "$def" = y ]; return; fi
+  read -r -p "$q [$([ "$def" = y ] && echo O/n || echo o/N)] " a || a=""
+  a=${a:-$def}; case "$a" in [oOyY]*) return 0 ;; *) return 1 ;; esac
+}
+compose() { docker compose --project-directory "$INSTALL_DIR" -f "$INSTALL_DIR/compose.yaml" --env-file "$INSTALL_DIR/.env" "$@"; }
+
+# ---------------------------------------------------------------- 1. host checks (nothing is changed before they pass)
+check_host() {
+  step "Checking the machine"
+  [ "$(id -u)" = 0 ] || die "run it as root: sudo $0"
+  [ -r /etc/os-release ] || die "unknown system: Debian 12/13 or Ubuntu 22.04/24.04 expected"
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  local major=${VERSION_ID%%.*}
+  case "${ID:-}" in
+    debian) [ "${major:-0}" -ge 12 ] 2>/dev/null || die "$PRETTY_NAME is too old: Debian 12 or later" ; say "system: $PRETTY_NAME" ;;
+    ubuntu) [ "${major:-0}" -ge 22 ] 2>/dev/null || die "$PRETTY_NAME is too old: Ubuntu 22.04 or later" ; say "system: $PRETTY_NAME" ;;
+    *) case " ${ID_LIKE:-} " in
+         *" debian "*|*" ubuntu "*) warn "$PRETTY_NAME is not tested (Debian 12+ or Ubuntu 22.04+ are)"; ask_yn "Continue anyway?" n || exit 1 ;;
+         *) die "$PRETTY_NAME is not supported: Debian 12+ or Ubuntu 22.04+" ;;
+       esac ;;
+  esac
+  case "$(uname -m)" in x86_64|aarch64) say "architecture: $(uname -m)" ;; *) die "architecture $(uname -m) is not supported (amd64 or arm64)" ;; esac
+
+  local ram_mb need=3072
+  ram_mb=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)
+  [ "$ram_mb" -ge 1800 ] || die "${ram_mb} MB of memory: 2 GB at least, 3 GB with Paperless"
+  [ "$ram_mb" -ge "$need" ] || warn "${ram_mb} MB of memory, ${need} MB advised with Paperless: it will be slow"
+  say "memory: ${ram_mb} MB"
+
+  check_disk
+  check_ports
+  check_docker
+  if command -v timedatectl >/dev/null && [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" != yes ]; then
+    warn "the clock is not synchronised (timedatectl): certificates and two-factor codes need the right time"
+  fi
+}
+
+existing_parent() { local d=$1; while [ ! -e "$d" ]; do d=$(dirname "$d"); done; printf '%s' "$d"; }
+
+check_disk() {
+  local p avail_gb fs root_fs
+  p=$(existing_parent "$DATA_DIR")
+  avail_gb=$(df -P -BG "$p" | awk 'NR==2 {gsub("G","",$4); print $4}')
+  fs=$(df -P "$p" | awk 'NR==2 {print $1}')
+  root_fs=$(df -P / | awk 'NR==2 {print $1}')
+  if [ "$fs" = "$root_fs" ] && [ "$avail_gb" -lt 100 ]; then
+    warn "$DATA_DIR is on the system disk with ${avail_gb} GB free: papers and photos will fill it"
+    local others
+    others=$(df -P -BG -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs 2>/dev/null | awk -v r="$root_fs" 'NR>1 && $1!=r && $6!="/" && $6!~"^/boot" {gsub("G","",$4); print $6" ("$4" GB free)"}')
+    if [ -n "$others" ]; then
+      say "Other disks:"; printf '  %s\n' "$others" | nl -w2 -s'. '
+      if [ "$YES" = 0 ] && [ -t 0 ]; then
+        local n mount
+        read -r -p "Number of the disk to use, or Enter to keep $DATA_DIR: " n || n=""
+        if [ -n "$n" ]; then
+          mount=$(printf '%s\n' "$others" | sed -n "${n}p" | awk '{print $1}')
+          [ -n "$mount" ] || die "no disk number $n"
+          DATA_DIR="$mount/hearthold-box"; say "data: $DATA_DIR"
+          p=$(existing_parent "$DATA_DIR"); avail_gb=$(df -P -BG "$p" | awk 'NR==2 {gsub("G","",$4); print $4}')
+        fi
+      fi
+    fi
+  fi
+  [ "$avail_gb" -ge 20 ] || die "${avail_gb} GB free for $DATA_DIR: 20 GB at least"
+  say "data: $DATA_DIR (${avail_gb} GB free)"
+}
+
+check_ports() {
+  local p line
+  for p in 80 443 8443 8444; do
+    line=$(ss -Hltnp "sport = :$p" 2>/dev/null | head -1)
+    [ -z "$line" ] && continue
+    case "$line" in *docker-proxy*) [ -f "$INSTALL_DIR/.env" ] && continue ;; esac   # our own Caddy, on a re-run
+    die "port $p is already used ($(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)): the box needs 80, 443, 8443 and 8444"
+  done
+  say "ports 80, 443, 8443, 8444: free"
+}
+
+check_docker() {
+  if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then say "docker: $(docker --version | cut -d, -f1), $(docker compose version --short)"; return; fi
+  [ "$INSTALL_DOCKER" = no ] && die "Docker with the compose plugin is needed: https://docs.docker.com/engine/install/"
+  ask_yn "Docker is not installed. Install it from Docker's official repository?" y || die "Docker is needed: https://docs.docker.com/engine/install/"
+  install_docker
+}
+
+install_docker() {
+  step "Installing Docker (official repository)"
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  local distro=$ID; case " ${ID_LIKE:-} " in *" ubuntu "*) distro=ubuntu ;; esac
+  apt-get update -qq
+  apt-get install -y -qq ca-certificates curl >/dev/null
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL "https://download.docker.com/linux/$distro/gpg" -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+  printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\n' \
+    "$(dpkg --print-architecture)" "$distro" "${UBUNTU_CODENAME:-$VERSION_CODENAME}" > /etc/apt/sources.list.d/docker.list
+  chmod 644 /etc/apt/sources.list.d/docker.list
+  apt-get update -qq
+  apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
+  systemctl enable --now docker >/dev/null 2>&1 || true
+  docker compose version >/dev/null || die "Docker was installed but « docker compose » does not work"
+}
+
+# ---------------------------------------------------------------- 2. settings
+settings() {
+  if [ -z "$BOX_LANG" ]; then case "${LC_ALL:-${LANG:-}}" in fr*) BOX_LANG=fr ;; *) BOX_LANG=en ;; esac; fi
+  case "$BOX_LANG" in fr*) BOX_LANG=fr ;; *) BOX_LANG=en ;; esac
+  TZ_NAME=$( { timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || true; } | head -1)
+  TZ_NAME=${TZ_NAME:-UTC}
+  if [ -z "$BOX_IP" ]; then BOX_IP=$( { ip -4 route get 1.1.1.1 2>/dev/null || true; } | awk '{for (i=1;i<NF;i++) if ($i=="src") print $(i+1)}' | head -1); fi
+  [ -n "$BOX_IP" ] || die "cannot find the address of this machine on the local network: give it with --ip"
+  if [ -n "$DOMAIN" ]; then
+    URL_HOME="https://$DOMAIN"; URL_PAPERLESS="https://paperless.$DOMAIN"; URL_HEARTHOLD="https://hearthold.$DOMAIN/mcp"
+  else
+    URL_HOME="https://$BOX_IP"; URL_PAPERLESS="https://$BOX_IP:8443"; URL_HEARTHOLD="https://$BOX_IP:8444/mcp"
+  fi
+  while read -r name image _; do
+    case "$name" in ''|'#'*) continue ;; esac
+    printf -v "IMG_$name" '%s' "$image"
+  done < "$HERE/versions.lock"
+  [ -n "$HEARTHOLD_IMAGE" ] && IMG_HEARTHOLD=$HEARTHOLD_IMAGE
+  return 0
+}
+
+# ---------------------------------------------------------------- 3. secrets: generated once, files in mode 600, never shown
+gen_secret() { # name [bytes]
+  local f="$INSTALL_DIR/secrets/$1"
+  [ -s "$f" ] && return 0
+  head -c "${2:-32}" /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > "$f"
+  chmod 600 "$f"
+}
+
+secrets() {
+  step "Secrets"
+  mkdir -p "$INSTALL_DIR/secrets"; chmod 700 "$INSTALL_DIR/secrets"
+  gen_secret paperless_db_password
+  gen_secret paperless_secret_key 48
+  gen_secret paperless_admin_password 18
+  gen_secret hearthold_token
+  [ -e "$INSTALL_DIR/secrets/paperless_chat_ro" ] || : > "$INSTALL_DIR/secrets/paperless_chat_ro"
+  chmod 600 "$INSTALL_DIR/secrets/"*
+  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro"
+  say "in $INSTALL_DIR/secrets (mode 600); « box secrets show paperless » shows the administrator password"
+}
+
+owned_by_hearthold() { [ "$DRY" = 1 ] || chown "$HEARTHOLD_UID:$HEARTHOLD_UID" "$@"; }
+
+# ---------------------------------------------------------------- 4. files
+render() {
+  step "Files"
+  mkdir -p "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold/config"
+  cp "$HERE/compose.yaml" "$INSTALL_DIR/compose.yaml"
+  cp "$HERE/versions.lock" "$INSTALL_DIR/versions.lock"
+  cp "$HERE/lib/paperless-chat-ro.py" "$INSTALL_DIR/lib/"
+  cp "$HERE/box" "$INSTALL_DIR/box"; chmod 755 "$INSTALL_DIR/box"
+
+  cat > "$INSTALL_DIR/.env" <<EOF
+# Written by install.sh: no secret here (they are in secrets/). Re-run install.sh rather than editing.
+COMPOSE_PROFILES=$APPS
+DATA_DIR=$DATA_DIR
+TZ=$TZ_NAME
+BOX_LANG=$BOX_LANG
+BOX_IP=$BOX_IP
+BOX_DOMAIN=$DOMAIN
+PAPERLESS_URL=$URL_PAPERLESS
+PAPERLESS_ALLOWED_HOSTS=$(printf '%s' "$URL_PAPERLESS" | sed -E 's#^https?://([^:/]+).*#\1#'),paperless,localhost
+PAPERLESS_OCR_LANGUAGE=$([ "$BOX_LANG" = fr ] && echo fra+eng || echo eng)
+IMG_CADDY=$IMG_CADDY
+IMG_POSTGRES=$IMG_POSTGRES
+IMG_REDIS=$IMG_REDIS
+IMG_PAPERLESS=$IMG_PAPERLESS
+IMG_TIKA=$IMG_TIKA
+IMG_GOTENBERG=$IMG_GOTENBERG
+IMG_HEARTHOLD=$IMG_HEARTHOLD
+EOF
+
+  cat > "$INSTALL_DIR/state.env" <<EOF
+BOX_VERSION=0.6.0-dev
+APPS="$APPS"
+DATA_DIR=$DATA_DIR
+URL_HOME=$URL_HOME
+URL_PAPERLESS=$URL_PAPERLESS
+URL_HEARTHOLD=$URL_HEARTHOLD
+INSTALLED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+EOF
+
+  if [ -n "$DOMAIN" ]; then
+    cat > "$INSTALL_DIR/caddy/Caddyfile" <<EOF
+# Written by install.sh. Certificates from Let's Encrypt: the names must point to this box and port 80 be reachable.
+$DOMAIN {
+	root * /srv/home
+	file_server
+}
+paperless.$DOMAIN {
+	reverse_proxy paperless:8000
+}
+hearthold.$DOMAIN {
+	reverse_proxy hearthold:8765
+}
+EOF
+  else
+    cat > "$INSTALL_DIR/caddy/Caddyfile" <<EOF
+# Written by install.sh. No domain: certificates from the box's own authority (tls internal); its root
+# certificate is offered on the home page, to install once on each device.
+{
+	skip_install_trust
+	default_sni $BOX_IP
+}
+https://$BOX_IP:443, https://localhost:443 {
+	tls internal
+	root * /srv/home
+	file_server
+}
+https://$BOX_IP:8443 {
+	tls internal
+	reverse_proxy paperless:8000
+}
+https://$BOX_IP:8444 {
+	tls internal
+	reverse_proxy hearthold:8765
+}
+EOF
+  fi
+  render_home
+
+  # Blocks of the Hearthold configuration that only the box knows; merged by « hearthold init --extra ».
+  printf '{\n  "paperless": { "public_url": "%s" }\n}\n' "$URL_PAPERLESS" > "$INSTALL_DIR/hearthold/extra.json"
+  chmod 644 "$INSTALL_DIR/compose.yaml" "$INSTALL_DIR/.env" "$INSTALL_DIR/state.env" "$INSTALL_DIR/caddy/Caddyfile" "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/lib/"*
+  chmod 755 "$INSTALL_DIR" "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
+  owned_by_hearthold "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
+  say "in $INSTALL_DIR"
+}
+
+render_home() {
+  local cert=""
+  [ -z "$DOMAIN" ] && cert=$(cat <<'EOF'
+<section>
+<h2>Install the certificate of the box (once per device)</h2>
+<p>Without it, browsers warn that the connection is not private. <a href="hearthold-box-root.crt" download>Download the certificate</a>, then:</p>
+<ul>
+<li><b>Android</b>: Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.</li>
+<li><b>iPhone, iPad</b>: open the file, Settings → Profile downloaded → Install; then Settings → General → About → Certificate trust settings → turn it on.</li>
+<li><b>Windows</b>: double-click → Install certificate → Local machine → Trusted Root Certification Authorities.</li>
+<li><b>macOS</b>: double-click (Keychain Access) → the certificate → Trust → Always trust.</li>
+</ul>
+</section>
+EOF
+)
+  cat > "$INSTALL_DIR/home/index.html" <<EOF
+<!DOCTYPE html>
+<html lang="$BOX_LANG">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hearthold box</title>
+<style>body{font-family:system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#1d2b2a}
+a.app{display:block;padding:1rem;margin:.5rem 0;border:1px solid #cdd8d6;border-radius:.6rem;text-decoration:none;color:inherit}
+a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}</style></head>
+<body>
+<h1>Hearthold box</h1>
+<a class="app" href="$URL_PAPERLESS"><b>Paperless</b><small>Household papers: scan, search, deadlines</small></a>
+<a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
+$cert
+<p><small>No automatic backup yet (version 0.7): copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.</small></p>
+</body></html>
+EOF
+  chmod 644 "$INSTALL_DIR/home/index.html"
+}
+
+# ---------------------------------------------------------------- 5. start and wire
+start() {
+  step "Starting (the first time takes a few minutes: images to download)"
+  mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold"
+  chmod 755 "$DATA_DIR"
+  owned_by_hearthold "$DATA_DIR/hearthold"
+  compose pull -q --policy missing   # an image already there (a local test build) is not pulled again
+  compose up -d --wait paperless
+  say "paperless: up"
+}
+
+wire() {
+  step "Wiring Hearthold"
+  # Read-only account « chat-ro » and its token: written straight into the secret file, never shown.
+  local tmp="$INSTALL_DIR/secrets/.paperless_chat_ro.tmp"
+  local errlog="$INSTALL_DIR/wire-paperless.log"
+  # « docker exec » skips the image's entrypoint, which turns the *_FILE variables into values: do it here, in the container,
+  # as root (the secret files are root's, mode 600), then run Django as the « paperless » user so no file becomes root's.
+  # shellcheck disable=SC2016
+  local PAPERLESS_SHELL='export PAPERLESS_SECRET_KEY="$(cat "$PAPERLESS_SECRET_KEY_FILE")" PAPERLESS_DBPASS="$(cat "$PAPERLESS_DBPASS_FILE")" BOX_ADMIN_PASSWORD="$(cat /run/secrets/paperless_admin_password)"; if command -v s6-setuidgid >/dev/null; then exec s6-setuidgid paperless python3 manage.py shell; else exec setpriv --reuid=paperless --regid=paperless --init-groups python3 manage.py shell; fi'
+  { compose exec -T paperless bash -c "$PAPERLESS_SHELL" < "$INSTALL_DIR/lib/paperless-chat-ro.py" 2> "$errlog" || true; } \
+    | sed -n 's/^HEARTHOLD_BOX_TOKEN //p' > "$tmp"
+  if [ ! -s "$tmp" ]; then rm -f "$tmp"; tail -20 "$errlog" >&2; die "could not create the read-only Paperless account"; fi
+  rm -f "$errlog"
+  mv "$tmp" "$INSTALL_DIR/secrets/paperless_chat_ro"; chmod 600 "$INSTALL_DIR/secrets/paperless_chat_ro"
+  owned_by_hearthold "$INSTALL_DIR/secrets/paperless_chat_ro"
+  say "paperless: administrator « admin » and read-only account « chat-ro »"
+
+  # Starter document types and deadline fields, then the Hearthold configuration from what Paperless now says.
+  compose run --rm --no-deps -T --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_PAPERLESS_ADMIN_PASSWORD_FILE=/run/box/admin_password \
+    -v "$INSTALL_DIR/secrets/paperless_admin_password:/run/box/admin_password:ro" hearthold box-wire paperless
+  if [ -s "$INSTALL_DIR/hearthold/config/hearthold.json" ]; then
+    say "hearthold: configuration already there, kept (delete $INSTALL_DIR/hearthold/config to regenerate it)"
+  else
+    compose run --rm --no-deps -T -v "$INSTALL_DIR/hearthold:/out" hearthold \
+      init --yes --paperless-url http://paperless:8000 --out /out --extra /out/extra.json --no-env
+    chmod 644 "$INSTALL_DIR/hearthold/config/"*.json
+  fi
+  owned_by_hearthold -R "$INSTALL_DIR/hearthold"
+  compose up -d --wait
+  # The certificate of the box's authority, offered on the home page (it is public).
+  if [ -z "$DOMAIN" ]; then
+    local crt="$DATA_DIR/caddy/caddy/pki/authorities/local/root.crt"
+    for _ in $(seq 1 30); do [ -s "$crt" ] && break; sleep 1; done
+    if [ -s "$crt" ]; then install -m 644 "$crt" "$INSTALL_DIR/home/hearthold-box-root.crt"; else warn "Caddy's root certificate not found yet: re-run install.sh"; fi
+  fi
+  compose run --rm --no-deps -T hearthold check --config /config/hearthold.json | sed -n '1,3p;/WARNING/p'
+}
+
+summary() {
+  install -m 755 "$INSTALL_DIR/box" /usr/local/bin/box
+  cat <<EOF
+
+The box is ready.
+  Home page      $URL_HOME   (links to everything$([ -z "$DOMAIN" ] && echo ", and the certificate to install on your devices"))
+  Paperless      $URL_PAPERLESS   user « admin », password: box secrets show paperless
+  Hearthold (MCP)   $URL_HEARTHOLD   token: box secrets show hearthold
+  State          box status
+
+No automatic backup yet (version 0.7): copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.
+To remove the box and keep the data: box uninstall
+EOF
+}
+
+main() {
+  if [ "$DRY" = 1 ]; then
+    settings; secrets; render
+    say "dry run: files written in $INSTALL_DIR, nothing started"
+    return
+  fi
+  check_host
+  settings
+  secrets
+  render
+  start
+  wire
+  summary
+}
+
+main

@@ -1,0 +1,9 @@
+# Images of the box, pinned by digest (multi-architecture index: amd64 and arm64).
+# Format: NAME IMAGE@DIGEST  # source. Moved forward by box/scripts/pin.sh, through a reviewed pull request.
+CADDY      docker.io/library/caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0                 # https://hub.docker.com/_/caddy (official image)
+POSTGRES   docker.io/library/postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325             # https://hub.docker.com/_/postgres (official image)
+REDIS      docker.io/library/redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2                 # https://hub.docker.com/_/redis (official image)
+PAPERLESS  ghcr.io/paperless-ngx/paperless-ngx:3.6.2@sha256:c73251886e7a45378371a3995a8dd29868e2e0473b02caf8c1da40f24df52628        # https://github.com/paperless-ngx/paperless-ngx
+TIKA       docker.io/apache/tika:3.3.3.0@sha256:326b238b37904c94ff61fed87afe0af72e6a29fa715933b10af97b7d56f1d4cb                    # https://hub.docker.com/r/apache/tika (Apache)
+GOTENBERG  docker.io/gotenberg/gotenberg:8@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996                  # https://github.com/gotenberg/gotenberg
+HEARTHOLD     ghcr.io/hearthold-app/hearthold:0.5.0-alpha.1@sha256:a4292c4471bddd54785442ad0076bf574cc322465e9782f55b8ec28185604d6b  # this repository
