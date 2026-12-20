@@ -93,7 +93,8 @@ subs=$(mcp list_subscriptions '{}')
 echo "$subs" | grep -q 'total_per_month_eur' || fail "Hearthold cannot read the Wallos database: $subs"
 ok "subscriptions: Wallos up, Hearthold reads its database (read-only)"
 
-box status | grep -q '^paperless .*healthy' || fail "box status"
+st=$(box status 2>&1 || true)
+echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
 ok "box status"
 
 # Local network only: a client from a public address (a Docker network in TEST-NET-3) is cut off by Caddy.
