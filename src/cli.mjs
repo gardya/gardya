@@ -43,6 +43,8 @@ Secrets (environment, or NAME_FILE pointing to a file):
 Docs: ${HOMEPAGE}`;
 
 const log = (m) => process.stderr.write(`[${NAME}] ${m}\n`);
+// Output piped into « head » or a pager that quits: stop quietly instead of crashing.
+process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); throw e; });
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
