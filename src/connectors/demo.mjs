@@ -76,3 +76,15 @@ export class DemoCalendar {
       .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
   }
 }
+
+/** Photos of the fictional household: matched on keywords (the real connector uses Immich smart search). */
+export class DemoPhotos {
+  async search({ query, from, to, size }) {
+    const words = query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+    return load().photos.map((p) => ({ p, score: words.filter((w) => p.keywords.includes(w)).length }))
+      .filter(({ p, score }) => score > 0 && (!from || rel(p.taken_in_days) >= from) && (!to || rel(p.taken_in_days) <= to))
+      .sort((a, b) => b.score - a.score).slice(0, size)
+      .map(({ p }) => ({ id: p.id, type: p.type || 'photo', taken: `${rel(p.taken_in_days)} 15:04`, city: p.city || null, country: p.country || null,
+        people: p.people || [], archived: !!p.archived, hidden: false, favorite: !!p.favorite, link: `https://photos.example.org/photos/${p.id}` }));
+  }
+}

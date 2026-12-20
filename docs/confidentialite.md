@@ -42,6 +42,18 @@ Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes insc
 - `balances` : `true` ajoute l'outil `account_balances` (solde de chaque compte ouvert, au jour près). Désactivé par défaut.
 - `max_months` : profondeur d'historique accessible, de 1 à 24 mois.
 
+## Photos (Immich)
+
+```json
+"photos": { "show_place": true, "show_people": false, "include_archived": false, "max_results": 12 }
+```
+
+- **Aucune image n'est jamais envoyée** à l'IA : elle reçoit la date, le type (photo ou vidéo) et un lien que vous ouvrez vous-même. Jamais la légende, les coordonnées GPS, l'appareil ni le nom du fichier (souvent parlant : « passeport.jpg »).
+- `show_place` : la ville et le pays (pas l'adresse). `show_people` : les noms des personnes reconnues par Immich, désactivé par défaut.
+- `include_archived` : les photos archivées restent hors des résultats par défaut ; le dossier verrouillé et la corbeille ne sont jamais cherchés.
+- La recherche elle-même se fait dans votre Immich (son modèle tourne chez vous) : la description tapée par l'IA ne sort pas.
+- Clé d'API : donnez-lui la seule permission `asset.read`. Gardya n'a besoin de rien d'autre et ne télécharge aucun fichier.
+
 ## Agendas (CalDAV)
 
 ```json

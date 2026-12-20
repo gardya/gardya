@@ -8,7 +8,7 @@ const UNCATEGORIZED = '(uncategorized)';
 const BUSY = 'Busy';
 const euros = (cents) => Math.round(cents) / 100;
 
-export function buildTools({ documents, subscriptions, finances, calendar, policy, audit }) {
+export function buildTools({ documents, subscriptions, finances, calendar, photos, englishOnly = true, policy, audit }) {
   const tools = [];
 
   const doc = (d) => ({ id: d.id, title: d.title, type: d.type ?? 'untyped', correspondent: d.correspondent, date: d.created,
@@ -214,6 +214,42 @@ export function buildTools({ documents, subscriptions, finances, calendar, polic
         },
       });
     }
+  }
+
+  if (photos) {
+    const ph = policy.rules.photos;
+    tools.push({
+      name: 'search_photos',
+      title: 'Search the household photos',
+      description: 'Find photos and videos in the household library (Immich) from a description of what is in them, e.g. "water meter", '
+        + '"birthday cake", "receipt", optionally between two dates. Returns the date, ' + (ph.show_place ? 'the town, ' : '') + 'and a link to open each one: '
+        + 'no image is ever sent, the user opens the links.' + (englishOnly ? ' Write the description IN ENGLISH: the search model only understands English.' : ''),
+      inputSchema: { type: 'object', properties: {
+        query: { type: 'string', minLength: 1, maxLength: 200, description: englishOnly ? 'What is in the picture, in English' : 'What is in the picture' },
+        from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Taken on or after this day (YYYY-MM-DD)' },
+        to: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Taken on or before this day (YYYY-MM-DD)' },
+        limit: { type: 'integer', minimum: 1, maximum: ph.max_results, description: `How many results (default 8, at most ${ph.max_results})` },
+      }, required: ['query'], additionalProperties: false },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      async run({ query, from, to, limit = 8 } = {}) {
+        const q = clean(query, 200);
+        if (!q) throw new UserError('query is empty');
+        for (const [k, v] of [['from', from], ['to', to]]) if (v !== undefined && !isDate(v)) throw new UserError(`${k} must look like 2026-07-14`);
+        if (from && to && from > to) throw new UserError('from is after to');
+        const n = Math.min(Math.max(Number.isInteger(limit) ? limit : 8, 1), ph.max_results);
+        const found = await photos.search({ query: q, from, to, size: n * 2 + 5 });
+        let left = 0;
+        const shown = [];
+        for (const a of found) {
+          if (a.hidden || (a.archived && !ph.include_archived)) { left++; continue; }
+          if (shown.length >= n) break;
+          shown.push({ taken: a.taken, type: a.type, place: ph.show_place ? [a.city, a.country].filter(Boolean).join(', ') || null : undefined,
+            people: ph.show_people && a.people.length ? a.people : undefined, favorite: a.favorite || undefined, link: a.link, id: a.id });
+        }
+        audit.record({ tool: 'search_photos', args: { query: q, from, to }, shown: shown.map((s) => s.id), withheld: left ? [`${left} archived or hidden`] : [] });
+        return { query: q, photos: shown.map(({ id, ...s }) => s), note: 'No image is sent: open the links to see the photos.' };
+      },
+    });
   }
 
   if (documents || subscriptions) {

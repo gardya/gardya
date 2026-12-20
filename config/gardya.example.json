@@ -13,6 +13,11 @@
     "currency": "EUR",
     "public_url": "https://budget.example.org"
   },
+  "immich": {
+    "url": "http://immich-server:2283",
+    "public_url": "https://photos.example.org",
+    "english_only": true
+  },
   "caldav": {
     "url": "https://cal.example.org/camille/",
     "username": "camille",

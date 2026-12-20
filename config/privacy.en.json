@@ -15,5 +15,6 @@
     "monthly_subscriptions": false
   },
   "finances": { "balances": false, "hidden_categories": ["Health"], "max_months": 12 },
-  "calendar": { "private_calendars": [], "show_location": false, "max_days": 90 }
+  "calendar": { "private_calendars": [], "show_location": false, "max_days": 90 },
+  "photos": { "show_place": true, "show_people": false, "include_archived": false, "max_results": 12 }
 }

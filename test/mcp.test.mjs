@@ -37,7 +37,7 @@ test('tools/list exposes the read-only tools', async () => {
   const { server } = app();
   const r = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const names = r.result.tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ['list_subscriptions', 'privacy_rules', 'read_document', 'search_documents', 'spending_by_category', 'upcoming_deadlines', 'upcoming_events']);
+  assert.deepEqual(names, ['list_subscriptions', 'privacy_rules', 'read_document', 'search_documents', 'search_photos', 'spending_by_category', 'upcoming_deadlines', 'upcoming_events']);
   assert.ok(r.result.tools.every((t) => t.annotations.readOnlyHint));
 });
 

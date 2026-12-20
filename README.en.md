@@ -9,10 +9,11 @@ Gardya is a self-hosted [MCP](https://modelcontextprotocol.io) server that conne
 - your papers in **[Paperless-ngx](https://docs.paperless-ngx.com)**: contracts, invoices, letters, tax notices…
 - your subscriptions in **[Wallos](https://github.com/ellite/Wallos)**;
 - your budget in **[Actual Budget](https://actualbudget.org)**: spending per month and per category, never a single transaction or payee;
+- your photos in **[Immich](https://immich.app)**: search by description, never sending an image;
 - your **CalDAV** calendars (Radicale, Nextcloud, Baïkal…): upcoming appointments and tasks, and optionally adding a reminder;
 - the deadlines of all of these, merged into **one calendar** (ICS feed for your phone).
 
-Then ask: *"When does my home insurance renew?"*, *"Find my last property tax notice"*, *"What is due in the next 30 days?"*, *"How much do my subscriptions cost per month?"*, *"How is the grocery budget doing this month?"*, *"What do I have this week?"*
+Then ask: *"When does my home insurance renew?"*, *"Find my last property tax notice"*, *"What is due in the next 30 days?"*, *"How much do my subscriptions cost per month?"*, *"How is the grocery budget doing this month?"*, *"What do I have this week?"*, *"Find the photo of the water meter"*
 
 > ⚠️ **Alpha.** Extracted from a service in daily use in a homelab since November 2026; interfaces and configuration may still change. Feedback welcome.
 
@@ -59,6 +60,8 @@ The demo household deliberately contains a payslip, a bank statement, a medical 
 4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.md](docs/clients.md).
 
 **Actual Budget (optional).** Mount the `user-files` folder of your Actual server read-only (the one holding `file-….blob` and `group-….sqlite`) and set `actual.files`. Gardya reads the budget as last uploaded, applies the changes synced since, computes the totals and deletes its copy: it never writes to Actual and needs no password. With several budgets, name one in `actual.budget`. End-to-end encrypted budgets are not supported. Tools: `spending_by_category` (spent and budgeted per category, month by month; sensitive categories or whole category groups merged into one masked line) and `account_balances` (only if `finances.balances` is enabled).
+
+**Immich (optional).** Create an Immich API key with the `asset.read` permission **only**, put it in `GARDYA_IMMICH_API_KEY` and set `immich.url`. Tool `search_photos`: date, town and a link per photo; never an image, a caption, GPS coordinates or a file name. Immich's default search model only understands English, hence `immich.english_only: true` (the AI translates); set `false` with a multilingual model.
 
 **CalDAV calendars (optional).** Set `caldav.url` (the folder of your calendars, e.g. `https://cal.example.org/camille/`), `caldav.username` and the password in `GARDYA_CALDAV_PASSWORD`. Calendars are discovered; `caldav.calendars` narrows the list; recurring events are expanded by the server. Tool `upcoming_events` (private events only show as "busy", descriptions are never shared). **Read-only by default**: `caldav.write: true` plus `caldav.write_calendar` add `create_reminder`, which only adds one event at a time (never edits or deletes), at most 10 a day (`write_limit_per_day`, reset when Gardya restarts). Beware: a booby-trapped document read by the AI can push it to create reminders (prompt injection); the impact is bounded, see docs/confidentialite.md. Recurring events are expanded by the server: without `<C:expand>` support, only the first occurrence shows.
 
