@@ -13,6 +13,15 @@
     "currency": "EUR",
     "public_url": "https://budget.example.org"
   },
+  "caldav": {
+    "url": "https://cal.example.org/camille/",
+    "username": "camille",
+    "calendars": [],
+    "timezone": "Europe/Paris",
+    "write": false,
+    "write_calendar": null,
+    "public_url": "https://cal.example.org/"
+  },
   "privacy": "privacy.fr.json",
   "audit": { "file": "/data/audit.jsonl" },
   "http": { "host": "0.0.0.0", "port": 8765, "allowed_origins": [] },

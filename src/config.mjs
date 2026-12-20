@@ -8,6 +8,7 @@ const DEFAULTS = {
   paperless: null, // { url, public_url? }
   wallos: null, //    { db, public_url? }
   actual: null, //    { files, budget?, currency?, public_url? }
+  caldav: null, //    { url, username?, calendars?, timezone?, write?, write_calendar?, write_limit_per_day?, public_url? }
   privacy: {}, //     inline rules, or a path to a JSON file
   audit: { file: null }, // JSON Lines; null = standard error only
   http: { host: '127.0.0.1', port: 8765, allowed_origins: [] },
@@ -66,7 +67,20 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
       if (cfg.actual.currency != null && !/^[A-Z]{3}$/.test(cfg.actual.currency)) throw new Error('actual.currency: ISO code such as EUR');
       if (cfg.actual.public_url) cfg.actual.public_url = checkUrl(cfg.actual.public_url, 'actual.public_url');
     }
-    if (!cfg.paperless && !cfg.wallos && !cfg.actual) throw new Error('nothing to serve: configure paperless, wallos and/or actual, or use --demo');
+    if (cfg.caldav) {
+      const c = cfg.caldav;
+      c.url = checkUrl(c.url, 'caldav.url');
+      if (c.public_url) c.public_url = checkUrl(c.public_url, 'caldav.public_url');
+      c.password = secret('CALDAV_PASSWORD', env);
+      if (c.username && !c.password) throw new Error(`caldav.username is set but ${ENV_PREFIX}CALDAV_PASSWORD is empty`);
+      if (c.calendars != null && !(Array.isArray(c.calendars) && c.calendars.every((x) => typeof x === 'string'))) throw new Error('caldav.calendars: list of calendar names');
+      c.timezone ??= 'Europe/Paris';
+      try { new Intl.DateTimeFormat('en', { timeZone: c.timezone }); } catch { throw new Error('caldav.timezone: unknown time zone'); }
+      if (c.write != null && typeof c.write !== 'boolean') throw new Error('caldav.write: true or false');
+      c.write_limit_per_day ??= 10;
+      if (!(Number.isInteger(c.write_limit_per_day) && c.write_limit_per_day >= 1 && c.write_limit_per_day <= 100)) throw new Error('caldav.write_limit_per_day: integer in 1..100');
+    }
+    if (!cfg.paperless && !cfg.wallos && !cfg.actual && !cfg.caldav) throw new Error('nothing to serve: configure paperless, wallos, actual and/or caldav, or use --demo');
   }
   if (cfg.audit.file) cfg.audit.file = path.resolve(base, cfg.audit.file);
   const port = Number(env[ENV_PREFIX + 'PORT'] || cfg.http.port);

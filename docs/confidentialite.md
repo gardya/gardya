@@ -42,6 +42,19 @@ Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes insc
 - `balances` : `true` ajoute l'outil `account_balances` (solde de chaque compte ouvert, au jour près). Désactivé par défaut.
 - `max_months` : profondeur d'historique accessible, de 1 à 24 mois.
 
+## Agendas (CalDAV)
+
+```json
+"calendar": { "private_calendars": [], "show_location": false, "max_days": 90 }
+```
+
+- L'IA voit la date, l'heure et le titre des événements et des tâches. **Jamais** la description ni les participants (souvent des liens de visio, des codes d'accès, des adresses e-mail).
+- Un événement marqué privé ou confidentiel dans votre agenda (`CLASS:PRIVATE` ou `CONFIDENTIAL`), ou dont le titre ressemble à un secret (`block_patterns`), n'apparaît que comme « Busy » : l'IA sait que le créneau est pris, pas pourquoi.
+- `private_calendars` : agendas entiers traités de la même façon (par exemple l'agenda d'un médecin ou un agenda personnel).
+- `show_location` : le lieu, désactivé par défaut. `max_days` : jusqu'où l'IA peut regarder, de 1 à 400 jours.
+- Les titres passent par le masquage ci-dessus.
+- Écriture : désactivée tant que `caldav.write` n'est pas à `true` dans la configuration (pas dans les règles : c'est un choix d'installation). Même activée, elle se limite à **ajouter** un événement à l'agenda choisi, sans jamais écraser, modifier ni supprimer, et le nombre d'ajouts par jour est plafonné. Chaque ajout est inscrit au journal d'audit.
+
 ## Ce que les règles ne font pas
 
 - Elles ne protègent pas ce qui n'est pas classé correctement. Une fiche de paie rangée en « Courrier » sera montrée comme un courrier. Le classement compte.

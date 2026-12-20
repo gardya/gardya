@@ -14,5 +14,6 @@
     "subscription_days": 3,
     "monthly_subscriptions": false
   },
-  "finances": { "balances": false, "hidden_categories": ["Health"], "max_months": 12 }
+  "finances": { "balances": false, "hidden_categories": ["Health"], "max_months": 12 },
+  "calendar": { "private_calendars": [], "show_location": false, "max_days": 90 }
 }
