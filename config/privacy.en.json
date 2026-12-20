@@ -4,7 +4,8 @@
     "untyped": "allow",
     "date_only_types": ["Identity document"],
     "deadline_field": "Deadline",
-    "deadline_label_field": "Deadline label"
+    "deadline_label_field": "Deadline label",
+    "sensitive_patterns": ["bulletin de (salaire|paie)", "fiche de paie", "releve (de compte|bancaire|de carte)", "releve d.identite bancaire", "ordonnance", "arret de travail", "compte[- ]rendu (medical|de consultation|operatoire|d.hospitalisation)", "resultats? d.analyses?", "certificat medical", "payslip", "pay ?stub", "salary statement", "bank statement", "account statement", "sick note", "medical (report|record|certificate)", "lab results?", "discharge summary", "prescription"]
   },
   "redact": { "iban": true, "fr_nir": false, "card": true, "email": false, "phone": false, "long_numbers": true },
   "max_chars": 6000,

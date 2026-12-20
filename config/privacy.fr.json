@@ -12,7 +12,8 @@
     "untyped": "allow",
     "date_only_types": ["Pièce d'identité"],
     "deadline_field": "Échéance",
-    "deadline_label_field": "Échéance – objet"
+    "deadline_label_field": "Échéance – objet",
+    "sensitive_patterns": ["bulletin de (salaire|paie)", "fiche de paie", "releve (de compte|bancaire|de carte)", "releve d.identite bancaire", "ordonnance", "arret de travail", "compte[- ]rendu (medical|de consultation|operatoire|d.hospitalisation)", "resultats? d.analyses?", "certificat medical", "payslip", "pay ?stub", "salary statement", "bank statement", "account statement", "sick note", "medical (report|record|certificate)", "lab results?", "discharge summary"]
   },
   "redact": { "iban": true, "fr_nir": true, "card": true, "email": false, "phone": false, "long_numbers": true },
   "max_chars": 6000,

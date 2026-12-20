@@ -91,7 +91,7 @@ test('privacy: refused, date-only, secrets, never_send and untyped documents nev
   assert.equal(m.sent.length, 1, 'only the invoice');
   const body = JSON.stringify(m.sent[0]);
   assert.ok(!body.includes('FR76') && body.includes('[IBAN]'), 'masked');
-  assert.deepEqual(r.not_sent.map((x) => x.reason), ['type not allowed', 'date-only type', 'looks like secrets (block_patterns)', 'matches triage.never_send', 'no type (triage.untyped is "deny")']);
+  assert.deepEqual(r.not_sent.map((x) => x.reason), ['type not allowed', 'date-only type', 'looks like secrets (block_patterns)', 'sensitive content (privacy.documents.sensitive_patterns)', 'no type (triage.untyped is "deny")']);
   assert.equal(r.not_sent[0].title, null, 'title of a refused type withheld');
   assert.equal(r.untyped_not_sent, 1);
   assert.match(formatTriage(r, T()), /1 document\(s\) without a type were not sent: .*triage\.untyped to "send"/);
@@ -181,11 +181,12 @@ test('a refused key stops the run and keeps the document for later; old run file
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('configuration: defaults, validation, never_send preset in French and English', () => {
+test('configuration: defaults, validation; payslips and the like come from privacy.documents.sensitive_patterns', () => {
   const t = parseTriage();
   assert.equal(t.enabled, false);
   assert.equal(t.untyped, 'deny');
-  for (const s of ['Bulletin de salaire', 'Relevé de compte', 'Ordonnance', "Avis d'arrêt de travail", 'Payslip', 'Bank statement']) assert.ok(t.neverSend.some((re) => re.test(s)), s);
+  for (const s of ['Bulletin de salaire', 'Relevé de compte', 'Ordonnance', "Avis d'arrêt de travail", 'Payslip', 'Bank statement']) assert.ok(policy.isSensitive(s), s);
+  assert.ok(t.neverSend.some((re) => re.test('Votre mot de passe provisoire')), 'never_send keeps its own additions');
   assert.throws(() => parseTriage({ untyped: 'allow' }), /untyped/);
   assert.throws(() => parseTriage({ fields: ['owner'] }), /fields/);
   assert.throws(() => parseTriage({ never_send: ['('] }), /never_send/);
