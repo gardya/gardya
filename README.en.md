@@ -57,7 +57,7 @@ The demo household has three fictional members, Camille, Dominique and their chi
 ## Install
 
 1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, tags, custom fields) and its API token.
-2. Copy `config/gardya.example.json` to `config/gardya.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/gardya/gardya:0.4.1-alpha.1 token` makes tokens).
+2. **Simplest: `gardya init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`gardya init --demo` for a dry run; see docs/installation.md, in French). Or by hand: copy `config/gardya.example.json` to `config/gardya.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/gardya/gardya:0.4.1-alpha.1 token` makes tokens).
 3. **Adapt the privacy file to your own Paperless document types.** It is the list of what the AI may see. Check it with `gardya check`.
 4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.md](docs/clients.md).
 
