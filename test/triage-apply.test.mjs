@@ -114,7 +114,7 @@ test('undo puts back exactly what was there, and leaves alone a field changed si
   assert.equal(after[2].correspondent, null);
   const twice = await undoRun({ paperless: pl(), stateDir: dir, run, write: true });
   assert.equal(twice.restored.length, 0, 'the hand-renamed title stays as it is');
-  await assert.rejects(applyRun({ paperless: pl(), stateDir: dir, run, write: true }), /already applied/, 'not re-applied while a field is still Gardya\'s');
+  await assert.rejects(applyRun({ paperless: pl(), stateDir: dir, run, write: true }), /already applied/, 'not re-applied while a field is still Hearthold\'s');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

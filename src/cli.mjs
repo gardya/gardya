@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Command line: gardya serve [--stdio|--http] [--config file] [--demo] · gardya audit [n] · gardya check · gardya token
+// Command line: hearthold serve [--stdio|--http] [--config file] [--demo] · hearthold audit [n] · hearthold check · hearthold token
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';

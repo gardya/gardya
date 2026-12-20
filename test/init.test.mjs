@@ -79,7 +79,7 @@ test('probe: names and rights only, never a document; warnings on a token that c
 
 test('init: dialogue, files written, .env in 600 with no secret, configuration loads', async () => {
   const out = tmp(), o = sink();
-  const env = { GARDYA_PAPERLESS_TOKEN: SECRET, GARDYA_TOKEN: 'another-secret-value-0123456789abcdef' };
+  const env = { HEARTHOLD_PAPERLESS_TOKEN: SECRET, HEARTHOLD_TOKEN: 'another-secret-value-0123456789abcdef' };
   // Change « Divers » (line 2 once sorted) to allowed; accept the proposed deadline field and pick « Objet de l'échéance ».
   const sorted = [...TYPES].sort((a, b) => a.localeCompare(b));
   const r = await runInit({ opts: { out }, env, input: lines('http://paperless:8000', `${sorted.indexOf('Divers') + 1} a`, '', '', '2'), output: o.stream, fetchImpl: paperless() });
@@ -91,9 +91,9 @@ test('init: dialogue, files written, .env in 600 with no secret, configuration l
   assert.equal(privacy.documents.untyped, 'deny');
   assert.equal(privacy.documents.deadline_field, 'Échéance');
   assert.equal(privacy.documents.deadline_label_field, "Objet de l'échéance");
-  for (const f of r.written) { const t = fs.readFileSync(f, 'utf8'); assert.ok(!t.includes(SECRET) && !t.includes(env.GARDYA_TOKEN), `no secret in ${f}`); }
+  for (const f of r.written) { const t = fs.readFileSync(f, 'utf8'); assert.ok(!t.includes(SECRET) && !t.includes(env.HEARTHOLD_TOKEN), `no secret in ${f}`); }
   if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(out, '.env')).mode & 0o777, 0o600);
-  const cfg = loadConfig({ file: path.join(out, 'config/gardya.json'), env });
+  const cfg = loadConfig({ file: path.join(out, 'config/hearthold.json'), env });
   assert.equal(cfg.paperless.url, 'http://paperless:8000');
   assert.ok(cfg.policy.allowed.has('Divers'));
   fs.rmSync(out, { recursive: true, force: true });
@@ -101,25 +101,25 @@ test('init: dialogue, files written, .env in 600 with no secret, configuration l
 
 test('init --yes: proposals accepted; never overwrites without --force, which keeps a backup', async () => {
   const out = tmp();
-  const run = (opts) => runInit({ opts: { out, yes: true, paperlessUrl: 'http://paperless:8000', ...opts }, env: { GARDYA_PAPERLESS_TOKEN: SECRET }, input: lines(), output: sink().stream, fetchImpl: paperless() });
+  const run = (opts) => runInit({ opts: { out, yes: true, paperlessUrl: 'http://paperless:8000', ...opts }, env: { HEARTHOLD_PAPERLESS_TOKEN: SECRET }, input: lines(), output: sink().stream, fetchImpl: paperless() });
   await run({});
   const privacy = JSON.parse(fs.readFileSync(path.join(out, 'config/privacy.json'), 'utf8'));
   assert.deepEqual(privacy.documents.allowed_types, ['Contrat', 'Facture'], 'unknown « Divers » stays refused');
-  fs.writeFileSync(path.join(out, '.env'), 'GARDYA_TOKEN=filled-by-the-user\n');
+  fs.writeFileSync(path.join(out, '.env'), 'HEARTHOLD_TOKEN=filled-by-the-user\n');
   await assert.rejects(run({}), /already exists.*--force/);
-  assert.equal(fs.readFileSync(path.join(out, '.env'), 'utf8'), 'GARDYA_TOKEN=filled-by-the-user\n');
+  assert.equal(fs.readFileSync(path.join(out, '.env'), 'utf8'), 'HEARTHOLD_TOKEN=filled-by-the-user\n');
   const r = await run({ force: true });
   assert.ok(r.written.length === 3);
   const backup = fs.readdirSync(out).find((f) => f.startsWith('.env.bak-'));
-  assert.equal(fs.readFileSync(path.join(out, backup), 'utf8'), 'GARDYA_TOKEN=filled-by-the-user\n');
+  assert.equal(fs.readFileSync(path.join(out, backup), 'utf8'), 'HEARTHOLD_TOKEN=filled-by-the-user\n');
   fs.rmSync(out, { recursive: true, force: true });
 });
 
 test('init stops on a token that can write (unless told), and explains how to get a token', async () => {
   const out = tmp(), o = sink();
-  await assert.rejects(runInit({ opts: { out, yes: true, paperlessUrl: 'http://paperless:8000' }, env: { GARDYA_PAPERLESS_TOKEN: SECRET }, input: lines(), output: o.stream, fetchImpl: paperless({ superuser: true }) }), /read-only token/);
+  await assert.rejects(runInit({ opts: { out, yes: true, paperlessUrl: 'http://paperless:8000' }, env: { HEARTHOLD_PAPERLESS_TOKEN: SECRET }, input: lines(), output: o.stream, fetchImpl: paperless({ superuser: true }) }), /read-only token/);
   assert.equal(fs.readdirSync(out).length, 0, 'nothing written');
-  const ok = await runInit({ opts: { out, yes: true, paperlessUrl: 'http://paperless:8000', acceptWriteToken: true }, env: { GARDYA_PAPERLESS_TOKEN: SECRET }, input: lines(), output: sink().stream, fetchImpl: paperless({ superuser: true }) });
+  const ok = await runInit({ opts: { out, yes: true, paperlessUrl: 'http://paperless:8000', acceptWriteToken: true }, env: { HEARTHOLD_PAPERLESS_TOKEN: SECRET }, input: lines(), output: sink().stream, fetchImpl: paperless({ superuser: true }) });
   assert.equal(ok.written.length, 3);
   const n = sink();
   const r = await runInit({ opts: { out: tmp(), yes: true, paperlessUrl: 'http://paperless:8000' }, env: {}, input: lines(), output: n.stream, fetchImpl: async () => { throw new Error('no network without a token'); } });

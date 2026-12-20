@@ -1,6 +1,6 @@
 # Sécurité / Security
 
-Gardya donne accès à des données personnelles du foyer. Une faille se prend au sérieux.
+Hearthold donne accès à des données personnelles du foyer. Une faille se prend au sérieux.
 
 **Signaler une vulnérabilité** : utilisez le bouton « Report a vulnerability » de l'onglet *Security* du dépôt GitHub (signalement privé). N'ouvrez pas d'issue publique.
 

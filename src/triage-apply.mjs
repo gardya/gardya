@@ -8,7 +8,7 @@ import { clean } from './privacy.mjs';
 const RUN_ID = /^\d{8}-\d{6}-[0-9a-f]{4}$/;
 
 function runPath(stateDir, run) {
-  if (!RUN_ID.test(String(run))) throw new Error('triage: the run id looks like 20261220-140126-e1ec (as printed by gardya triage)');
+  if (!RUN_ID.test(String(run))) throw new Error('triage: the run id looks like 20261220-140126-e1ec (as printed by hearthold triage)');
   const file = path.join(stateDir, 'triage', run + '.json');
   if (!fs.existsSync(file)) throw new Error(`triage: no run ${run} in ${path.dirname(file)} (runs are deleted after triage.keep_runs_days)`);
   return file;
@@ -66,7 +66,7 @@ async function readRun(stateDir, run) {
 export async function applyRun({ paperless, stateDir, run, write = false, audit = null, recap = () => {} }) {
   if (!write) throw new Error('triage.write is false: proposals are not written (see docs/triage.md)');
   const { file, data } = await readRun(stateDir, run);
-  if (data.applied?.some((a) => !a.undone)) throw new Error(`run ${run} was already applied (gardya triage --undo ${run} first)`);
+  if (data.applied?.some((a) => !a.undone)) throw new Error(`run ${run} was already applied (hearthold triage --undo ${run} first)`);
   const proposals = data.proposals || [];
   const nf = proposals.reduce((n, p) => n + Object.keys(p.changes).length, 0);
   recap(`${nf} field(s) on ${proposals.length} document(s) to write from run ${run}; a field is written only if still empty and the document unchanged since the proposal.`);
@@ -96,7 +96,7 @@ export async function applyRun({ paperless, stateDir, run, write = false, audit 
     }
   } catch (e) {
     failed = e.message;
-    throw new Error(`${e.message} — ${applied.length} field(s) written before the error are recorded: gardya triage --undo ${run} can put them back`);
+    throw new Error(`${e.message} — ${applied.length} field(s) written before the error are recorded: hearthold triage --undo ${run} can put them back`);
   } finally {
     audit?.record({ tool: 'triage.apply', args: { run, written: applied.map((a) => `${a.id}:${a.field}`).join(' ') }, shown: [...new Set(applied.map((a) => a.id))],
       withheld: [...new Set(skipped.map((s) => s.id))], client: 'triage', ...(failed ? { error: failed } : {}) });
@@ -104,7 +104,7 @@ export async function applyRun({ paperless, stateDir, run, write = false, audit 
   return { run, written: applied.length, documents: new Set(applied.map((a) => a.id)).size, applied, skipped };
 }
 
-/** Put back the original values of a run, field by field, only where the value is still the one Gardya wrote. */
+/** Put back the original values of a run, field by field, only where the value is still the one Hearthold wrote. */
 export async function undoRun({ paperless, stateDir, run, write = false, audit = null }) {
   if (!write) throw new Error('triage.write is false');
   const { file, data } = await readRun(stateDir, run);

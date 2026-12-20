@@ -1,5 +1,5 @@
 // When someone leaves the household (separation, end of a flat share, a child moving out): what is theirs,
-// and what to do about it. Gardya only reads its sources, so it writes nothing anywhere: it makes the
+// and what to do about it. Hearthold only reads its sources, so it writes nothing anywhere: it makes the
 // inventory and the plan, and a person carries it out in each application.
 import fs from 'node:fs';
 import { owners, envSuffix } from './members.mjs';
@@ -58,12 +58,12 @@ export function exitPlan(report, { configFile = null } = {}) {
   const steps = [];
   const plan = {
     member: report.member,
-    writes: 'none: Gardya reads its sources only; every step below is done by a person',
-    gardya: {
+    writes: 'none: Hearthold reads its sources only; every step below is done by a person',
+    hearthold: {
       remove_from_config: `the entry { "id": "${id}", … } of "members"`,
       remaining_members: null,
       delete_secrets: [`${ENV_PREFIX}TOKEN${envSuffix(id)}`, `${ENV_PREFIX}CALENDAR_TOKEN${envSuffix(id)}`],
-      then: 'restart Gardya: from then on, their token and calendar key are refused',
+      then: 'restart Hearthold: from then on, their token and calendar key are refused',
     },
     steps,
     checklist: [
@@ -77,7 +77,7 @@ export function exitPlan(report, { configFile = null } = {}) {
   if (configFile) {
     try {
       const raw = JSON.parse(fs.readFileSync(configFile, 'utf8'));
-      plan.gardya.remaining_members = (raw.members || []).filter((m) => m && m.id !== id);
+      plan.hearthold.remaining_members = (raw.members || []).filter((m) => m && m.id !== id);
     } catch { /* the plan stays valid without it */ }
   }
   const d = report.documents;
@@ -113,10 +113,10 @@ export function formatReport(r) {
 }
 
 export function formatPlan(p) {
-  const L = [`Exit plan for ${p.member.id} (${p.member.name}). Writes: ${p.writes}.`, '', '1. Gardya',
-    `   - Remove from the configuration: ${p.gardya.remove_from_config}`];
-  if (p.gardya.remaining_members) L.push('   - "members" becomes:', ...JSON.stringify(p.gardya.remaining_members, null, 2).split('\n').map((l) => '       ' + l));
-  L.push(`   - Delete the secrets: ${p.gardya.delete_secrets.join(', ')}`, `   - Then ${p.gardya.then}`);
+  const L = [`Exit plan for ${p.member.id} (${p.member.name}). Writes: ${p.writes}.`, '', '1. Hearthold',
+    `   - Remove from the configuration: ${p.hearthold.remove_from_config}`];
+  if (p.hearthold.remaining_members) L.push('   - "members" becomes:', ...JSON.stringify(p.hearthold.remaining_members, null, 2).split('\n').map((l) => '       ' + l));
+  L.push(`   - Delete the secrets: ${p.hearthold.delete_secrets.join(', ')}`, `   - Then ${p.hearthold.then}`);
   p.steps.forEach((s, i) => {
     L.push('', `${i + 2}. ${s.source}`, `   ${s.action}`);
     for (const it of s.items.slice(0, 50)) L.push(`   - ${it.link ? `#${it.id} ${it.title ?? `[${it.type ?? 'confidential'}]`} ${it.link}` : it.name ?? it.immich_user}`);

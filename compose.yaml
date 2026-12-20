@@ -1,9 +1,9 @@
-# Gardya next to an existing Paperless-ngx, Wallos and Actual Budget. Copy .env.example to .env and config/gardya.example.json
-# to ./config/gardya.json, then: docker compose up -d
+# Hearthold next to an existing Paperless-ngx, Wallos and Actual Budget. Copy .env.example to .env and config/hearthold.example.json
+# to ./config/hearthold.json, then: docker compose up -d
 services:
-  gardya:
-    image: ghcr.io/gardya/gardya:0.4.1-alpha.1
-    container_name: gardya
+  hearthold:
+    image: ghcr.io/hearthold-app/hearthold:0.4.1-alpha.1
+    container_name: hearthold
     restart: unless-stopped
     env_file: .env
     volumes:

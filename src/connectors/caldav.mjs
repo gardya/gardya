@@ -117,7 +117,7 @@ export class CalDav {
     if (named.length > 1) throw new Error(`CalDAV: several calendars match caldav.write_calendar; give its path (e.g. ${calPath(named[0])})`);
     const cal = named.length === 1 && (this.writeCalendar || cals.length === 1) ? named[0] : null;
     if (!cal) throw new Error('CalDAV: set caldav.write_calendar to the name of the calendar to write to');
-    const uid = `${crypto.randomUUID()}@gardya`;
+    const uid = `${crypto.randomUUID()}@hearthold`;
     const r = await this.request('PUT', new URL(encodeURIComponent(uid) + '.ics', cal.url.href.endsWith('/') ? cal.url : cal.url.href + '/'), {
       body: reminderIcs({ uid, title, date, time, minutes, remindDays, note, zone: this.zone }),
       headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' } });

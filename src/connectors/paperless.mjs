@@ -1,5 +1,5 @@
 // Paperless-ngx connector, read-only. Use a dedicated Paperless user with view permissions only.
-// The only write (patch) is used by `gardya triage --apply/--undo`, with a separate token, never by the MCP server.
+// The only write (patch) is used by `hearthold triage --apply/--undo`, with a separate token, never by the MCP server.
 import { clean, unhtml } from '../privacy.mjs';
 
 const foldName = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -87,14 +87,14 @@ export class Paperless {
     return d && this.normalize(m, d);
   }
 
-  /** Every document, without its content (for `gardya member report`, never for the AI). */
+  /** Every document, without its content (for `hearthold member report`, never for the AI). */
   async inventory() {
     const m = await this.names();
     const docs = await this.all('/documents/?' + new URLSearchParams({ page_size: '100', fields: 'id,title,document_type,correspondent,created,owner,tags,custom_fields' }), 20000);
     return docs.map((d) => this.normalize(m, { ...d, content: '' }));
   }
 
-  // --- Triage (gardya triage, never exposed to the AI client) ---
+  // --- Triage (hearthold triage, never exposed to the AI client) ---
 
   /** Documents added after `since` (ISO time), oldest first, without their content. */
   async triageCandidates(since) {

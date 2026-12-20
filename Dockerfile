@@ -2,14 +2,14 @@
 # Base image pinned by digest; Dependabot/Renovate moves it forward through a reviewed pull request.
 FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 
-LABEL org.opencontainers.image.title="gardya" \
+LABEL org.opencontainers.image.title="hearthold" \
       org.opencontainers.image.description="Household papers, subscriptions and deadlines for your AI assistant (MCP), with privacy rules enforced in code" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
-      org.opencontainers.image.source="https://github.com/gardya/gardya"
+      org.opencontainers.image.source="https://github.com/hearthold-app/hearthold"
 
 ENV NODE_ENV=production \
-    GARDYA_HOST=0.0.0.0 \
-    GARDYA_PORT=8765 \
+    HEARTHOLD_HOST=0.0.0.0 \
+    HEARTHOLD_PORT=8765 \
     NODE_OPTIONS=--disable-warning=ExperimentalWarning
 
 WORKDIR /app
@@ -27,7 +27,7 @@ VOLUME ["/data"]
 EXPOSE 8765
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.GARDYA_PORT||8765)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.HEARTHOLD_PORT||8765)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 
 ENTRYPOINT ["node", "/app/src/cli.mjs"]
-CMD ["serve", "--http", "--config", "/config/gardya.json"]
+CMD ["serve", "--http", "--config", "/config/hearthold.json"]

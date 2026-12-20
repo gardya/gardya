@@ -1,5 +1,5 @@
 // Client for any OpenAI-compatible chat API (Mistral, Ollama, LiteLLM, vLLM, OpenAI…), with fetch only.
-// Gardya imposes no model and no provider: llm.url and llm.model are always given by the user.
+// Hearthold imposes no model and no provider: llm.url and llm.model are always given by the user.
 
 /** Is a host on this machine or on a private network? Single-label names (Docker services: « ollama ») count as local. */
 export function isLocalHost(host) {
@@ -17,7 +17,7 @@ export function checkLlmUrl(raw, { hasKey = false } = {}) {
   let u;
   try { u = new URL(raw); } catch { throw new Error('llm.url: invalid URL'); }
   if (!['http:', 'https:'].includes(u.protocol)) throw new Error('llm.url: http or https only');
-  if (u.username || u.password) throw new Error('llm.url: put the key in GARDYA_LLM_KEY, not in the URL');
+  if (u.username || u.password) throw new Error('llm.url: put the key in HEARTHOLD_LLM_KEY, not in the URL');
   const local = isLocalHost(u.hostname);
   if (u.protocol === 'http:' && !local && hasKey) throw new Error('llm.url: refusing to send the API key over plain http to a remote host; use https');
   const warning = u.protocol === 'http:' && !local ? `llm.url is plain http to a remote host: document excerpts would travel unencrypted` : null;
@@ -32,7 +32,7 @@ export class LlmRefused extends Error {}
 export class Llm {
   constructor({ url, model, key = '', timeout_s = 30, demo = false }, fetchImpl = fetch) {
     if (demo) throw new Error('demo mode never calls a model'); // enforced here, not only by the caller
-    if (!model || typeof model !== 'string') throw new Error('llm.model: required (Gardya imposes no default model)');
+    if (!model || typeof model !== 'string') throw new Error('llm.model: required (Hearthold imposes no default model)');
     this.url = checkLlmUrl(url, { hasKey: !!key }).url;
     this.model = model;
     this.key = key;
@@ -56,7 +56,7 @@ export class Llm {
       }
       if ([401, 403, 429].includes(r.status)) {
         throw new LlmRefused(r.status === 429 ? 'the model provider says the quota or the rate limit is reached (HTTP 429): stopped, nothing retried'
-          : `the model provider refused the key (HTTP ${r.status}): check GARDYA_LLM_KEY and its rights; stopped, nothing retried`);
+          : `the model provider refused the key (HTTP ${r.status}): check HEARTHOLD_LLM_KEY and its rights; stopped, nothing retried`);
       }
       if (r.status === 400 && this.jsonMode) { this.jsonMode = false; continue; } // provider without response_format
       if (r.status >= 500) { if (!retried) { retried = true; continue; } throw new Error(`model provider error (HTTP ${r.status})`); }

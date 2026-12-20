@@ -1,29 +1,29 @@
 # Triage IA des nouveaux papiers
 
-`gardya triage` regarde les documents ajoutés à Paperless depuis son dernier passage et **propose**, pour les champs **vides** seulement : un titre (quand le titre actuel est générique, « Scan 0001 », « IMG_4512 », ou le nom du fichier), un type, un correspondant, une échéance et son objet.
+`hearthold triage` regarde les documents ajoutés à Paperless depuis son dernier passage et **propose**, pour les champs **vides** seulement : un titre (quand le titre actuel est générique, « Scan 0001 », « IMG_4512 », ou le nom du fichier), un type, un correspondant, une échéance et son objet.
 
-`gardya triage` **n'écrit rien** dans Paperless : il affiche les propositions et les garde dans un fichier. Les écrire est une seconde commande, explicite, qui nomme le passage : `gardya triage --apply <run>` (voir « Appliquer, annuler »).
+`hearthold triage` **n'écrit rien** dans Paperless : il affiche les propositions et les garde dans un fichier. Les écrire est une seconde commande, explicite, qui nomme le passage : `hearthold triage --apply <run>` (voir « Appliquer, annuler »).
 
-C'est une commande, pas un outil MCP : l'IA que vous interrogez via Gardya ne peut ni la lancer, ni dépenser à votre place. Lancez-la à la main ou depuis un cron.
+C'est une commande, pas un outil MCP : l'IA que vous interrogez via Hearthold ne peut ni la lancer, ni dépenser à votre place. Lancez-la à la main ou depuis un cron.
 
 ```sh
-gardya triage --demo                     # foyer fictif, modèle factice, aucun appel réseau
-gardya triage --config config/gardya.json
-gardya triage --since 2026-12-01 --config …   # repartir d'une date
+hearthold triage --demo                     # foyer fictif, modèle factice, aucun appel réseau
+hearthold triage --config config/hearthold.json
+hearthold triage --since 2026-12-01 --config …   # repartir d'une date
 ```
 
 ## Modèle
 
-N'importe quelle API compatible OpenAI : Ollama, Mistral, LiteLLM, vLLM, OpenAI… Gardya n'impose **ni modèle ni fournisseur**.
+N'importe quelle API compatible OpenAI : Ollama, Mistral, LiteLLM, vLLM, OpenAI… Hearthold n'impose **ni modèle ni fournisseur**.
 
 ```json
 "triage": { "enabled": true },
 "llm": { "url": "http://ollama:11434/v1", "model": "…" }
 ```
 
-La clé éventuelle va dans `GARDYA_LLM_KEY` (ou `GARDYA_LLM_KEY_FILE`). Gardya refuse d'envoyer une clé en http vers une adresse qui n'est pas locale ou privée, et avertit au démarrage si les extraits partiraient en clair vers l'extérieur.
+La clé éventuelle va dans `HEARTHOLD_LLM_KEY` (ou `HEARTHOLD_LLM_KEY_FILE`). Hearthold refuse d'envoyer une clé en http vers une adresse qui n'est pas locale ou privée, et avertit au démarrage si les extraits partiraient en clair vers l'extérieur.
 
-Si le fournisseur refuse la clé ou signale un quota (HTTP 401, 403, 429), Gardya s'arrête net, sans réessayer. Une erreur serveur ou un délai dépassé est réessayé une fois.
+Si le fournisseur refuse la clé ou signale un quota (HTTP 401, 403, 429), Hearthold s'arrête net, sans réessayer. Une erreur serveur ou un délai dépassé est réessayé une fois.
 
 ## Ce qui part vers le modèle
 
@@ -54,13 +54,13 @@ La réponse est traitée comme une donnée non fiable (un PDF peut contenir des 
 ## Appliquer, annuler
 
 ```sh
-gardya triage --apply 20261220-140126-e1ec --config …
-gardya triage --undo  20261220-140126-e1ec --config …
+hearthold triage --apply 20261220-140126-e1ec --config …
+hearthold triage --undo  20261220-140126-e1ec --config …
 ```
 
 Il faut **les deux** :
 - `triage.write: true` dans la configuration ;
-- `GARDYA_PAPERLESS_WRITE_TOKEN` : le jeton d'un utilisateur Paperless qui a le droit « modifier » sur les documents (et « voir » sur les types, correspondants et champs personnalisés). Il n'est lu que par `--apply` et `--undo` ; le serveur MCP garde son jeton en lecture seule et ne connaît pas celui-ci.
+- `HEARTHOLD_PAPERLESS_WRITE_TOKEN` : le jeton d'un utilisateur Paperless qui a le droit « modifier » sur les documents (et « voir » sur les types, correspondants et champs personnalisés). Il n'est lu que par `--apply` et `--undo` ; le serveur MCP garde son jeton en lecture seule et ne connaît pas celui-ci.
 
 `--apply` affiche d'abord le récapitulatif (« 12 field(s) on 8 document(s)… »), puis, document par document :
 - relit le document et **l'ignore s'il a changé depuis la proposition** (`modified` différent) ;
@@ -70,7 +70,7 @@ Il faut **les deux** :
 
 Pas de confirmation interactive (pour pouvoir le lancer depuis un cron) : nommer le passage est la confirmation. Un passage déjà appliqué est refusé.
 
-`--undo` remet la valeur d'origine de chaque champ écrit, **seulement si la valeur est encore celle que Gardya a écrite** : ce que quelqu'un a modifié depuis est laissé tel quel, et signalé.
+`--undo` remet la valeur d'origine de chaque champ écrit, **seulement si la valeur est encore celle que Hearthold a écrite** : ce que quelqu'un a modifié depuis est laissé tel quel, et signalé.
 
 Les valeurs d'origine et nouvelles sont dans le fichier du passage (mode 600) ; le journal d'audit ne reçoit que les numéros de documents et les noms de champs.
 

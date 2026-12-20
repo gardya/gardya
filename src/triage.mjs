@@ -10,7 +10,7 @@ import { estimateTokens, LlmRefused } from './llm.mjs';
 
 export const TRIAGE_DEFAULTS = {
   enabled: false,
-  write: false, // gardya triage --apply/--undo: also needs GARDYA_PAPERLESS_WRITE_TOKEN
+  write: false, // hearthold triage --apply/--undo: also needs HEARTHOLD_PAPERLESS_WRITE_TOKEN
   untyped: 'deny', // documents without a type are not sent unless set to 'send' (a local model is recommended)
   fields: ['title', 'type', 'correspondent', 'deadline'],
   max_docs_per_day: 20,
@@ -259,7 +259,7 @@ export function formatTriage(r, t) {
   L.push('', `Model calls: ${r.calls}, tokens ${tok} (estimated ${r.tokens.estimated}); daily limits ${t.max_docs_per_day} documents, ${t.max_tokens_per_day} tokens.`);
   L.push(r.cost ? `Cost: about ${r.cost.amount.toFixed(2)} ${r.cost.currency}.` : 'Cost: price not configured (triage.price_per_mtok).');
   if (r.stopped) L.push('', `STOPPED: ${r.stopped}.${r.remaining ? ` ${r.remaining} document(s) left for the next run.` : ''}`);
-  if (r.file) L.push('', `Saved in ${r.file} (contains document titles; deleted after ${t.keep_runs_days} days).`, r.proposals.length ? `To write them: gardya triage --apply ${r.run}${t.write ? '' : ' (needs triage.write: true)'}` : '');
+  if (r.file) L.push('', `Saved in ${r.file} (contains document titles; deleted after ${t.keep_runs_days} days).`, r.proposals.length ? `To write them: hearthold triage --apply ${r.run}${t.write ? '' : ' (needs triage.write: true)'}` : '');
   else if (r.proposals.length) L.push('', 'Not saved (demo).');
   return L.join('\n');
 }
