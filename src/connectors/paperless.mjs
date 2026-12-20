@@ -1,4 +1,5 @@
 // Paperless-ngx connector, read-only. Use a dedicated Paperless user with view permissions only.
+// The only write (patch) is used by `gardya triage --apply/--undo`, with a separate token, never by the MCP server.
 import { clean, unhtml } from '../privacy.mjs';
 
 const foldName = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -30,8 +31,8 @@ export class Paperless {
     return out;
   }
 
-  async names() { // types, correspondents, custom fields: cached 10 minutes
-    if (Date.now() - this.meta.at < 600e3) return this.meta;
+  async names(fresh = false) { // types, correspondents, custom fields: cached 10 minutes
+    if (!fresh && Date.now() - this.meta.at < 600e3) return this.meta;
     const [t, c, f, g] = await Promise.all([this.all('/document_types/?page_size=100'), this.all('/correspondents/?page_size=500'), this.all('/custom_fields/?page_size=100'),
       // Tags scope household members. Without the view permission on tags, members simply see no tagged document (deny).
       this.all('/tags/?page_size=500').catch(() => [])]);
@@ -120,6 +121,17 @@ export class Paperless {
     const out = new Set(exclude.map(foldName));
     const correspondents = [...ids].map((id) => m.corr.get(id)).filter((n) => n && !out.has(foldName(n))).sort();
     return { types: allowed.map(([, n]) => n).sort(), correspondents, hasDeadline: !!m.deadline, hasLabel: !!m.label };
+  }
+
+  /** The document as Paperless stores it (ids, custom fields, modified), for --apply and --undo. */
+  async raw(id) { return this.get(`/documents/${id}/`); }
+
+  async patch(id, body) {
+    const r = await this.fetch(new URL(`${this.api}/documents/${id}/`), { method: 'PATCH', redirect: 'error',
+      headers: { Authorization: 'Token ' + this.token, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.status === 403) throw new Error('Paperless refused the write (HTTP 403): the write token needs the « change » permission on documents');
+    if (!r.ok) throw new Error(`Paperless HTTP ${r.status} on write`);
+    return r.json();
   }
 
   async withDeadlines() {
