@@ -1,0 +1,94 @@
+# Gardya
+
+*Gardya garde vos papiers. Et vos secrets.*
+
+**Vos papiers, vos abonnements et vos échéances, accessibles à votre assistant IA, sans lui livrer ce qui ne le regarde pas.**
+
+Gardya est un serveur [MCP](https://modelcontextprotocol.io) auto-hébergé qui relie votre assistant IA (Claude Desktop, Open WebUI, LibreChat, ou tout client MCP) aux données du foyer que vous gérez déjà chez vous :
+
+- les papiers dans **[Paperless-ngx](https://docs.paperless-ngx.com)** : contrats, factures, courriers, avis d'impôt…
+- les abonnements dans **[Wallos](https://github.com/ellite/Wallos)** ;
+- les échéances de tout ça, réunies dans **un seul agenda** (flux ICS pour le téléphone).
+
+On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Retrouve ma dernière taxe foncière »*, *« Qu'est-ce qui tombe dans les 30 jours ? »*, *« Combien me coûtent mes abonnements par mois ? »*
+
+> ⚠️ **Version alpha.** Le code vient d'un service utilisé au quotidien dans un homelab depuis novembre 2026, mais l'interface et la configuration peuvent encore changer. Retours bienvenus.
+
+## Pourquoi pas juste brancher Paperless sur une IA ?
+
+Parce que vos papiers contiennent vos fiches de paie, vos relevés de compte, vos ordonnances, vos pièces d'identité et parfois vos codes de récupération. Un modèle d'IA n'a pas à les voir, surtout s'il tourne dans le cloud.
+
+Dans Gardya, **les règles de confidentialité sont appliquées dans le code, côté serveur**, avant que quoi que ce soit parte vers le modèle. Ce n'est pas une consigne qu'on demande poliment à l'IA de respecter :
+
+| Règle | Effet |
+|---|---|
+| **Refus par défaut** | un type de document qui n'est pas explicitement autorisé ne sort jamais, ni titre ni contenu |
+| **Types « date seule »** | pour une carte d'identité, l'IA voit le titre et la date d'expiration, jamais le contenu |
+| **Secrets bloqués** | un document qui ressemble à des codes de récupération ou à une *seed phrase* est bloqué, quel que soit son type |
+| **Masquage** | IBAN, n° de sécurité sociale, cartes bancaires (contrôle de Luhn) et longs numéros sont remplacés avant l'envoi ; e-mail et téléphone en option |
+| **Troncature** | 6 000 caractères au plus par document (réglable) |
+| **Journal d'audit** | chaque appel est consigné : ce que l'IA a demandé, les documents montrés et refusés (identifiants seulement, jamais le contenu) |
+| **Lecture seule** | aucun outil n'écrit quoi que ce soit dans vos applis |
+
+Quand des documents confidentiels correspondent à une recherche, l'IA est seulement informée qu'ils existent (« 3 documents d'un type confidentiel correspondent »). Elle peut donc vous dire d'aller les ouvrir vous-même.
+
+Détails : [docs/confidentialite.md](docs/confidentialite.md).
+
+## Essayer en 1 minute (foyer fictif)
+
+Il faut Node.js 22.13 ou plus récent, ou Docker. **Aucune dépendance npm.**
+
+```sh
+git clone https://github.com/gardya/gardya && cd gardya
+node src/cli.mjs serve --http --demo
+# → affiche un jeton d'accès de démo ; serveur MCP sur http://127.0.0.1:8765/mcp
+```
+
+ou avec Docker :
+
+```sh
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/gardya/gardya:0.1.0-alpha.1 serve --http --demo
+```
+
+Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche de paie, un relevé bancaire, un compte-rendu médical, une carte d'identité et des codes de récupération. Demandez-les à votre IA : elle ne les obtiendra pas.
+
+## Installer chez soi
+
+1. Créez dans Paperless un **utilisateur dédié en lecture seule** (droit « voir » sur les documents, les types, les correspondants et les champs personnalisés), puis son jeton d'API.
+2. Copiez `config/gardya.example.json` vers `config/gardya.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/gardya/gardya:0.1.0-alpha.1 token`.
+3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `gardya check`.
+4. `docker compose up -d` (voir [compose.yaml](compose.yaml)).
+
+Pour brancher votre client IA (Claude Desktop, Open WebUI, LibreChat…) : [docs/clients.md](docs/clients.md).
+
+Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics?key=<GARDYA_CALENDAR_TOKEN>` (ICSx⁵ sur Android, « Ajouter un calendrier par abonnement » sur iPhone). Les rappels arrivent selon la nature de l'échéance : 90 jours avant pour une pièce d'identité, 30 jours pour un contrat, 14 jours pour une garantie…
+
+## Outils exposés à l'IA
+
+| Outil | Rôle |
+|---|---|
+| `search_documents` | recherche plein texte dans les papiers autorisés, avec un extrait masqué |
+| `read_document` | texte d'un document autorisé, masqué et tronqué |
+| `upcoming_deadlines` | échéances des papiers et prélèvements des abonnements, en retard compris |
+| `list_subscriptions` | abonnements actifs, coût mensuel, prochain paiement, total |
+| `privacy_rules` | les règles en vigueur, pour que l'IA puisse expliquer un refus |
+
+## Sécurité
+
+- **Zéro dépendance** à l'exécution : Node.js et ce dépôt, rien d'autre à auditer.
+- HTTP : jeton *Bearer* obligatoire (32 caractères minimum, comparaison à temps constant), contrôle de l'en-tête `Origin` (protection contre le DNS rebinding), corps de 64 Kio au plus, écoute sur `127.0.0.1` par défaut.
+- Image : utilisateur non root, système de fichiers en lecture seule possible, aucune capacité Linux, image de base épinglée par empreinte. Chaque commit passe par gitleaks et Trivy.
+- Les liens de pagination renvoyés par Paperless ne peuvent pas faire sortir les requêtes vers un autre hôte.
+
+Signaler une faille : [SECURITY.md](SECURITY.md).
+
+## Feuille de route
+
+- **0.1** : Paperless + Wallos + échéancier + règles de confidentialité *(vous êtes ici)*
+- **0.2** : Actual Budget (dépenses par catégorie, sans libellés bruts), Immich (recherche de photos, sans jamais envoyer d'image), CalDAV, rappels
+- **0.3** : triage IA des nouveaux papiers dans Paperless (titre, type, échéance), avec les mêmes règles et un coût plafonné
+- **Ensuite** : tableau de bord sécurité et vie privée du foyer, assistant d'installation, paquets Umbrel, CasaOS et YunoHost
+
+## Licence
+
+[AGPL-3.0](LICENSE). Vous pouvez l'utiliser, le modifier et le redistribuer. Si vous en proposez une version modifiée en tant que service, vous devez en publier le code.

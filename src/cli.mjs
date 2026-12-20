@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+// Command line: gardya serve [--stdio|--http] [--config file] [--demo] · gardya audit [n] · gardya check · gardya token
+import crypto from 'node:crypto';
+import { parseArgs } from 'node:util';
+import { loadConfig, secret } from './config.mjs';
+import { buildApp } from './app.mjs';
+import { createHttpServer } from './http.mjs';
+import { serveStdio } from './stdio.mjs';
+import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
+
+const HELP = `${NAME} ${VERSION} — household data for your AI assistant, with privacy rules enforced in code.
+
+Usage:
+  ${NAME} serve --stdio [--config FILE | --demo]   MCP over stdin/stdout (Claude Desktop, local clients)
+  ${NAME} serve --http  [--config FILE | --demo]   MCP over HTTP on /mcp, plus /calendar.ics and /health
+  ${NAME} check --config FILE                      validate the configuration and the privacy rules
+  ${NAME} audit [N] --config FILE                  show the last N audit entries (default 20)
+  ${NAME} token                                    print a new random access token
+
+Secrets (environment, or NAME_FILE pointing to a file):
+  ${ENV_PREFIX}TOKEN             bearer token for /mcp (32+ characters)
+  ${ENV_PREFIX}CALENDAR_TOKEN    key for /calendar.ics?key=… (optional, enables the feed)
+  ${ENV_PREFIX}PAPERLESS_TOKEN   Paperless API token of a read-only user
+
+Docs: ${HOMEPAGE}`;
+
+const log = (m) => process.stderr.write(`[${NAME}] ${m}\n`);
+
+async function main(argv) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' },
+    help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
+  const cmd = positionals[0];
+  if (values.version) return console.log(VERSION);
+  if (values.help || !cmd) return console.log(HELP);
+  const file = values.config || process.env[ENV_PREFIX + 'CONFIG'];
+  const demo = values.demo || process.env[ENV_PREFIX + 'DEMO'] === '1';
+
+  if (cmd === 'token') return console.log(crypto.randomBytes(32).toString('base64url'));
+
+  const cfg = loadConfig({ file, demo });
+
+  if (cmd === 'check') {
+    const { tools } = buildApp(cfg, { log });
+    console.log(`configuration OK — tools: ${tools.map((t) => t.name).join(', ')}`);
+    console.log(JSON.stringify(cfg.policy.describe(), null, 2));
+    return;
+  }
+  if (cmd === 'audit') {
+    const { audit } = buildApp(cfg, { log });
+    if (!cfg.audit.file) return log('no audit file configured (audit.file)');
+    for (const e of audit.tail(Number(positionals[1]) || 20)) console.log(JSON.stringify(e));
+    return;
+  }
+  if (cmd !== 'serve') { console.error(HELP); process.exit(2); }
+
+  const { server, sources } = buildApp(cfg, { log });
+  if (values.stdio || !values.http) {
+    serveStdio(server);
+    log(`${VERSION} ready on stdio${demo ? ' (demo household)' : ''}`);
+    return;
+  }
+  let token = secret('TOKEN');
+  if (!token && demo) { token = crypto.randomBytes(32).toString('base64url'); log(`demo access token: ${token}`); }
+  const calendarToken = secret('CALENDAR_TOKEN') || (demo ? token : '');
+  const srv = createHttpServer({ server, token, calendarToken, sources, cfg, log });
+  srv.listen(cfg.http.port, cfg.http.host, () => log(`${VERSION} ready on http://${cfg.http.host}:${cfg.http.port}/mcp${demo ? ' (demo household)' : ''}`));
+  const stop = () => srv.close(() => process.exit(0));
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+}
+
+main(process.argv.slice(2)).catch((e) => { log(`error: ${e.message}`); process.exit(1); });

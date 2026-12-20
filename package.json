@@ -1,0 +1,17 @@
+{
+  "name": "gardya",
+  "version": "0.1.0-alpha.1",
+  "description": "Household papers, subscriptions and deadlines for your AI assistant (MCP), with privacy rules enforced in code. Self-hosted, zero dependencies.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": { "gardya": "src/cli.mjs" },
+  "files": ["src", "config", "demo", "LICENSE", "README.md", "README.en.md"],
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node src/cli.mjs serve --http",
+    "demo": "node src/cli.mjs serve --http --demo",
+    "test": "node --test --test-reporter=spec test/",
+    "lint": "node scripts/lint.mjs"
+  },
+  "keywords": ["mcp", "model-context-protocol", "paperless-ngx", "wallos", "self-hosted", "privacy", "household", "homelab"]
+}

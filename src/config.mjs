@@ -1,0 +1,69 @@
+// Configuration: one JSON file for the settings, environment variables (or *_FILE) for the secrets.
+import fs from 'node:fs';
+import path from 'node:path';
+import { ENV_PREFIX } from './meta.mjs';
+import { Policy } from './privacy.mjs';
+
+const DEFAULTS = {
+  paperless: null, // { url, public_url? }
+  wallos: null, //    { db, public_url? }
+  privacy: {}, //     inline rules, or a path to a JSON file
+  audit: { file: null }, // JSON Lines; null = standard error only
+  http: { host: '127.0.0.1', port: 8765, allowed_origins: [] },
+  calendar: { name: 'Échéances', past_days: 30, future_days: 400 },
+};
+
+/** Read a secret from NAME or from the file named by NAME_FILE (Docker secrets). */
+export function secret(name, env = process.env) {
+  const full = ENV_PREFIX + name;
+  if (env[full]) return env[full].trim();
+  if (env[full + '_FILE']) return fs.readFileSync(env[full + '_FILE'], 'utf8').trim();
+  return '';
+}
+
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    throw new Error(`cannot read ${file}: ${e.message}`);
+  }
+}
+
+function checkUrl(u, what) {
+  let x;
+  try { x = new URL(u); } catch { throw new Error(`${what}: invalid URL`); }
+  if (!['http:', 'https:'].includes(x.protocol)) throw new Error(`${what}: http or https only`);
+  return x.origin + x.pathname.replace(/\/+$/, '');
+}
+
+export function loadConfig({ file, demo = false, env = process.env } = {}) {
+  let raw = {};
+  let base = process.cwd();
+  if (file) { raw = readJson(file); base = path.dirname(path.resolve(file)); }
+  const cfg = { ...DEFAULTS, ...raw, http: { ...DEFAULTS.http, ...raw.http }, audit: { ...DEFAULTS.audit, ...raw.audit },
+    calendar: { ...DEFAULTS.calendar, ...raw.calendar }, demo };
+  if (typeof cfg.privacy === 'string') cfg.privacy = readJson(path.resolve(base, cfg.privacy));
+  if (demo && !file) cfg.privacy = readJson(new URL('../config/privacy.fr.json', import.meta.url));
+  cfg.policy = new Policy(cfg.privacy);
+
+  if (!demo) {
+    if (cfg.paperless) {
+      cfg.paperless.url = checkUrl(cfg.paperless.url, 'paperless.url');
+      cfg.paperless.public_url = cfg.paperless.public_url ? checkUrl(cfg.paperless.public_url, 'paperless.public_url') : cfg.paperless.url;
+      cfg.paperless.token = secret('PAPERLESS_TOKEN', env);
+      if (!cfg.paperless.token) throw new Error(`paperless is configured but ${ENV_PREFIX}PAPERLESS_TOKEN is empty`);
+    }
+    if (cfg.wallos) {
+      if (!cfg.wallos.db) throw new Error('wallos.db: path to wallos.db is required');
+      cfg.wallos.db = path.resolve(base, cfg.wallos.db);
+      if (cfg.wallos.public_url) cfg.wallos.public_url = checkUrl(cfg.wallos.public_url, 'wallos.public_url');
+    }
+    if (!cfg.paperless && !cfg.wallos) throw new Error('nothing to serve: configure paperless and/or wallos, or use --demo');
+  }
+  if (cfg.audit.file) cfg.audit.file = path.resolve(base, cfg.audit.file);
+  const port = Number(env[ENV_PREFIX + 'PORT'] || cfg.http.port);
+  if (!(Number.isInteger(port) && port > 0 && port < 65536)) throw new Error('http.port: invalid');
+  cfg.http.port = port;
+  cfg.http.host = env[ENV_PREFIX + 'HOST'] || cfg.http.host;
+  return cfg;
+}

@@ -1,0 +1,80 @@
+// Paperless-ngx connector, read-only. Use a dedicated Paperless user with view permissions only.
+import { clean, unhtml } from '../privacy.mjs';
+
+export class Paperless {
+  constructor({ url, public_url, token }, policy, fetchImpl = fetch) {
+    this.api = url + '/api';
+    this.origin = new URL(url).origin;
+    this.web = (public_url || url) + '/documents/';
+    this.token = token;
+    this.policy = policy;
+    this.fetch = fetchImpl;
+    this.meta = { at: 0 };
+  }
+
+  async get(pathOrUrl) {
+    // Pagination links come from the server: only follow them on the configured origin (no SSRF through `next`).
+    let u = pathOrUrl.startsWith('http') ? new URL(pathOrUrl) : new URL(this.api + pathOrUrl);
+    if (u.origin !== this.origin) u = new URL(u.pathname + u.search, this.origin);
+    const r = await this.fetch(u, { headers: { Authorization: 'Token ' + this.token, Accept: 'application/json' }, redirect: 'error' });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`Paperless HTTP ${r.status}`);
+    return r.json();
+  }
+
+  async all(p, max = 2000) {
+    let next = p, out = [];
+    while (next && out.length < max) { const j = await this.get(next); out = out.concat(j.results); next = j.next; }
+    return out;
+  }
+
+  async names() { // types, correspondents, custom fields: cached 10 minutes
+    if (Date.now() - this.meta.at < 600e3) return this.meta;
+    const [t, c, f] = await Promise.all([this.all('/document_types/?page_size=100'), this.all('/correspondents/?page_size=500'), this.all('/custom_fields/?page_size=100')]);
+    const d = this.policy.rules.documents;
+    this.meta = { at: Date.now(), types: new Map(t.map((x) => [x.id, x.name])), corr: new Map(c.map((x) => [x.id, x.name])),
+      deadline: f.find((x) => x.name === d.deadline_field)?.id, label: f.find((x) => x.name === d.deadline_label_field)?.id };
+    return this.meta;
+  }
+
+  normalize(m, d) {
+    const cf = new Map((d.custom_fields || []).map((x) => [x.field, x.value]));
+    return {
+      id: d.id,
+      title: clean(d.title, 200),
+      type: d.document_type == null ? null : m.types.get(d.document_type) ?? 'unknown',
+      correspondent: m.corr.get(d.correspondent) ?? null,
+      created: String(d.created || '').slice(0, 10),
+      deadline: (m.deadline && cf.get(m.deadline)) || null,
+      deadline_label: m.label && cf.get(m.label) ? clean(cf.get(m.label), 150) : null,
+      content: d.content || '',
+      highlight: d.__search_hit__?.highlights ? clean(unhtml(d.__search_hit__.highlights), 400) : null,
+      link: this.web + d.id + '/details',
+    };
+  }
+
+  async search(query) {
+    const m = await this.names();
+    let j = await this.get('/documents/?' + new URLSearchParams({ query, page_size: '30', truncate_content: 'true' }));
+    let matching = 'all words';
+    const words = query.split(/\s+/).filter((w) => w.length > 2 && !/^(OR|AND|NOT)$/.test(w));
+    if (!j.count && words.length > 1) { // full-text search needs every word: fall back to any word, best ranked first
+      j = await this.get('/documents/?' + new URLSearchParams({ query: words.join(' OR '), page_size: '30', truncate_content: 'true' }));
+      matching = 'any word';
+    }
+    return { total: j.count, matching, documents: j.results.map((d) => this.normalize(m, d)) };
+  }
+
+  async document(id) {
+    const m = await this.names();
+    const d = await this.get(`/documents/${id}/`);
+    return d && this.normalize(m, d);
+  }
+
+  async withDeadlines() {
+    const m = await this.names();
+    if (!m.deadline) return [];
+    const docs = await this.all('/documents/?' + new URLSearchParams({ custom_fields__id__all: String(m.deadline), page_size: '100', truncate_content: 'true' }));
+    return docs.map((d) => this.normalize(m, d));
+  }
+}

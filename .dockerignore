@@ -1,0 +1,11 @@
+.git
+.github
+.env
+data
+test
+docs
+scripts
+node_modules
+*.md
+!README.md
+config/gardya.json

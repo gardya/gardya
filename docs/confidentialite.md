@@ -1,0 +1,42 @@
+# Règles de confidentialité
+
+Le fichier de règles (par exemple `config/privacy.fr.json`) décide de ce que l'IA peut voir. Il est lu au démarrage. `gardya check --config …` l'affiche en clair et refuse une configuration invalide : un réglage inconnu ou une valeur hors bornes empêche le démarrage.
+
+## Documents
+
+```json
+"documents": {
+  "allowed_types": ["Contrat", "Facture", "Courrier"],
+  "untyped": "allow",
+  "date_only_types": ["Pièce d'identité"],
+  "deadline_field": "Échéance",
+  "deadline_label_field": "Échéance – objet"
+}
+```
+
+- `allowed_types` : **les seuls** types Paperless dont le titre et le contenu peuvent être montrés. Tout le reste est refusé, y compris un type que vous créerez plus tard. On ajoute un type à la main, en connaissance de cause.
+- `untyped` : `allow` ou `deny` pour les documents pas encore classés. `allow` est pratique (les nouveaux scans sont trouvables tout de suite). Choisissez `deny` si vous importez en vrac des papiers sensibles.
+- `date_only_types` : l'IA voit le titre et la date d'échéance (dans `upcoming_deadlines` seulement), jamais le contenu.
+- `deadline_field` et `deadline_label_field` : noms de vos champs personnalisés Paperless (type date et type texte) qui portent l'échéance et son objet.
+
+## Toujours bloqués
+
+`block_patterns` : des expressions régulières (insensibles à la casse) testées sur le titre et le texte. Un document qui correspond est refusé **quel que soit son type**. Par défaut, elles visent les codes de récupération, les codes de secours et les *seed phrases*, en français et en anglais. Si vous définissez `block_patterns`, votre liste **remplace** celle par défaut : recopiez-la.
+
+## Masquage
+
+```json
+"redact": { "iban": true, "fr_nir": true, "card": true, "email": false, "phone": false, "long_numbers": true }
+```
+
+Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes inscrites dans le journal d'audit. Le texte est tronqué **avant** le masquage, de sorte que les expressions ne tournent jamais sur un texte énorme.
+
+## Ce que les règles ne font pas
+
+- Elles ne protègent pas ce qui n'est pas classé correctement. Une fiche de paie rangée en « Courrier » sera montrée comme un courrier. Le classement compte.
+- Le masquage repose sur des motifs : un numéro écrit de façon inhabituelle peut passer. C'est un filet, pas une garantie.
+- Ce qui est montré au modèle part chez votre fournisseur d'IA. Pour que rien ne sorte, utilisez un modèle local.
+
+## Journal d'audit
+
+`audit.file` (JSON Lines, droits 600) : date, outil, arguments masqués, identifiants des documents montrés et refusés. Lire les dernières entrées : `gardya audit 50 --config …`.

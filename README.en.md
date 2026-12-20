@@ -1,0 +1,61 @@
+# Gardya
+
+*Gardya keeps your papers. And your secrets.*
+
+**Your household papers, subscriptions and deadlines, available to your AI assistant — without handing it what is none of its business.**
+
+Gardya is a self-hosted [MCP](https://modelcontextprotocol.io) server that connects your AI assistant (Claude Desktop, Open WebUI, LibreChat or any MCP client) to the household data you already keep at home:
+
+- your papers in **[Paperless-ngx](https://docs.paperless-ngx.com)**: contracts, invoices, letters, tax notices…
+- your subscriptions in **[Wallos](https://github.com/ellite/Wallos)**;
+- the deadlines of all of these, merged into **one calendar** (ICS feed for your phone).
+
+Then ask: *"When does my home insurance renew?"*, *"Find my last property tax notice"*, *"What is due in the next 30 days?"*, *"How much do my subscriptions cost per month?"*
+
+> ⚠️ **Alpha.** Extracted from a service in daily use in a homelab since November 2026; interfaces and configuration may still change. Feedback welcome.
+
+## Why not just plug Paperless into an AI?
+
+Because your papers include payslips, bank statements, medical letters, identity documents and sometimes recovery codes. An AI model does not need to see them, especially one running in the cloud.
+
+In Gardya, **privacy rules are enforced in code, on the server**, before anything reaches the model. They are not instructions the AI is politely asked to follow:
+
+| Rule | Effect |
+|---|---|
+| **Deny by default** | a document type not explicitly allowed never leaves the server, neither its title nor its content |
+| **Date-only types** | for an ID card the AI sees the title and the expiry date, never the content |
+| **Secrets blocked** | anything that looks like recovery codes or a seed phrase is withheld, whatever its type |
+| **Masking** | IBANs, French social security numbers, card numbers (Luhn-checked) and long numbers are replaced before sending; e-mail and phone optional |
+| **Truncation** | 6,000 characters per document at most (configurable) |
+| **Audit log** | every call is recorded: what the AI asked, which documents were shown or withheld (ids only, never content) |
+| **Read-only** | no tool writes anything to your apps |
+
+When confidential documents match a search, the AI is only told that they exist, so it can tell you to open them yourself.
+
+Details: [docs/confidentialite.md](docs/confidentialite.md) (French) and the `privacy_rules` tool.
+
+## Try it in one minute (fictional household)
+
+Node.js 22.13+ or Docker. **No npm dependency.**
+
+```sh
+git clone https://github.com/gardya/gardya && cd gardya
+node src/cli.mjs serve --http --demo   # prints a demo token; MCP on http://127.0.0.1:8765/mcp
+```
+
+```sh
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/gardya/gardya:0.1.0-alpha.1 serve --http --demo
+```
+
+The demo household deliberately contains a payslip, a bank statement, a medical letter, an ID card and recovery codes. Ask your AI for them: it will not get them. An English privacy profile is in `config/privacy.en.json`.
+
+## Install
+
+1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, custom fields) and its API token.
+2. Copy `config/gardya.example.json` to `config/gardya.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/gardya/gardya:0.1.0-alpha.1 token` makes tokens).
+3. **Adapt the privacy file to your own Paperless document types.** It is the list of what the AI may see. Check it with `gardya check`.
+4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.md](docs/clients.md).
+
+## License
+
+[AGPL-3.0](LICENSE).

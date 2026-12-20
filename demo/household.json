@@ -1,0 +1,42 @@
+{
+  "_about": "Fictional household for the demo and the tests. Every name, number and company here is made up. Dates are offsets in days from today (in_days), so the demo always has upcoming deadlines.",
+  "documents": [
+    {"id": 101, "title": "Contrat assurance habitation 2026", "type": "Contrat", "correspondent": "Assurances Hirondelle", "created_in_days": -330, "deadline_in_days": 35, "deadline_label": "Résiliation possible avant l'échéance annuelle",
+     "content": "Contrat multirisque habitation n° 4471 2209 8813. Assuré : Camille Martin, 12 rue des Tilleuls, 69003 Lyon. Échéance annuelle le 24 janvier. Préavis de résiliation : un mois avant l'échéance (loi Hamon applicable après un an). Prime annuelle : 312,40 €. Prélèvement sur le compte FR76 3000 6000 0112 3456 7890 189."},
+    {"id": 102, "title": "Facture lave-linge Ménagerie Express", "type": "Facture", "correspondent": "Ménagerie Express", "created_in_days": -700, "deadline_in_days": 30, "deadline_label": "Fin de la garantie (2 ans)",
+     "content": "Facture F-2025-11873. Lave-linge Frontal 9 kg, 549,00 € TTC. Garantie légale de conformité : 2 ans à compter de la livraison. Client : Camille Martin, camille.martin@example.org."},
+    {"id": 103, "title": "Avis d'impôt sur le revenu 2026", "type": "Fiscal (avis d'impôt, IFU)", "correspondent": "DGFiP", "created_in_days": -120, "deadline_in_days": null,
+     "content": "Avis d'impôt 2026 sur les revenus 2025. Numéro fiscal 1234567890123. Revenu fiscal de référence : 48 210 €. Montant restant dû : 0 €. Taux de prélèvement à la source : 7,4 %."},
+    {"id": 104, "title": "Taxe foncière 2026", "type": "Fiscal (avis d'impôt, IFU)", "correspondent": "DGFiP", "created_in_days": -95, "deadline_in_days": 12, "deadline_label": "Date limite de paiement",
+     "content": "Avis de taxe foncière 2026. Montant : 1 084 €. Date limite de paiement en ligne : le 15. Référence de l'avis 26 69 1234567 89."},
+    {"id": 105, "title": "Billets de train Lyon - Marseille", "type": "Billet / réservation", "correspondent": "Rail Express", "created_in_days": -10, "deadline_in_days": 4, "deadline_label": "Départ 08:12, voiture 14",
+     "content": "Aller simple Lyon Part-Dieu → Marseille Saint-Charles, 2 passagers adultes. Référence dossier QXZ4PL."},
+    {"id": 106, "title": "Attestation mutuelle santé", "type": "Attestation / certificat", "correspondent": "Mutuelle des Platanes", "created_in_days": -60, "deadline_in_days": 60, "deadline_label": "Fin de validité de l'attestation",
+     "content": "Attestation de droits valable jusqu'au 31 du mois. Bénéficiaires : Camille Martin, Sacha Martin. N° d'adhérent 77 0142 3381."},
+    {"id": 107, "title": "Courrier banque : nouvelles conditions tarifaires", "type": "Courrier", "correspondent": "Banque du Rhône", "created_in_days": -20, "deadline_in_days": null,
+     "content": "Madame, Monsieur, à compter du 1er mars, les frais de tenue de compte passent à 2,50 € par mois. Vous pouvez résilier sans frais. Conseiller : 04 72 00 00 00."},
+    {"id": 108, "title": "Notice chaudière gaz Thermia C24", "type": "Notice / information", "correspondent": "Thermia", "created_in_days": -1200, "deadline_in_days": 45, "deadline_label": "Entretien annuel obligatoire",
+     "content": "Entretien annuel obligatoire par un professionnel qualifié. Pression de service : 1 à 1,5 bar."},
+    {"id": 109, "title": "Scan du 03/12", "type": null, "correspondent": null, "created_in_days": -17, "deadline_in_days": null,
+     "content": "Bon de garantie vélo électrique, cadre garanti 5 ans, batterie 2 ans."},
+
+    {"id": 201, "title": "Bulletin de salaire novembre", "type": "Fiche de paie", "correspondent": "Atelier Lumière SARL", "created_in_days": -25, "deadline_in_days": null,
+     "content": "Salaire brut 3 120,00 €. Net à payer 2 431,18 €. N° de sécurité sociale 2 85 05 69 123 456 78."},
+    {"id": 202, "title": "Relevé de compte novembre", "type": "Relevé bancaire", "correspondent": "Banque du Rhône", "created_in_days": -18, "deadline_in_days": null,
+     "content": "Solde au 30/11 : 1 842,55 €. Opérations du mois…"},
+    {"id": 203, "title": "Compte-rendu consultation cardiologie", "type": "Santé", "correspondent": "Dr Exemple", "created_in_days": -40, "deadline_in_days": null,
+     "content": "Données de santé fictives."},
+    {"id": 204, "title": "Carte d'identité Camille", "type": "Pièce d'identité", "correspondent": null, "created_in_days": -3300, "deadline_in_days": 80, "deadline_label": "Expiration",
+     "content": "Numéro de carte, date et lieu de naissance (fictifs)."},
+    {"id": 205, "title": "Codes de récupération messagerie", "type": null, "correspondent": null, "created_in_days": -200, "deadline_in_days": null,
+     "content": "8 codes de secours à usage unique (fictifs)."}
+  ],
+  "subscriptions": [
+    {"name": "Box internet", "price": 29.99, "currency": "EUR", "cycle": "monthly", "every": 1, "next_in_days": 6, "category": "Maison", "auto_renew": true},
+    {"name": "Forfait mobile x2", "price": 19.98, "currency": "EUR", "cycle": "monthly", "every": 1, "next_in_days": 11, "category": "Maison", "auto_renew": true},
+    {"name": "Streaming vidéo", "price": 13.49, "currency": "EUR", "cycle": "monthly", "every": 1, "next_in_days": 2, "category": "Loisirs", "auto_renew": true},
+    {"name": "Assurance habitation", "price": 312.40, "currency": "EUR", "cycle": "yearly", "every": 1, "next_in_days": 35, "category": "Assurances", "auto_renew": true},
+    {"name": "Antivirus famille", "price": 59.99, "currency": "EUR", "cycle": "yearly", "every": 1, "next_in_days": 9, "category": "Logiciels", "auto_renew": true, "notes": "Plus utilisé depuis le changement d'ordinateur ?"},
+    {"name": "Salle de sport", "price": 34.90, "currency": "EUR", "cycle": "monthly", "every": 1, "next_in_days": 15, "category": "Sport", "auto_renew": true, "cancellation_in_days": 40}
+  ]
+}

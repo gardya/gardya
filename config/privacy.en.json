@@ -1,0 +1,17 @@
+{
+  "documents": {
+    "allowed_types": ["Contract", "Invoice", "Certificate", "Letter", "Tax", "Ticket / booking", "Manual"],
+    "untyped": "allow",
+    "date_only_types": ["Identity document"],
+    "deadline_field": "Deadline",
+    "deadline_label_field": "Deadline label"
+  },
+  "redact": { "iban": true, "fr_nir": false, "card": true, "email": false, "phone": false, "long_numbers": true },
+  "max_chars": 6000,
+  "reminders": {
+    "default_days": 7,
+    "by_type": { "Identity document": 90, "Contract": 30, "Certificate": 30, "Tax": 30, "Invoice": 14, "Ticket / booking": 2 },
+    "subscription_days": 3,
+    "monthly_subscriptions": false
+  }
+}

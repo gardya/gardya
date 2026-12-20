@@ -1,0 +1,131 @@
+// Privacy engine: every rule that decides what an AI model may see lives here, in code,
+// never in a prompt. Deny by default: a document type that is not explicitly allowed is withheld.
+
+function luhn(s) {
+  const d = s.replace(/\D/g, '');
+  let sum = 0;
+  for (let i = 0; i < d.length; i++) {
+    let n = +d[d.length - 1 - i];
+    if (i % 2) { n *= 2; if (n > 9) n -= 9; }
+    sum += n;
+  }
+  return sum % 10 === 0;
+}
+
+const BUILTIN_REDACTIONS = {
+  // International bank account numbers (FR76 3000 6000 0112 3456 7890 189, with or without spaces)
+  iban: { re: /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g, label: '[IBAN]' },
+  // French social security number (NIR): 1 85 05 78 006 084 (36)
+  fr_nir: { re: /\b[12][ .]?\d{2}[ .]?(?:0[1-9]|1[0-2]|[2-9]\d)[ .]?(?:\d{2}|2A|2B)[ .]?\d{3}[ .]?\d{3}(?:[ .]?\d{2})?\b/g, label: '[NIR]' },
+  // Payment card numbers: 13 to 19 digits, grouped by 4 or not
+  // (Luhn-valid only, so that other long numbers keep their own label)
+  card: { re: /\b(?:\d[ -]?){12,18}\d\b/g, label: '[CARD]', check: luhn },
+  email: { re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, label: '[EMAIL]' },
+  // French phone numbers: 06 12 34 56 78, +33 6 12 34 56 78
+  phone: { re: /(?:\+33[ .]?|\b0)[1-9](?:[ .-]?\d{2}){4}\b/g, label: '[PHONE]' },
+  // Any remaining long number (contract, customer, tax ids): 11 digits or more
+  long_numbers: { re: /\b\d(?:[ .-]?\d){10,}\b/g, label: '[NUMBER]' },
+};
+const REDACTION_ORDER = ['iban', 'fr_nir', 'card', 'email', 'phone', 'long_numbers'];
+
+export const DEFAULT_POLICY = {
+  documents: {
+    allowed_types: [],
+    untyped: 'allow',
+    date_only_types: [],
+    deadline_field: 'Deadline',
+    deadline_label_field: null,
+  },
+  block_patterns: [
+    'recovery (code|key)s?', 'backup codes?', 'seed phrase', 'mnemonic phrase',
+    'codes? de (r[ée]cup[ée]ration|secours)', 'cl[ée] de r[ée]cup[ée]ration', 'phrase de r[ée]cup[ée]ration',
+  ],
+  redact: { iban: true, fr_nir: true, card: true, email: false, phone: false, long_numbers: true },
+  max_chars: 6000,
+  reminders: { default_days: 7, by_type: {}, subscription_days: 3, monthly_subscriptions: false },
+};
+
+const MAX_SCAN = 200000; // never run the patterns on more text than this
+
+function merge(base, over) {
+  if (!over || typeof over !== 'object' || Array.isArray(over)) return over === undefined ? base : over;
+  const out = { ...base };
+  for (const [k, v] of Object.entries(over)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    out[k] = base && typeof base[k] === 'object' && !Array.isArray(base[k]) && base[k] !== null ? merge(base[k], v) : v;
+  }
+  return out;
+}
+
+export class Policy {
+  constructor(rules = {}) {
+    const p = merge(DEFAULT_POLICY, rules);
+    if (!['allow', 'deny'].includes(p.documents.untyped)) throw new Error('privacy.documents.untyped must be "allow" or "deny"');
+    if (!(Number.isInteger(p.max_chars) && p.max_chars > 0 && p.max_chars <= 100000)) throw new Error('privacy.max_chars must be an integer in 1..100000');
+    this.rules = p;
+    this.allowed = new Set(p.documents.allowed_types);
+    this.dateOnly = new Set(p.documents.date_only_types);
+    this.blockers = p.block_patterns.map((s) => {
+      if (typeof s !== 'string' || s.length > 300) throw new Error('privacy.block_patterns: each entry must be a string (300 chars max)');
+      return new RegExp(s, 'i');
+    });
+    for (const k of Object.keys(p.redact)) if (!BUILTIN_REDACTIONS[k]) throw new Error(`privacy.redact: unknown redaction "${k}"`);
+    this.redactions = REDACTION_ORDER.filter((k) => p.redact[k]).map((k) => BUILTIN_REDACTIONS[k]);
+  }
+
+  /** Decide whether a document (title, type, content) may be shown to the model. */
+  classify(doc) {
+    const type = doc.type ?? null;
+    const text = `${doc.title || ''}\n${String(doc.content || '').slice(0, MAX_SCAN)}`;
+    if (this.blockers.some((re) => re.test(text))) return { show: false, reason: 'secret' };
+    if (type === null) return this.rules.documents.untyped === 'allow' ? { show: true } : { show: false, reason: 'untyped' };
+    if (this.allowed.has(type)) return { show: true };
+    if (this.dateOnly.has(type)) return { show: false, dateOnly: true, reason: 'date-only type' };
+    return { show: false, reason: 'type not allowed' };
+  }
+
+  /** Mask identifiers in a text. The input is truncated first, so patterns never run on huge strings. */
+  redact(text, max = MAX_SCAN) {
+    let t = String(text ?? '').slice(0, max);
+    for (const r of this.redactions) t = t.replace(r.re, (m) => (!r.check || r.check(m) ? r.label : m));
+    return t;
+  }
+
+  /** Text excerpt that is safe to hand to the model: cleaned, truncated, then masked. */
+  excerpt(text) {
+    const full = clean(text, MAX_SCAN).replace(/\n{3,}/g, '\n\n');
+    const max = this.rules.max_chars;
+    return { text: this.redact(full.slice(0, max + 200)).slice(0, max), truncated: full.length > max };
+  }
+
+  reminderDays(type) {
+    const r = this.rules.reminders;
+    return Object.hasOwn(r.by_type, type ?? '') ? r.by_type[type] : r.default_days;
+  }
+
+  /** Human-readable summary of the rules, for the privacy_rules tool and the docs. */
+  describe() {
+    const d = this.rules.documents;
+    return {
+      default: 'deny: a document type that is not listed below is never shown',
+      shown_document_types: [...this.allowed],
+      untyped_documents: d.untyped === 'allow' ? 'shown' : 'withheld',
+      date_only_types: [...this.dateOnly].map((t) => `${t}: only its title and deadline date, never its content`),
+      blocked_whatever_the_type: 'documents whose title or text looks like recovery codes, backup codes or seed phrases',
+      masked_in_text: REDACTION_ORDER.filter((k) => this.rules.redact[k]),
+      max_characters_per_document: this.rules.max_chars,
+    };
+  }
+}
+
+export function clean(s, n) {
+  return String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, n);
+}
+
+export function unhtml(s) {
+  return String(s ?? '').replace(/<[^>]*>/g, '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => safeChar(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => safeChar(+d))
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+const safeChar = (n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');

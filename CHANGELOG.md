@@ -1,0 +1,18 @@
+# Changelog
+
+Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [SemVer](https://semver.org/lang/fr/).
+
+## [0.1.0-alpha.1] - 2026-12-20
+
+Première version publique, issue d'un usage quotidien dans un homelab depuis novembre 2026.
+
+### Ajouté
+- Serveur MCP sans dépendance, en stdio et en HTTP (*Streamable HTTP*, réponses JSON), protocoles 2024-11-05 à 2025-06-18.
+- Connecteur Paperless-ngx en lecture seule : recherche plein texte (repli sur « l'un des mots »), lecture d'un document, échéances via un champ personnalisé.
+- Connecteur Wallos (base SQLite montée en lecture seule) : abonnements actifs, coût mensuel, prochains prélèvements.
+- Outils `search_documents`, `read_document`, `upcoming_deadlines`, `list_subscriptions`, `privacy_rules`.
+- Moteur de confidentialité déclaratif : refus par défaut, types « date seule », secrets toujours bloqués, masquage IBAN, NIR, carte (Luhn) et longs numéros, troncature.
+- Journal d'audit JSON Lines (identifiants seulement) et commande `gardya audit`.
+- Flux ICS des échéances (`/calendar.ics?key=…`), avec des rappels selon la nature de l'échéance.
+- Foyer fictif pour la démo et les tests (`--demo`), profils de règles français et anglais.
+- Image Docker non root, épinglée par empreinte ; CI : lint, tests (Node 22 et 24), gitleaks, Trivy, essai de l'image.

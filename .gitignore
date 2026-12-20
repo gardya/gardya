@@ -1,0 +1,6 @@
+node_modules/
+.env
+data/
+config/gardya.json
+*.jsonl
+*.log

@@ -1,0 +1,14 @@
+{
+  "paperless": {
+    "url": "http://paperless:8000",
+    "public_url": "https://paperless.example.org"
+  },
+  "wallos": {
+    "db": "/wallos/wallos.db",
+    "public_url": "https://wallos.example.org"
+  },
+  "privacy": "privacy.fr.json",
+  "audit": { "file": "/data/audit.jsonl" },
+  "http": { "host": "0.0.0.0", "port": 8765, "allowed_origins": [] },
+  "calendar": { "name": "Échéances du foyer", "past_days": 30, "future_days": 400 }
+}
