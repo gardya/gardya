@@ -34,7 +34,7 @@ export function buildTools({ documents, subscriptions, finances, calendar, photo
         }
         audit.record({ tool: 'search_documents', args: { query: q }, shown: shown.map((d) => d.id), withheld });
         return { query: q, matching: r.matching, total: r.total, documents: shown,
-          withheld: withheld.length ? `${withheld.length} document(s) of a confidential type match but cannot be shared here` : undefined };
+          withheld: withheld.length ? `${withheld.length} document(s) match but are confidential (by type or content) and cannot be shared here` : undefined };
       },
     });
 
@@ -49,7 +49,7 @@ export function buildTools({ documents, subscriptions, finances, calendar, photo
         if (!Number.isInteger(id) || id < 1) throw new UserError('id must be a positive integer');
         const d = await documents.document(id);
         if (!d) { audit.record({ tool: 'read_document', args: { id }, error: 'not found' }); throw new UserError('document not found'); }
-        if (!policy.classify(d).show) {
+        if (!policy.classify(d).show) { // full content tested here, not only the search excerpt
           audit.record({ tool: 'read_document', args: { id }, withheld: [id] });
           return { id, refused: 'confidential document type: its content cannot be shared here; the user can open it directly', link: d.link };
         }
@@ -290,7 +290,9 @@ export async function collectDeadlines({ documents, subscriptions, policy }, fro
     for (const d of await documents.withDeadlines()) {
       if (!d.deadline || d.deadline < from || d.deadline > to) continue;
       const c = policy.classify(d);
-      if (c.show) {
+      if (c.sensitive) { // misfiled confidential paper: the date stays useful, the title does not leave
+        ev.push({ uid: `doc-${d.id}-${d.deadline}`, date: d.deadline, title: 'Deadline : confidential document', source: 'documents (confidential)', document_id: d.id, link: d.link, reminder: policy.reminderDays(null) });
+      } else if (c.show) {
         ev.push({ uid: `doc-${d.id}-${d.deadline}`, date: d.deadline, title: d.deadline_label ? `${d.deadline_label} : ${d.title}` : d.title,
           correspondent: d.correspondent, source: 'documents', document_id: d.id, link: d.link, reminder: policy.reminderDays(d.type) });
       } else if (c.dateOnly) {

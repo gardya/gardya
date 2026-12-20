@@ -65,6 +65,7 @@ async function main(argv) {
         + `, calendar ${secret('CALENDAR_TOKEN' + envSuffix(m.id)) ? 'set' : 'off'}; data assigned to nobody: ${cfg.household.unassigned}`);
     }
     if (cfg.household.members.length) for (const w of await ambiguities(sources)) console.log(`WARNING: ${w}`);
+    console.log(`privacy: ${cfg.policy.sensitive.length} sensitive-content patterns active (misfiled payslips, bank statements, medical papers…)`);
     console.log(cfg.triage.enabled ? `triage: on, model "${cfg.llm?.model ?? 'demo'}", documents without a type ${cfg.triage.untyped === 'send' ? 'SENT' : 'not sent'}, ${cfg.triage.max_docs_per_day} documents / ${cfg.triage.max_tokens_per_day} tokens a day` : 'triage: off');
     if (sources.finances) { // open the budget now, so that a wrong folder or budget name shows up before serving
       const s = await sources.finances.snapshot();

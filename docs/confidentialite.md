@@ -23,6 +23,19 @@ Le fichier de règles (par exemple `config/privacy.fr.json`) décide de ce que l
 
 `block_patterns` : des expressions régulières (insensibles à la casse) testées sur le titre et le texte. Un document qui correspond est refusé **quel que soit son type**. Par défaut, elles visent les codes de récupération, les codes de secours et les *seed phrases*, en français et en anglais. Si vous définissez `block_patterns`, votre liste **remplace** celle par défaut : recopiez-la.
 
+## Papiers mal classés
+
+Les règles reposent sur le **type** des documents. Une fiche de paie rangée par erreur en « Courrier » passerait donc. `documents.sensitive_patterns` sert de filet : des expressions régulières testées sur le titre et le texte, **sans tenir compte des accents ni de la casse**. Un document d'un type autorisé (ou « date seule ») qui correspond est refusé comme un type confidentiel : absent des recherches (compté dans « withheld »), refusé en lecture, et son échéance n'apparaît qu'avec la date (« Deadline : confidential document »), jamais son titre.
+
+Par défaut : bulletin de salaire, fiche de paie, relevé de compte, bancaire ou de carte, relevé d'identité bancaire, ordonnance, arrêt de travail, compte rendu médical, opératoire ou d'hospitalisation, résultats d'analyses, certificat médical, et leurs équivalents anglais (payslip, bank statement, sick note, medical report, lab results…). Le profil anglais ajoute *prescription*, laissé hors du profil français, où le mot désigne surtout le délai de prescription des contrats. Si vous définissez la liste, elle **remplace** celle par défaut.
+
+Limites :
+- Dans une recherche, Paperless ne renvoie qu'un début du texte et un extrait : le filet porte sur le titre, ce début et l'extrait. La lecture d'un document, elle, teste le texte complet.
+- C'est un filet, pas un remplacement des types : un papier sensible qui ne contient aucun de ces mots passe. Classez vos documents, et gardez les types confidentiels hors de `allowed_types`.
+- Un faux positif (un courrier qui parle de votre « relevé de compte ») est simplement refusé : le sens de l'erreur est le bon.
+
+Le triage IA utilise la même liste avant tout envoi au modèle ; `triage.never_send` ne contient que ses ajouts (mots de passe, identifiants de connexion).
+
 ## Masquage
 
 ```json

@@ -35,6 +35,9 @@ export const DEFAULT_POLICY = {
     date_only_types: [],
     deadline_field: 'Deadline',
     deadline_label_field: null,
+    // Safety net for misfiled papers: a document of an allowed (or date-only) type whose title or text matches one of
+    // these is withheld as if its type were confidential. Accents and case are ignored. Not a replacement for types.
+    sensitive_patterns: ["bulletin de (salaire|paie)", "fiche de paie", "releve (de compte|bancaire|de carte)", "releve d.identite bancaire", "ordonnance", "arret de travail", "compte[- ]rendu (medical|de consultation|operatoire|d.hospitalisation)", "resultats? d.analyses?", "certificat medical", "payslip", "pay ?stub", "salary statement", "bank statement", "account statement", "sick note", "medical (report|record|certificate)", "lab results?", "discharge summary"],
   },
   block_patterns: [
     'recovery (code|key)s?', 'backup codes?', 'seed phrase', 'mnemonic phrase',
@@ -71,6 +74,9 @@ export class Policy {
     this.rules = p;
     this.allowed = new Set(p.documents.allowed_types);
     this.dateOnly = new Set(p.documents.date_only_types);
+    const sp = p.documents.sensitive_patterns;
+    if (!Array.isArray(sp) || sp.some((s) => typeof s !== 'string' || s.length > 300)) throw new Error('privacy.documents.sensitive_patterns: list of patterns (300 characters max)');
+    try { this.sensitive = sp.map((s) => new RegExp(foldName(s), 'i')); } catch (e) { throw new Error(`privacy.documents.sensitive_patterns: ${e.message}`); }
     this.blockers = p.block_patterns.map((s) => {
       if (typeof s !== 'string' || s.length > 300) throw new Error('privacy.block_patterns: each entry must be a string (300 chars max)');
       return new RegExp(s, 'i');
@@ -113,10 +119,17 @@ export class Policy {
     const type = doc.type ?? null;
     const text = `${doc.title || ''}\n${String(doc.content || '').slice(0, MAX_SCAN)}`;
     if (this.blockers.some((re) => re.test(text))) return { show: false, reason: 'secret' };
-    if (type === null) return this.rules.documents.untyped === 'allow' ? { show: true } : { show: false, reason: 'untyped' };
-    if (this.allowed.has(type)) return { show: true };
-    if (this.dateOnly.has(type)) return { show: false, dateOnly: true, reason: 'date-only type' };
-    return { show: false, reason: 'type not allowed' };
+    const base = type === null ? (this.rules.documents.untyped === 'allow' ? { show: true } : { show: false, reason: 'untyped' })
+      : this.allowed.has(type) ? { show: true } : this.dateOnly.has(type) ? { show: false, dateOnly: true, reason: 'date-only type' } : { show: false, reason: 'type not allowed' };
+    // A misfiled payslip or bank statement: tested on what we have of it (title, text or search excerpt).
+    if ((base.show || base.dateOnly) && this.isSensitive(`${text}\n${doc.highlight || ''}`)) return { show: false, sensitive: true, reason: 'sensitive content' };
+    return base;
+  }
+
+  /** Does a text look like a payslip, a bank statement, a medical paper…? (accents and case ignored) */
+  isSensitive(text) {
+    const t = foldName(String(text ?? '').slice(0, MAX_SCAN));
+    return this.sensitive.some((re) => re.test(t));
   }
 
   /** Mask identifiers in a text. The input is truncated first, so patterns never run on huge strings. */
@@ -147,6 +160,7 @@ export class Policy {
       untyped_documents: d.untyped === 'allow' ? 'shown' : 'withheld',
       date_only_types: [...this.dateOnly].map((t) => `${t}: only its title and deadline date, never its content`),
       blocked_whatever_the_type: 'documents whose title or text looks like recovery codes, backup codes or seed phrases',
+      withheld_by_content: `${this.sensitive.length} patterns (payslip, bank statement, medical papers…): a misfiled document that matches is withheld whatever its type`,
       masked_in_text: REDACTION_ORDER.filter((k) => this.rules.redact[k]),
       max_characters_per_document: this.rules.max_chars,
       budget: {

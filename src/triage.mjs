@@ -19,11 +19,8 @@ export const TRIAGE_DEFAULTS = {
   since_days: 7, // first run: documents added in the last N days
   generic_titles: ['^(scan|img|image|dsc|pxl|photo|doc|document|file|fichier|numérisation|sans titre|untitled)[\\s_\\-]*[\\d\\s_\\-/.:]*$', '^\\d[\\d\\s_\\-/.:]*$'],
   // Never sent to the model, whatever their type: searched in the title and the whole text (case ignored).
-  never_send: [
-    'bulletin de (salaire|paie)', 'fiche de paie', 'relev[ée] (de compte|bancaire|d.identit[ée] bancaire)', 'ordonnance', "arr[êe]t de travail",
-    'compte[- ]rendu (m[ée]dical|de consultation|op[ée]ratoire)', 'r[ée]sultats? d.analyses?', 'num[ée]ro de s[ée]curit[ée] sociale', 'mot de passe',
-    'payslip', 'pay ?stub', 'salary statement', 'bank statement', 'prescription', 'sick note', 'medical (report|record)', 'lab results?', 'password',
-  ],
+  // privacy.documents.sensitive_patterns (payslips, bank statements, medical papers…) always apply too: these are additions.
+  never_send: ['mot de passe', 'password', 'identifiant de connexion', 'login details'],
   exclude_correspondents: [], // never sent: not as a choice, not as the document's correspondent, masked in its title and text
   state_dir: 'state',
   keep_runs_days: 90,
@@ -203,7 +200,8 @@ export async function runTriage({ documents, policy, triage: t, llm, stateDir = 
     // 2. Secrets and never_send, on the title and the whole text, before anything is sent.
     const full = await documents.triageText(doc.id);
     const scan = `${doc.title || ''}\n${String(full).slice(0, 200000)}`;
-    const block = policy.blockers.some((re) => re.test(scan)) ? 'looks like secrets (block_patterns)' : t.neverSend.some((re) => re.test(scan)) ? 'matches triage.never_send' : null;
+    const block = policy.blockers.some((re) => re.test(scan)) ? 'looks like secrets (block_patterns)' : policy.isSensitive(scan) ? 'sensitive content (privacy.documents.sensitive_patterns)'
+      : t.neverSend.some((re) => re.test(scan)) ? 'matches triage.never_send' : null;
     if (block) { r.not_sent.push({ id: doc.id, title: null, reason: block }); withheld.push(doc.id); done(); continue; }
     // 3. What leaves: the current title, the creation date and a masked, truncated excerpt. Lists only when asked.
     const user = { today, fields: asked, ...(asked.includes('type') ? { types: lists.types } : {}), ...(asked.includes('correspondent') ? { correspondents: lists.correspondents } : {}),

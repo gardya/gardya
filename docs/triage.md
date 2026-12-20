@@ -34,14 +34,14 @@ Tout se décide dans le code, avant l'appel :
 | Type autorisé (`privacy.documents.allowed_types`) | oui |
 | Type refusé ou « date seule » | **jamais**, même pas le titre |
 | Titre ou texte qui ressemble à des codes de récupération (`block_patterns`) | jamais |
-| Titre ou texte qui correspond à `triage.never_send` (bulletin de salaire, relevé de compte, ordonnance, arrêt de travail, payslip, bank statement…) | jamais |
+| Titre ou texte qui correspond à `privacy.documents.sensitive_patterns` (bulletin de salaire, relevé de compte, ordonnance, arrêt de travail, payslip, bank statement…) ou à `triage.never_send` (mots de passe, identifiants) | jamais |
 | Sans type | **non par défaut** (voir plus bas) |
 
 Pour un document envoyé : son titre actuel, sa date, et un extrait du texte nettoyé, **masqué** (IBAN, n° de sécurité sociale, cartes, longs numéros) et tronqué à `triage.max_chars` (3 000 caractères). Jamais ses notes, ses tags, son propriétaire ni ses champs personnalisés.
 
 Les listes de choix ne sont envoyées que si le champ est à remplir : les types **autorisés** seulement, et seulement les correspondants liés à au moins un document d'un type autorisé. Un médecin qui n'apparaît que sur des papiers Santé n'est donc jamais envoyé. Ajoutez dans `triage.exclude_correspondents` ceux qui ne doivent jamais partir : ils ne sont pas proposés, le correspondant d'un document est envoyé vide s'il en fait partie, et leur nom est remplacé par `[CORRESPONDENT]` dans le titre et l'extrait (accents et casse ignorés).
 
-**Pourquoi les documents sans type ne partent pas par défaut.** Ce sont justement ceux que le triage aiderait le plus, mais une fiche de paie ou un compte-rendu médical pas encore classé y ressemble à n'importe quel autre papier. `never_send` en rattrape une partie, pas tout. Passez `triage.untyped` à `"send"` si vous l'acceptez, de préférence avec un **modèle local** (Ollama) : alors rien ne quitte la maison.
+**Pourquoi les documents sans type ne partent pas par défaut.** Ce sont justement ceux que le triage aiderait le plus, mais une fiche de paie ou un compte-rendu médical pas encore classé y ressemble à n'importe quel autre papier. `sensitive_patterns` en rattrape une partie, pas tout. Passez `triage.untyped` à `"send"` si vous l'acceptez, de préférence avec un **modèle local** (Ollama) : alors rien ne quitte la maison.
 
 ## Ce qui revient du modèle
 
@@ -100,7 +100,7 @@ Le journal d'audit ne reçoit que des identifiants : quels documents ont été e
 | `max_chars` | 3 000 | taille de l'extrait envoyé |
 | `since_days` | 7 | premier passage : documents des N derniers jours |
 | `generic_titles` | scan, img, doc, dates… | motifs d'un titre à remplacer |
-| `never_send` | liste FR/EN | motifs qui interdisent l'envoi |
+| `never_send` | mots de passe, identifiants | motifs qui interdisent l'envoi, en plus de `privacy.documents.sensitive_patterns` |
 | `exclude_correspondents` | `[]` | |
 | `state_dir`, `keep_runs_days` | `state`, 90 | |
 | `price_per_mtok` | `null` | |

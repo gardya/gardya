@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Sécurité
+- Un document mal classé (une fiche de paie rangée en « Courrier », par exemple) pouvait être renvoyé par la recherche et lu, puisque les règles reposaient sur le type. Nouveau réglage `privacy.documents.sensitive_patterns`, prérempli en français et en anglais (bulletin de salaire, fiche de paie, relevé de compte, relevé d'identité bancaire, ordonnance, arrêt de travail, compte rendu médical, résultats d'analyses, payslip, bank statement…). Testé sur le titre et le texte, sans tenir compte des accents ni de la casse, pour les types autorisés et « date seule » : un document qui correspond est refusé comme un type confidentiel en recherche (compté dans « withheld ») et en lecture, et son échéance ne montre que la date. En recherche, le test porte sur le texte renvoyé par Paperless (titre, début, extrait) ; en lecture, sur le texte complet. Le triage réutilise cette liste ; `triage.never_send` ne garde que ses ajouts. `gardya check` affiche le nombre de motifs actifs. Voir docs/confidentialite.md, « Papiers mal classés ».
+
 ## [0.4.0-alpha.1] - 2026-12-20
 
 Le triage IA des nouveaux papiers : des propositions d'abord, puis une application et une annulation explicites.
