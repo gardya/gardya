@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.5.0-alpha.1] - 2026-12-20
+
+Nouveau nom, et une première configuration guidée.
+
 ### Modifié
 - **Gardya devient Hearthold** (le nom Gardya est une marque déposée par un tiers). Dépôt `github.com/hearthold-app/hearthold`, image `ghcr.io/hearthold-app/hearthold`, commande `hearthold`, variables d'environnement `HEARTHOLD_*` (au lieu de `GARDYA_*`) et fichier d'exemple `config/hearthold.example.json`. Pour une installation existante : renommer les variables dans `.env` et changer l'image dans le compose ; la configuration et les règles ne changent pas.
 
