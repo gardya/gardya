@@ -10,7 +10,7 @@ export class DemoDocuments {
 
   normalize(d) {
     return { id: d.id, title: d.title, type: d.type, correspondent: d.correspondent, created: rel(d.created_in_days),
-      deadline: rel(d.deadline_in_days), deadline_label: d.deadline_label || null, content: d.content, highlight: null,
+      deadline: rel(d.deadline_in_days), deadline_label: d.deadline_label || null, content: d.content, highlight: null, owner: null, tags: d.tags || [],
       link: `https://paperless.example.org/documents/${d.id}/details` };
   }
 
@@ -42,8 +42,9 @@ export class DemoFinances {
       for (const c of f.categories) {
         const jitter = c.fixed ? 1 : 0.85 + (hash(`${c.name}|${month}`) % 31) / 100;
         const share = month === cur ? (c.fixed ? (day >= 5 ? 1 : 0) : day / days) : 1;
-        rows.push({ month, category: c.name, group: c.group || null, income: !!c.income, amount: Math.round(c.monthly * jitter * share * 100),
-          budgeted: c.budget == null ? null : Math.round(c.budget * 100), transactions: 1 });
+        rows.push({ month, category: c.name, group: c.group || null, income: !!c.income, account: c.account || f.accounts[0].name,
+          amount: Math.round(c.monthly * jitter * share * 100), budgeted: null, transactions: 1 });
+        if (c.budget != null) rows.push({ month, category: c.name, group: c.group || null, income: !!c.income, account: null, amount: 0, budgeted: Math.round(c.budget * 100), transactions: 0 });
       }
     }
     return { budget: f.budget, currency: 'EUR', link: 'https://budget.example.org/', updated: now + 'T06:00:00',
@@ -57,7 +58,7 @@ export class DemoSubscriptions {
   async list() {
     return load().subscriptions.map((s) => ({ name: s.name, price: s.price, currency: s.currency, cycle: s.cycle, every: s.every,
       next_payment: rel(s.next_in_days), category: s.category, auto_renew: s.auto_renew, cancellation_date: rel(s.cancellation_in_days),
-      notes: s.notes || null, link: 'https://wallos.example.org/' }));
+      notes: s.notes || null, payer: s.payer || null, link: 'https://wallos.example.org/' }));
   }
 }
 
@@ -84,7 +85,7 @@ export class DemoPhotos {
     return load().photos.map((p) => ({ p, score: words.filter((w) => p.keywords.includes(w)).length }))
       .filter(({ p, score }) => score > 0 && (!from || rel(p.taken_in_days) >= from) && (!to || rel(p.taken_in_days) <= to))
       .sort((a, b) => b.score - a.score).slice(0, size)
-      .map(({ p }) => ({ id: p.id, type: p.type || 'photo', taken: `${rel(p.taken_in_days)} 15:04`, city: p.city || null, country: p.country || null,
+      .map(({ p }) => ({ id: p.id, owner: p.owner || null, type: p.type || 'photo', taken: `${rel(p.taken_in_days)} 15:04`, city: p.city || null, country: p.country || null,
         people: p.people || [], archived: !!p.archived, hidden: false, favorite: !!p.favorite, link: `https://photos.example.org/photos/${p.id}` }));
   }
 }

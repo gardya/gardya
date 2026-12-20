@@ -27,6 +27,11 @@
     "write_calendar": null,
     "public_url": "https://cal.example.org/"
   },
+  "members": [
+    { "id": "camille", "name": "Camille", "paperless_tags": ["Camille"], "calendars": ["Camille"], "accounts": [], "subscription_payers": ["Camille"], "photo_owners": [] }
+  ],
+  "shared": { "paperless_tags": ["Commun"], "calendars": ["Famille"], "accounts": ["Compte joint"] },
+  "members_unassigned": "hidden",
   "privacy": "privacy.fr.json",
   "audit": { "file": "/data/audit.jsonl" },
   "http": { "host": "0.0.0.0", "port": 8765, "allowed_origins": [] },

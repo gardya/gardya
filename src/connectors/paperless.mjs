@@ -24,15 +24,17 @@ export class Paperless {
 
   async all(p, max = 2000) {
     let next = p, out = [];
-    while (next && out.length < max) { const j = await this.get(next); out = out.concat(j.results); next = j.next; }
+    while (next && out.length < max) { const j = await this.get(next); if (!j) throw new Error('Paperless: not found'); out = out.concat(j.results); next = j.next; }
     return out;
   }
 
   async names() { // types, correspondents, custom fields: cached 10 minutes
     if (Date.now() - this.meta.at < 600e3) return this.meta;
-    const [t, c, f] = await Promise.all([this.all('/document_types/?page_size=100'), this.all('/correspondents/?page_size=500'), this.all('/custom_fields/?page_size=100')]);
+    const [t, c, f, g] = await Promise.all([this.all('/document_types/?page_size=100'), this.all('/correspondents/?page_size=500'), this.all('/custom_fields/?page_size=100'),
+      // Tags scope household members. Without the view permission on tags, members simply see no tagged document (deny).
+      this.all('/tags/?page_size=500').catch(() => [])]);
     const d = this.policy.rules.documents;
-    this.meta = { at: Date.now(), types: new Map(t.map((x) => [x.id, x.name])), corr: new Map(c.map((x) => [x.id, x.name])),
+    this.meta = { at: Date.now(), types: new Map(t.map((x) => [x.id, x.name])), corr: new Map(c.map((x) => [x.id, x.name])), tags: new Map(g.map((x) => [x.id, x.name])),
       deadline: f.find((x) => x.name === d.deadline_field)?.id, label: f.find((x) => x.name === d.deadline_label_field)?.id };
     return this.meta;
   }
@@ -45,6 +47,8 @@ export class Paperless {
       type: d.document_type == null ? null : m.types.get(d.document_type) ?? 'unknown',
       correspondent: m.corr.get(d.correspondent) ?? null,
       created: String(d.created || '').slice(0, 10),
+      owner: Number.isInteger(d.owner) ? d.owner : null, // used to scope members, never shown
+      tags: (d.tags || []).map((id) => m.tags?.get(id)).filter(Boolean),
       deadline: (m.deadline && cf.get(m.deadline)) || null,
       deadline_label: m.label && cf.get(m.label) ? clean(cf.get(m.label), 150) : null,
       content: d.content || '',

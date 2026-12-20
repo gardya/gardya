@@ -14,9 +14,26 @@ const sameSecret = (given, expected) => {
   return crypto.timingSafeEqual(a, b) && String(given).length === String(expected).length;
 };
 
-export function createHttpServer({ server, token, calendarToken, sources, cfg, log = () => {} }) {
+/**
+ * `server`/`sources`/`token`/`calendarToken` are the household's. `members` adds one entry per member
+ * ({ id, server, sources, token, calendarToken? }): same routes, narrowed to what that member may see.
+ */
+export function createHttpServer({ server, token, calendarToken, sources, members = [], cfg, log = () => {} }) {
   if (!token || token.length < 32) throw new Error('an access token of 32 characters or more is required for HTTP');
   const origins = new Set(cfg.http.allowed_origins || []);
+  for (const m of members) {
+    if (!m.token || m.token.length < 32) throw new Error(`member ${m.id}: an access token of 32 characters or more is required`);
+    if (m.calendarToken && m.calendarToken.length < 32) throw new Error(`member ${m.id}: the calendar key must have 32 characters or more`);
+  }
+  const all = [token, calendarToken, ...members.flatMap((m) => [m.token, m.calendarToken])].filter(Boolean);
+  if (new Set(all).size !== all.length) throw new Error('every token and calendar key must be different (household and members)');
+  const callers = [{ id: null, server, sources, token, calendarToken }, ...members];
+  // Compare against every caller, without stopping at the first match, so that timing says nothing about which one it is.
+  const find = (given, key) => {
+    let hit = null;
+    for (const c of callers) if (c[key] && sameSecret(given, c[key]) && !hit) hit = c;
+    return hit;
+  };
 
   return http.createServer(async (req, res) => {
     const send = (code, body, type = 'application/json; charset=utf-8', extra = {}) => {
@@ -29,10 +46,11 @@ export function createHttpServer({ server, token, calendarToken, sources, cfg, l
     if (url.pathname === '/health') return send(200, { ok: true });
 
     if (url.pathname === '/calendar.ics') {
-      if (!calendarToken || !sameSecret(url.searchParams.get('key') || '', calendarToken)) return send(401, { error: 'unauthorized' });
+      const who = find(url.searchParams.get('key') || '', 'calendarToken');
+      if (!who) return send(401, { error: 'unauthorized' });
       try {
         const c = cfg.calendar;
-        const ev = await collectDeadlines(sources, addDays(today(), -c.past_days), addDays(today(), c.future_days));
+        const ev = await collectDeadlines(who.sources, addDays(today(), -c.past_days), addDays(today(), c.future_days));
         return send(200, toIcs(ev, { name: c.name }), 'text/calendar; charset=utf-8');
       } catch (e) { log(`calendar failed: ${e.message}`); return send(502, { error: 'source unavailable' }); }
     }
@@ -41,7 +59,8 @@ export function createHttpServer({ server, token, calendarToken, sources, cfg, l
     const origin = req.headers.origin;
     if (origin && !origins.has(origin)) return send(403, { error: 'origin not allowed' });
     const auth = String(req.headers.authorization || '');
-    if (!auth.startsWith('Bearer ') || !sameSecret(auth.slice(7), token)) return send(401, { error: 'unauthorized' }, undefined, { 'WWW-Authenticate': 'Bearer' });
+    const caller = auth.startsWith('Bearer ') ? find(auth.slice(7), 'token') : null;
+    if (!caller) return send(401, { error: 'unauthorized' }, undefined, { 'WWW-Authenticate': 'Bearer' });
     if (req.method !== 'POST') return send(405, { error: 'POST only (no server-sent events stream)' }, undefined, { Allow: 'POST' });
     if (!String(req.headers['content-type'] || '').includes('application/json')) return send(415, { error: 'application/json expected' });
 
@@ -54,7 +73,7 @@ export function createHttpServer({ server, token, calendarToken, sources, cfg, l
     try { msg = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {
       return send(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } });
     }
-    const out = await server.handle(msg);
+    const out = await caller.server.handle(msg);
     if (out === null) { res.writeHead(202, { 'Cache-Control': 'no-store' }); return res.end(); }
     return send(200, out);
   });

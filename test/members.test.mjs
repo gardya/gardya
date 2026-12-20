@@ -1,0 +1,176 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadConfig } from '../src/config.mjs';
+import { buildApp } from '../src/app.mjs';
+import { createHttpServer } from '../src/http.mjs';
+import { parseMembers, scopeSources, owners } from '../src/members.mjs';
+import { Policy } from '../src/privacy.mjs';
+import { buildTools } from '../src/tools.mjs';
+
+// The fictional Martin family: Camille, Dominique and their child Sacha.
+const MEMBERS = [
+  { id: 'camille', name: 'Camille', paperless_tags: ['Camille'], calendars: ['Camille'], subscription_payers: ['Camille'], photo_owners: ['u-camille'] },
+  { id: 'dominique', name: 'Dominique', paperless_tags: ['Dominique'], accounts: ['Compte Dominique'], subscription_payers: ['Dominique'], photo_owners: ['u-dominique'] },
+  { id: 'sacha', paperless_tags: ['Sacha'] },
+];
+const SHARED = { paperless_tags: ['Commun'], calendars: ['Famille'], accounts: ['Compte joint Banque Pivoine'] };
+
+function demo({ unassigned } = {}) {
+  const cfg = loadConfig({ demo: true });
+  cfg.household = parseMembers(MEMBERS, SHARED, unassigned);
+  const entries = [];
+  const app = buildApp(cfg, { log: () => {} });
+  app.audit.record = (e) => { entries.push(e); return e; };
+  const as = (id) => app.principals.find((p) => p.id === id);
+  const call = async (id, name, args = {}) => {
+    const r = await as(id).server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+    return r.result;
+  };
+  return { cfg, app, call, entries, as };
+}
+const json = (r) => JSON.parse(r.content[0].text);
+
+test('members: settings are validated', () => {
+  assert.throws(() => parseMembers([{ id: 'Camille' }]), /a-z, 0-9/);
+  assert.throws(() => parseMembers([{ id: 'a'.repeat(33) }]), /1 to 32/);
+  assert.throws(() => parseMembers([{ id: 'x' }, { id: 'x' }]), /used twice/);
+  assert.throws(() => parseMembers([{ id: 'x', paperless_tag: ['A'] }]), /unknown setting "paperless_tag"/);
+  assert.throws(() => parseMembers([{ id: 'x', paperless_owners: ['3'] }]), /integers/);
+  assert.throws(() => parseMembers([{ id: 'x', calendars: 'Camille' }]), /list of names/);
+  assert.throws(() => parseMembers([], {}, 'open'), /members_unassigned/);
+  assert.throws(() => parseMembers([], { id: 'x' }), /unknown setting "id"/);
+  const h = parseMembers([{ id: 'x', paperless_owners: [3], paperless_tags: ['Élise'] }], { paperless_tags: ['Commun'] });
+  assert.equal(h.unassigned, 'hidden', 'deny by default');
+  assert.deepEqual(owners(h, 'document', { owner: 3, tags: [] }), { shared: false, members: ['x'] });
+  assert.deepEqual(owners(h, 'document', { owner: null, tags: ['elise'] }), { shared: false, members: ['x'] }, 'names compared without accents or case');
+  assert.deepEqual(owners(h, 'document', { owner: 3, tags: ['Commun'] }), { shared: true, members: [] }, 'explicit sharing wins');
+});
+
+test('a member does not get another member\'s document, through any tool', async () => {
+  const { call } = demo();
+  // 105 is Sacha's train ticket: an allowed type, with a deadline. 103 is Dominique's tax notice.
+  const s = json(await call('camille', 'search_documents', { query: 'billets train Marseille' }));
+  assert.ok(!s.documents.some((d) => d.id === 105));
+  const avis = json(await call('camille', 'search_documents', { query: 'avis' })).documents.map((d) => d.id);
+  assert.ok(avis.includes(104) && !avis.includes(103), 'the shared property tax, not Dominique\'s tax notice');
+  assert.match((await call('camille', 'read_document', { id: 103 })).content[0].text, /not found/, 'indistinguishable from a missing one');
+  assert.match((await call('camille', 'read_document', { id: 105 })).content[0].text, /not found/);
+  const dl = json(await call('camille', 'upcoming_deadlines', { days: 90 }));
+  assert.ok(!dl.deadlines.some((e) => e.document_id === 105 || /Streaming|Salle de sport/.test(e.title)));
+  assert.ok(dl.deadlines.some((e) => e.document_id === 101), 'shared contract');
+  assert.ok(dl.deadlines.some((e) => e.document_id === 204), 'her own identity card (date only, rules still apply)');
+  assert.equal(dl.deadlines.find((e) => e.document_id === 204).source, 'documents (date only)');
+  // Sacha sees the ticket, and nothing of Camille's
+  assert.ok(json(await call('sacha', 'search_documents', { query: 'billets train' })).documents.some((d) => d.id === 105));
+  assert.ok(!json(await call('sacha', 'upcoming_deadlines', { days: 120 })).deadlines.some((e) => e.document_id === 204 || e.document_id === 106));
+  // The household sees everything, as before
+  assert.ok(json(await call(null, 'search_documents', { query: 'avis' })).documents.some((d) => d.id === 103));
+});
+
+test('scope first, privacy rules second: a member\'s own confidential document stays withheld', async () => {
+  const { call } = demo();
+  const r = await call('camille', 'read_document', { id: 204 });
+  assert.match(json(r).refused, /confidential/);
+  const health = json(await call('camille', 'search_documents', { query: 'cardiologie' }));
+  assert.equal(health.documents.length, 0);
+  assert.match(health.withheld, /1 document/);
+  assert.equal(json(await call('dominique', 'search_documents', { query: 'cardiologie' })).withheld, undefined, 'not even counted for another member');
+});
+
+test('data assigned to nobody: hidden from members by default, shared on request', async () => {
+  const hidden = demo();
+  assert.ok(!json(await hidden.call('camille', 'search_documents', { query: 'scan' })).documents.some((d) => d.id === 109));
+  assert.ok(!json(await hidden.call('camille', 'list_subscriptions')).subscriptions.some((s) => s.name === 'Antivirus famille'));
+  const open = demo({ unassigned: 'shared' });
+  assert.ok(json(await open.call('camille', 'search_documents', { query: 'scan' })).documents.some((d) => d.id === 109));
+  assert.ok(json(await open.call('camille', 'list_subscriptions')).subscriptions.some((s) => s.name === 'Antivirus famille'));
+  assert.ok(!json(await open.call('camille', 'list_subscriptions')).subscriptions.some((s) => s.name === 'Streaming vidéo'), 'still not another member\'s');
+});
+
+test('subscriptions, budget, calendar and photos are narrowed too', async () => {
+  const { call } = demo();
+  assert.deepEqual(json(await call('camille', 'list_subscriptions')).subscriptions.map((s) => s.name).sort(), ['Assurance habitation', 'Box internet', 'Forfait mobile x2']);
+  const cam = json(await call('camille', 'spending_by_category', { months: 2 })).months[1];
+  assert.ok(!cam.expenses_by_category.some((c) => c.category === 'Sport'), 'Dominique\'s own account');
+  assert.ok(cam.expenses_by_category.some((c) => c.category === 'Courses'), 'joint account, shared');
+  assert.ok(cam.expenses_by_category.every((c) => c.budgeted === null), 'household budget assigned to nobody: hidden');
+  assert.ok(json(await call('dominique', 'spending_by_category', { months: 2 })).months[1].expenses_by_category.some((c) => c.category === 'Sport'));
+  const ev = json(await call('camille', 'upcoming_events', { days: 30 }));
+  assert.ok(ev.events.every((e) => ['Camille', 'Famille'].includes(e.calendar)));
+  assert.ok(ev.events.some((e) => e.calendar === 'Camille' && e.busy), 'her private appointment is still « busy »');
+  assert.equal(ev.tasks.length, 0, 'tasks of the unassigned Maison calendar hidden');
+  assert.ok(!json(await call('dominique', 'upcoming_events', { days: 30 })).events.some((e) => e.calendar === 'Camille'));
+  const ph = json(await call('camille', 'search_photos', { query: 'beach' }));
+  assert.equal(ph.photos.length, 0, 'both beach photos are Dominique\'s');
+  assert.equal(json(await call('dominique', 'search_photos', { query: 'beach' })).photos.length, 2);
+});
+
+test('the audit log says who called', async () => {
+  const { call, entries } = demo();
+  await call('camille', 'list_subscriptions');
+  await call(null, 'list_subscriptions');
+  assert.deepEqual(entries.map((e) => e.client), ['camille', 'household']);
+});
+
+test('a member can only write reminders to a named calendar they can see', async () => {
+  const h = parseMembers(MEMBERS, SHARED);
+  const writes = [];
+  const cal = (writeCalendar) => ({ write: true, writeCalendar, link: null, events: async () => [], tasks: async () => [], createReminder: async (a) => { writes.push(a); return { uid: 'u', calendar: writeCalendar }; } });
+  const tools = (c, id) => buildTools({ ...scopeSources({ calendar: c }, h, id), policy: new Policy({}), audit: { record: () => {} } });
+  assert.ok(tools(cal('Famille'), 'camille').some((t) => t.name === 'create_reminder'));
+  assert.ok(!tools(cal('Camille'), 'dominique').some((t) => t.name === 'create_reminder'));
+  assert.ok(!tools(cal(null), 'camille').some((t) => t.name === 'create_reminder'), 'no named calendar: no writing for members');
+  await assert.rejects(scopeSources({ calendar: cal('Camille') }, h, 'dominique').calendar.createReminder({}), /disabled/);
+  assert.equal(writes.length, 0);
+});
+
+// --- HTTP: one token per member, one calendar key per member ---------------------------------------------
+
+const T = { household: 'h'.repeat(40), cal: 'c'.repeat(40), camille: 'k'.repeat(40), camilleCal: 'q'.repeat(40), sacha: 's'.repeat(40) };
+let srv, base;
+before(async () => {
+  const { cfg, app, as } = demo();
+  const m = (id, token, calendarToken = null) => ({ id, server: as(id).server, sources: as(id).sources, token, calendarToken });
+  srv = createHttpServer({ server: app.server, sources: app.sources, token: T.household, calendarToken: T.cal, cfg,
+    members: [m('camille', T.camille, T.camilleCal), m('sacha', T.sacha)] });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${srv.address().port}`;
+});
+after(() => srv.close());
+
+const ask = async (token, name, args = {}) => {
+  const r = await fetch(base + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
+  return r.status === 200 ? json((await r.json()).result) : r.status;
+};
+
+test('HTTP: each token reaches its own scope', async () => {
+  assert.ok((await ask(T.household, 'search_documents', { query: 'avis' })).documents.some((d) => d.id === 103));
+  const cam = (await ask(T.camille, 'search_documents', { query: 'avis' })).documents.map((d) => d.id);
+  assert.ok(cam.includes(104) && !cam.includes(103));
+  assert.ok((await ask(T.sacha, 'search_documents', { query: 'billets train' })).documents.some((d) => d.id === 105));
+  assert.equal(await ask('x'.repeat(40), 'privacy_rules'), 401);
+  assert.equal(await ask(T.camilleCal, 'privacy_rules'), 401, 'a calendar key is not an MCP token');
+});
+
+test('HTTP: calendar feed per member, never the household one with a member key', async () => {
+  const feed = async (key) => { const r = await fetch(`${base}/calendar.ics?key=${key}`); return r.status === 200 ? r.text() : r.status; };
+  const all = await feed(T.cal), cam = await feed(T.camilleCal);
+  assert.match(all, /Billets de train/);
+  assert.doesNotMatch(cam, /Billets de train|Streaming|Salle de sport/);
+  assert.match(cam, /documents\/101\/details/, 'the shared contract');
+  assert.doesNotMatch(cam, /documents\/105\//);
+  assert.equal(await feed(T.camille), 401, 'an MCP token is not a calendar key');
+  assert.equal(await feed(T.sacha), 401, 'no calendar key for Sacha: no feed');
+});
+
+test('HTTP: member tokens must be long and all different', () => {
+  const { cfg, app, as } = demo();
+  const m = (id, token, calendarToken) => ({ id, server: as(id).server, sources: as(id).sources, token, calendarToken });
+  const make = (members) => createHttpServer({ server: app.server, sources: app.sources, token: T.household, calendarToken: T.cal, cfg, members });
+  assert.throws(() => make([m('camille', 'short')]), /camille: an access token of 32/);
+  assert.throws(() => make([m('camille', T.camille, 'short')]), /calendar key/);
+  assert.throws(() => make([m('camille', T.household)]), /different/);
+  assert.throws(() => make([m('camille', T.camille), m('sacha', T.camille)]), /different/);
+  assert.throws(() => make([m('camille', T.camille, T.cal)]), /different/);
+});

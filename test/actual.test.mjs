@@ -158,7 +158,8 @@ test('actual: totals per category from the file plus the newer messages, transfe
   assert.equal(sum(s.rows, prev, 'Sorties'), -1500, 'renamed category, changed amount, deleted and dead-split rows ignored');
   assert.equal(sum(s.rows, prev, null), -20000, 'only the transfer to the off-budget account');
   assert.equal(sum(s.rows, cur, 'Sorties'), -2500 + (today().slice(0, 7) === addDays(today(), 3).slice(0, 7) ? -3000 : 0), 'transaction inserted by messages');
-  assert.equal(s.rows.find((r) => r.month === prev && r.category === 'Courses').budgeted, 15000);
+  assert.equal(s.rows.find((r) => r.month === prev && r.category === 'Courses' && r.account === null).budgeted, 15000, 'budget line, no account');
+  assert.deepEqual(new Set(s.rows.filter((r) => r.month === prev && r.category === 'Courses' && r.amount).map((r) => r.account)), new Set(['Compte joint']));
   assert.ok(!s.rows.some((r) => r.amount === -999900), 'off-budget account ignored');
   const main = s.accounts.find((a) => a.name === 'Compte joint');
   assert.equal(main.balance, 100000 + 300000 - 2500 - 10000 - 20000 - 6000 - 1500 - 2500);

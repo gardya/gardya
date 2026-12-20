@@ -54,13 +54,14 @@ test('Wallos: reads an actual SQLite database, active subscriptions only', async
   db.exec(`create table cycles(id integer, name text); insert into cycles values (3,'Monthly'),(4,'Yearly');
     create table categories(id integer, name text); insert into categories values (1,'Maison');
     create table currencies(id integer, code text); insert into currencies values (1,'EUR');
+    create table household(id integer, name text); insert into household values (1,'Camille');
     create table subscriptions(name text, price real, currency_id integer, frequency integer, cycle integer, next_payment text, notes text,
-      category_id integer, auto_renew integer, cancellation_date text, inactive integer);
-    insert into subscriptions values ('Box',29.99,1,1,3,'2027-01-05',null,1,1,null,0),('Old',5,1,1,3,'2027-01-01',null,1,1,null,1),
-      ('Assurance',300,1,1,4,'2027-06-01','note',1,1,null,0);`);
+      category_id integer, auto_renew integer, cancellation_date text, inactive integer, payer_user_id integer);
+    insert into subscriptions values ('Box',29.99,1,1,3,'2027-01-05',null,1,1,null,0,1),('Old',5,1,1,3,'2027-01-01',null,1,1,null,1,1),
+      ('Assurance',300,1,1,4,'2027-06-01','note',1,1,null,0,null);`);
   db.close();
   const subs = await new Wallos({ db: file }).list();
-  assert.deepEqual(subs.map((s) => [s.name, s.cycle]), [['Box', 'monthly'], ['Assurance', 'yearly']]);
+  assert.deepEqual(subs.map((s) => [s.name, s.cycle, s.payer]), [['Box', 'monthly', 'Camille'], ['Assurance', 'yearly', null]]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

@@ -3,12 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ENV_PREFIX } from './meta.mjs';
 import { Policy } from './privacy.mjs';
+import { parseMembers } from './members.mjs';
 
 const DEFAULTS = {
   paperless: null, // { url, public_url? }
   wallos: null, //    { db, public_url? }
   actual: null, //    { files, budget?, currency?, public_url? }
   immich: null, //    { url, public_url?, english_only? }
+  members: [], //    [{ id, name, paperless_owners, paperless_tags, calendars, accounts, subscription_payers, photo_owners }]
+  shared: {}, //      same keys: what every member may see
+  members_unassigned: 'hidden', // data assigned to nobody: 'hidden' (default) or 'shared' for members
   caldav: null, //    { url, username?, calendars?, timezone?, write?, write_calendar?, write_limit_per_day?, public_url? }
   privacy: {}, //     inline rules, or a path to a JSON file
   audit: { file: null }, // JSON Lines; null = standard error only
@@ -48,6 +52,7 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
   if (typeof cfg.privacy === 'string') cfg.privacy = readJson(path.resolve(base, cfg.privacy));
   if (demo && !file) cfg.privacy = readJson(new URL('../config/privacy.fr.json', import.meta.url));
   cfg.policy = new Policy(cfg.privacy);
+  cfg.household = parseMembers(cfg.members, cfg.shared, cfg.members_unassigned);
 
   if (!demo) {
     if (cfg.paperless) {

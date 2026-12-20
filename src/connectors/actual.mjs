@@ -134,27 +134,28 @@ export function aggregate(db) {
     : 'left join payees p on p.id = t.description';
   const catJoin = has('category_mapping') ? 'left join category_mapping cm on cm.id = t.category' : '';
   const catCol = has('category_mapping') ? 'coalesce(cm.transferId, t.category)' : 't.category';
-  const rows = db.prepare(`select cast(t.date / 100 as integer) as month, ${catCol} as cat_id, sum(t.amount) as amount, count(*) as n
+  const rows = db.prepare(`select cast(t.date / 100 as integer) as month, ${catCol} as cat_id, a.name as account, sum(t.amount) as amount, count(*) as n
     from transactions t join accounts a on a.id = t.acct and a.tombstone = 0 ${catJoin} ${payeeJoin}
     left join accounts ta on ta.id = p.transfer_acct
     where ${alive} and t.starting_balance_flag = 0 and ifnull(a.offbudget, 0) = 0 and t.date >= ?
       and not (p.transfer_acct is not null and ta.id is not null and ifnull(ta.offbudget, 0) = 0)
-    group by month, cat_id`).all(fromDate);
+    group by month, cat_id, a.id`).all(fromDate);
 
   const pref = has('preferences') ? db.prepare("select value from preferences where id = 'budgetType'").get()?.value : null;
   const budgetTable = ['report', 'tracking'].includes(pref) ? 'reflect_budgets' : 'zero_budgets';
   const budgets = has(budgetTable) ? db.prepare(`select month, category, amount from ${budgetTable} where month >= ? and amount != 0`).all(Math.floor(fromDate / 100)) : [];
 
   const out = new Map();
-  const line = (month, id) => {
-    const k = `${month}|${id ?? ''}`;
+  // One line per month, category and account (accounts let household members see only their own); budgets have no account.
+  const line = (month, id, account = null) => {
+    const k = `${month}|${id ?? ''}|${account ?? ''}`;
     if (!out.has(k)) {
       const c = id == null ? null : cats.get(id);
-      out.set(k, { month: ym(month), category: c ? c.name : null, group: c?.group ?? null, income: c?.income ?? false, amount: 0, budgeted: null, transactions: 0 });
+      out.set(k, { month: ym(month), category: c ? c.name : null, group: c?.group ?? null, income: c?.income ?? false, account, amount: 0, budgeted: null, transactions: 0 });
     }
     return out.get(k);
   };
-  for (const r of rows) { const l = line(Number(r.month), r.cat_id); l.amount += Number(r.amount); l.transactions += Number(r.n); }
+  for (const r of rows) { const l = line(Number(r.month), r.cat_id, clean(r.account, 80)); l.amount += Number(r.amount); l.transactions += Number(r.n); }
   for (const r of budgets) if (cats.has(r.category) && !cats.get(r.category).deleted) line(Number(r.month), r.category).budgeted = Number(r.amount);
 
   const accounts = db.prepare(`select a.name, ifnull(a.offbudget, 0) as offbudget, ifnull(a.closed, 0) as closed,

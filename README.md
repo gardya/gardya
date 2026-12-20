@@ -57,7 +57,7 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 
 ## Installer chez soi
 
-1. Créez dans Paperless un **utilisateur dédié en lecture seule** (droit « voir » sur les documents, les types, les correspondants et les champs personnalisés), puis son jeton d'API.
+1. Créez dans Paperless un **utilisateur dédié en lecture seule** (droit « voir » sur les documents, les types, les correspondants, les tags et les champs personnalisés), puis son jeton d'API.
 2. Copiez `config/gardya.example.json` vers `config/gardya.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/gardya/gardya:0.2.0-alpha.1 token`.
 3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `gardya check`.
 4. `docker compose up -d` (voir [compose.yaml](compose.yaml)).
@@ -86,6 +86,10 @@ Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics
 | `create_reminder` | ajoute un rappel à l'agenda, **seulement si** `caldav.write` est activé |
 | `account_balances` | soldes des comptes, **seulement si** `finances.balances` est activé dans les règles |
 | `privacy_rules` | les règles en vigueur, pour que l'IA puisse expliquer un refus |
+
+## Plusieurs personnes dans le foyer
+
+Chaque membre peut avoir son propre jeton (`GARDYA_TOKEN_<ID>`) : il ne voit que ses papiers, agendas, comptes, abonnements et photos, plus ce qui est marqué comme commun (un tag « Commun », l'agenda familial, le compte joint). Ce qui n'est attribué à personne lui reste masqué par défaut, et les règles de confidentialité s'appliquent en plus. Le jeton du foyer continue de tout voir. Détails : [docs/membres.md](docs/membres.md).
 
 ## Sécurité
 
