@@ -57,16 +57,25 @@ export class Paperless {
     };
   }
 
-  async search(query) {
+  /**
+   * Full-text search. `filter` (a household member's scope) is applied BEFORE choosing whether to fall back to
+   * « any word », and the total then counts only what passes it: the answer never depends on what the filter hides.
+   */
+  async search(query, { filter } = {}) {
     const m = await this.names();
-    let j = await this.get('/documents/?' + new URLSearchParams({ query, page_size: '30', truncate_content: 'true' }));
+    const run = async (q) => {
+      const j = await this.get('/documents/?' + new URLSearchParams({ query: q, page_size: '30', truncate_content: 'true' }));
+      const docs = j.results.map((d) => this.normalize(m, d));
+      return filter ? { total: docs.filter(filter).length, documents: docs.filter(filter) } : { total: j.count, documents: docs };
+    };
+    let r = await run(query);
     let matching = 'all words';
     const words = query.split(/\s+/).filter((w) => w.length > 2 && !/^(OR|AND|NOT)$/.test(w));
-    if (!j.count && words.length > 1) { // full-text search needs every word: fall back to any word, best ranked first
-      j = await this.get('/documents/?' + new URLSearchParams({ query: words.join(' OR '), page_size: '30', truncate_content: 'true' }));
+    if (!r.total && words.length > 1) { // full-text search needs every word: fall back to any word, best ranked first
+      r = await run(words.join(' OR '));
       matching = 'any word';
     }
-    return { total: j.count, matching, documents: j.results.map((d) => this.normalize(m, d)) };
+    return { total: r.total, matching, documents: r.documents };
   }
 
   async document(id) {

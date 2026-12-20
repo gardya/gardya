@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { loadConfig, secret } from './config.mjs';
 import { buildApp } from './app.mjs';
 import { createHttpServer } from './http.mjs';
-import { envSuffix } from './members.mjs';
+import { envSuffix, ambiguities } from './members.mjs';
 import { serveStdio } from './stdio.mjs';
 import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
 
@@ -51,6 +51,7 @@ async function main(argv) {
       console.log(`member ${m.id} (${m.name}): token ${!t ? `missing (${ENV_PREFIX}TOKEN${envSuffix(m.id)}): not served over HTTP` : t.length < 32 ? 'TOO SHORT (32 characters minimum)' : 'set'}`
         + `, calendar ${secret('CALENDAR_TOKEN' + envSuffix(m.id)) ? 'set' : 'off'}; data assigned to nobody: ${cfg.household.unassigned}`);
     }
+    if (cfg.household.members.length) for (const w of await ambiguities(sources)) console.log(`WARNING: ${w}`);
     if (sources.finances) { // open the budget now, so that a wrong folder or budget name shows up before serving
       const s = await sources.finances.snapshot();
       console.log(`budget OK — "${s.budget}", data as of ${s.updated || 'unknown'}, ${new Set(s.rows.map((r) => r.month)).size} months`);

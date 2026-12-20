@@ -22,7 +22,7 @@ export function buildApp(cfg, { log = (m) => process.stderr.write(m + '\n'), fet
   const all = { documents, subscriptions, finances, calendar, photos, policy };
   // One MCP server per caller: the household (everything) and each member (their scope, then the privacy rules).
   const principal = (id) => {
-    const sources = id ? scopeSources(all, cfg.household, id) : all;
+    const sources = id ? scopeSources(all, cfg.household, id, { log }) : all;
     const tools = buildTools({ ...sources, englishOnly, policy, audit: audit.forClient(id || 'household') });
     return { id, sources, tools, server: new McpServer(tools, { log }) };
   };

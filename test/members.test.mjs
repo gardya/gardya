@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadConfig } from '../src/config.mjs';
 import { buildApp } from '../src/app.mjs';
 import { createHttpServer } from '../src/http.mjs';
-import { parseMembers, scopeSources, owners } from '../src/members.mjs';
+import { parseMembers, scopeSources, owners, ambiguities } from '../src/members.mjs';
 import { Policy } from '../src/privacy.mjs';
 import { buildTools } from '../src/tools.mjs';
 
@@ -122,6 +122,56 @@ test('a member can only write reminders to a named calendar they can see', async
   assert.ok(!tools(cal(null), 'camille').some((t) => t.name === 'create_reminder'), 'no named calendar: no writing for members');
   await assert.rejects(scopeSources({ calendar: cal('Camille') }, h, 'dominique').calendar.createReminder({}), /disabled/);
   assert.equal(writes.length, 0);
+});
+
+test('the scope fails closed: a source it does not know refuses to start', () => {
+  const h = parseMembers(MEMBERS, SHARED);
+  assert.throws(() => scopeSources({ policy: new Policy({}), mail: { list: async () => [] } }, h, 'camille'), /source "mail" has no member scope/);
+  const s = scopeSources({ policy: new Policy({}), documents: null, mail: null }, h, 'camille');
+  assert.deepEqual(Object.keys(s), ['policy'], 'nothing passed on that was not wrapped');
+});
+
+test('search: another member\'s document changes nothing in the answer, fallback included', async () => {
+  // Sacha's ticket (105) contains « Lyon » and « Marseille »; the shared contract (101) only « Lyon ».
+  const withIt = demo();
+  const without = demo();
+  without.app.sources.documents.docs = without.app.sources.documents.docs.filter((d) => d.id !== 105);
+  for (const query of ['Lyon Marseille', 'billets train', 'Marseille']) {
+    const a = await withIt.call('camille', 'search_documents', { query });
+    const b = await without.call('camille', 'search_documents', { query });
+    assert.deepEqual(json(a), json(b), `same answer for « ${query} »`);
+  }
+  const r = json(await withIt.call('camille', 'search_documents', { query: 'Lyon Marseille' }));
+  assert.equal(r.matching, 'any word', 'describes what Camille sees');
+  assert.ok(r.documents.some((d) => d.id === 101), 'her shared document matching part of the words');
+  assert.equal(json(await withIt.call('sacha', 'search_documents', { query: 'Lyon Marseille' })).matching, 'all words');
+});
+
+test('an ambiguous name assigns nothing: two calendars called « Perso », two accounts with the same name', async () => {
+  const logs = [];
+  const url = (p) => new URL(`https://cal.example.org/${p}/`);
+  const cal = {
+    link: null, write: true, writeCalendar: 'Perso',
+    calendars: async () => [{ name: 'Perso', url: url('camille/perso') }, { name: 'Perso', url: url('dominique/perso') }, { name: 'Famille', url: url('famille') }],
+    events: async () => [{ calendar: 'Perso', calendar_path: 'camille/perso', title: 'A', date: '2027-01-01' }, { calendar: 'Perso', calendar_path: 'dominique/perso', title: 'B', date: '2027-01-02' },
+      { calendar: 'Famille', calendar_path: 'famille', title: 'C', date: '2027-01-03' }],
+    tasks: async () => [], createReminder: async () => ({ uid: 'u', calendar: 'Perso' }),
+  };
+  const fin = { snapshot: async () => ({ budget: 'b', currency: 'EUR', rows: [{ month: '2027-01', category: 'X', account: 'Compte', account_id: 'a1', amount: -100 }, { month: '2027-01', category: 'Y', account: 'Compte', account_id: 'a2', amount: -200 }],
+    accounts: [{ id: 'a1', name: 'Compte', balance: 1 }, { id: 'a2', name: 'Compte', balance: 2 }] }) };
+  const byName = parseMembers([{ id: 'camille', calendars: ['Perso'], accounts: ['Compte'] }], { calendars: ['Famille'] });
+  const s = scopeSources({ policy: new Policy({}), calendar: cal, finances: fin }, byName, 'camille', { log: (m) => logs.push(m) });
+  assert.deepEqual((await s.calendar.events()).map((e) => e.title), ['C'], 'neither « Perso »: only the shared calendar');
+  assert.deepEqual((await s.finances.snapshot()).rows, []);
+  assert.deepEqual((await s.finances.snapshot()).accounts, []);
+  assert.equal(logs.filter((m) => /"perso" names 2/.test(m)).length, 1, 'warned once');
+  await assert.rejects(s.calendar.createReminder({}), /disabled/);
+  const byPath = parseMembers([{ id: 'camille', calendars: ['camille/perso'] }]);
+  assert.deepEqual((await scopeSources({ policy: new Policy({}), calendar: cal }, byPath, 'camille').calendar.events()).map((e) => e.title), ['A'], 'a path is never ambiguous');
+  const w = await ambiguities({ calendar: cal, finances: fin });
+  assert.equal(w.length, 2);
+  assert.match(w[0], /2 calendars are named "perso"/);
+  assert.match(w[1], /2 Actual accounts are named "compte"/);
 });
 
 // --- HTTP: one token per member, one calendar key per member ---------------------------------------------

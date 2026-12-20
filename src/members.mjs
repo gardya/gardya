@@ -37,15 +37,17 @@ function matcher(o, where, extra = []) {
 const any = (set, values) => values.some((v) => v != null && set.has(typeof v === 'number' ? v : fold(v)));
 
 /**
- * Who an item belongs to: 'shared', a member id, or null (nobody).
- * Explicit sharing wins; an item claimed by several members is treated as theirs jointly.
+ * Who an item belongs to: shared, some members, or nobody. Explicit sharing wins; an item claimed by several
+ * members is theirs jointly. A NAME that designates several distinct calendars or accounts (item.ambiguous)
+ * matches nobody: the item stays unassigned, hence hidden from members. Calendars can be given by path instead
+ * (« camille/perso »), which is never ambiguous.
  */
 export function owners(cfg, kind, item) {
   const pick = (m) => {
     switch (kind) {
       case 'document': return any(m.paperless_owners, [item.owner]) || any(m.paperless_tags, item.tags || []);
-      case 'event': return any(m.calendars, [item.calendar]);
-      case 'row': return any(m.accounts, [item.account]);
+      case 'event': return [...m.calendars].some((v) => (v.includes('/') ? pathIs(item.calendar_path, v) : !item.ambiguous && v === fold(item.calendar ?? '')));
+      case 'row': return !item.ambiguous && any(m.accounts, [item.account]);
       case 'subscription': return any(m.subscription_payers, [item.payer]);
       case 'photo': return any(m.photo_owners, [item.owner]);
       default: return false;
@@ -55,6 +57,11 @@ export function owners(cfg, kind, item) {
   return { shared: false, members: cfg.members.filter(pick).map((m) => m.id) };
 }
 
+const pathIs = (path, v) => {
+  const p = fold(path ?? '').replace(/^\/+|\/+$/g, ''), w = v.replace(/^\/+|\/+$/g, '');
+  return !!p && (p === w || p.endsWith('/' + w));
+};
+
 export function visibleTo(cfg, memberId, kind, item) {
   const o = owners(cfg, kind, item);
   if (o.shared) return true;
@@ -62,14 +69,41 @@ export function visibleTo(cfg, memberId, kind, item) {
   return cfg.unassigned === 'shared';
 }
 
-/** The same sources, narrowed to one member. Nothing outside their scope ever reaches the tools. */
-export function scopeSources(sources, cfg, memberId) {
+/** Names used by more than one distinct element: { name → number of elements }. */
+function duplicates(pairs) { // [name, distinct key]
+  const by = new Map();
+  for (const [name, key] of pairs) { const n = fold(name ?? ''); if (!by.has(n)) by.set(n, new Set()); by.get(n).add(key); }
+  return new Map([...by].filter(([, keys]) => keys.size > 1).map(([n, keys]) => [n, keys.size]));
+}
+
+async function calendarDuplicates(c, items = []) {
+  const key = (p) => fold(p ?? '').replace(/^\/+|\/+$/g, '');
+  const list = typeof c.calendars === 'function' ? (await c.calendars()).map((x) => [x.name, key(decodeURIComponent(x.url.pathname))]) : [];
+  return duplicates([...list, ...items.map((e) => [e.calendar, key(e.calendar_path ?? e.calendar)])]);
+}
+const accountDuplicates = (snap) => duplicates(snap.accounts.map((a) => [a.name, a.id ?? a.name]));
+
+const WRAPPED = ['documents', 'subscriptions', 'finances', 'calendar', 'photos'];
+
+/**
+ * The sources, narrowed to one member. Fails closed: only the sources wrapped here are passed on, and any
+ * other source refuses to start, so that a source added later can never reach members unfiltered.
+ */
+export function scopeSources(sources, cfg, memberId, { log = () => {} } = {}) {
+  for (const [k, v] of Object.entries(sources)) {
+    if (v != null && k !== 'policy' && !WRAPPED.includes(k)) throw new Error(`members: source "${k}" has no member scope`);
+  }
   const see = (kind) => (x) => visibleTo(cfg, memberId, kind, x);
-  const s = { ...sources };
+  const warned = new Set();
+  const mark = (dups, items, nameOf) => {
+    for (const [n, count] of dups) if (!warned.has(n)) { warned.add(n); log(`members: "${n}" names ${count} different elements: assigned to nobody until a path or a unique name is used`); }
+    return items.map((x) => (dups.has(fold(nameOf(x) ?? '')) ? { ...x, ambiguous: true } : x));
+  };
+  const s = { policy: sources.policy };
   if (sources.documents) {
     const d = sources.documents;
     s.documents = {
-      async search(q) { const r = await d.search(q); const docs = r.documents.filter(see('document')); return { ...r, total: docs.length, documents: docs }; },
+      async search(q) { return d.search(q, { filter: see('document') }); }, // scope applied before the « any word » fallback
       async document(id) { const x = await d.document(id); return x && see('document')(x) ? x : null; }, // indistinguishable from « not found »
       async withDeadlines() { return (await d.withDeadlines()).filter(see('document')); },
     };
@@ -83,20 +117,28 @@ export function scopeSources(sources, cfg, memberId) {
     s.finances = {
       async snapshot() {
         const snap = await f.snapshot();
+        const dups = accountDuplicates(snap);
         // Budgeted amounts belong to the whole household budget (no account): they follow the unassigned rule.
-        return { ...snap, rows: snap.rows.filter(see('row')), accounts: snap.accounts.filter((a) => see('row')({ account: a.name })) };
+        return { ...snap, rows: mark(dups, snap.rows, (r) => r.account).filter(see('row')),
+          accounts: mark(dups, snap.accounts, (a) => a.name).filter((a) => see('row')({ account: a.name, ambiguous: a.ambiguous })) };
       },
     };
   }
   if (sources.calendar) {
     const c = sources.calendar;
+    const target = c.writeCalendar ? { calendar: c.writeCalendar, calendar_path: c.writeCalendar.includes('/') ? c.writeCalendar : null } : null;
     // A member may only write to a named calendar they can see.
-    const canWrite = !!c.write && !!c.writeCalendar && see('event')({ calendar: c.writeCalendar });
+    const canWrite = !!c.write && !!target && see('event')(target);
+    const scoped = async (items) => mark(await calendarDuplicates(c, items), items, (e) => e.calendar).filter(see('event'));
     s.calendar = {
       link: c.link, write: canWrite, writeCalendar: c.writeCalendar,
-      async events(from, to) { return (await c.events(from, to)).filter(see('event')); },
-      async tasks() { return (await c.tasks()).filter(see('event')); },
-      async createReminder(a) { if (!canWrite) throw new Error('CalDAV: writing is disabled (caldav.write)'); return c.createReminder(a); },
+      async events(from, to) { return scoped(await c.events(from, to)); },
+      async tasks() { return scoped(await c.tasks()); },
+      async createReminder(a) {
+        if (!canWrite) throw new Error('CalDAV: writing is disabled (caldav.write)');
+        if (!target.calendar_path && (await calendarDuplicates(c)).has(fold(target.calendar))) throw new Error('CalDAV: writing is disabled (caldav.write_calendar is ambiguous)');
+        return c.createReminder(a);
+      },
     };
   }
   if (sources.photos) {
@@ -104,6 +146,14 @@ export function scopeSources(sources, cfg, memberId) {
     s.photos = { async search(a) { return (await p.search(a)).filter(see('photo')); } };
   }
   return s;
+}
+
+/** Ambiguous names, for `gardya check`: calendars or accounts that share a name. */
+export async function ambiguities(sources) {
+  const out = [];
+  if (sources.calendar) for (const [n, k] of await calendarDuplicates(sources.calendar)) out.push(`${k} calendars are named "${n}": give their path in members/shared (e.g. "camille/${n}")`);
+  if (sources.finances) for (const [n, k] of accountDuplicates(await sources.finances.snapshot())) out.push(`${k} Actual accounts are named "${n}": rename them, otherwise they are assigned to nobody`);
+  return out;
 }
 
 /** Environment variable suffix of a member: camille → _CAMILLE. */

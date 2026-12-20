@@ -134,7 +134,7 @@ export function aggregate(db) {
     : 'left join payees p on p.id = t.description';
   const catJoin = has('category_mapping') ? 'left join category_mapping cm on cm.id = t.category' : '';
   const catCol = has('category_mapping') ? 'coalesce(cm.transferId, t.category)' : 't.category';
-  const rows = db.prepare(`select cast(t.date / 100 as integer) as month, ${catCol} as cat_id, a.name as account, sum(t.amount) as amount, count(*) as n
+  const rows = db.prepare(`select cast(t.date / 100 as integer) as month, ${catCol} as cat_id, a.id as account_id, a.name as account, sum(t.amount) as amount, count(*) as n
     from transactions t join accounts a on a.id = t.acct and a.tombstone = 0 ${catJoin} ${payeeJoin}
     left join accounts ta on ta.id = p.transfer_acct
     where ${alive} and t.starting_balance_flag = 0 and ifnull(a.offbudget, 0) = 0 and t.date >= ?
@@ -147,23 +147,23 @@ export function aggregate(db) {
 
   const out = new Map();
   // One line per month, category and account (accounts let household members see only their own); budgets have no account.
-  const line = (month, id, account = null) => {
-    const k = `${month}|${id ?? ''}|${account ?? ''}`;
+  const line = (month, id, account = null, accountId = null) => {
+    const k = `${month}|${id ?? ''}|${accountId ?? ''}`;
     if (!out.has(k)) {
       const c = id == null ? null : cats.get(id);
-      out.set(k, { month: ym(month), category: c ? c.name : null, group: c?.group ?? null, income: c?.income ?? false, account, amount: 0, budgeted: null, transactions: 0 });
+      out.set(k, { month: ym(month), category: c ? c.name : null, group: c?.group ?? null, income: c?.income ?? false, account, account_id: accountId, amount: 0, budgeted: null, transactions: 0 });
     }
     return out.get(k);
   };
-  for (const r of rows) { const l = line(Number(r.month), r.cat_id, clean(r.account, 80)); l.amount += Number(r.amount); l.transactions += Number(r.n); }
+  for (const r of rows) { const l = line(Number(r.month), r.cat_id, clean(r.account, 80), r.account_id); l.amount += Number(r.amount); l.transactions += Number(r.n); }
   for (const r of budgets) if (cats.has(r.category) && !cats.get(r.category).deleted) line(Number(r.month), r.category).budgeted = Number(r.amount);
 
-  const accounts = db.prepare(`select a.name, ifnull(a.offbudget, 0) as offbudget, ifnull(a.closed, 0) as closed,
+  const accounts = db.prepare(`select a.id, a.name, ifnull(a.offbudget, 0) as offbudget, ifnull(a.closed, 0) as closed,
       (select ifnull(sum(t.amount), 0) from transactions t where t.acct = a.id and ${alive} and t.date <= ?) as balance,
       (select ifnull(sum(t.amount), 0) from transactions t where t.acct = a.id and ${alive} and t.date > ?) as scheduled
     from accounts a where a.tombstone = 0 order by a.offbudget, a.sort_order, a.name`).all(todayInt, todayInt)
     // Balance as of today, like Actual shows it; future-dated transactions are reported apart.
-    .map((a) => ({ name: clean(a.name, 80), offbudget: !!a.offbudget, closed: !!a.closed, balance: Number(a.balance), scheduled: Number(a.scheduled) }));
+    .map((a) => ({ id: a.id, name: clean(a.name, 80), offbudget: !!a.offbudget, closed: !!a.closed, balance: Number(a.balance), scheduled: Number(a.scheduled) }));
 
   return { rows: [...out.values()].sort((a, b) => b.month.localeCompare(a.month) || a.amount - b.amount), accounts };
 }

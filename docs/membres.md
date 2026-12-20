@@ -30,10 +30,12 @@ Cela sert aussi quand quelqu'un s'en va (séparation, colocation qui se termine,
 |---|---|---|
 | `paperless_tags` | Paperless | les tags du document (**méthode recommandée**) |
 | `paperless_owners` | Paperless | le propriétaire du document, par son **numéro** d'utilisateur Paperless |
-| `calendars` | CalDAV | le nom de l'agenda |
+| `calendars` | CalDAV | le nom de l'agenda, ou son **chemin** sur le serveur (`camille/perso`) |
 | `accounts` | Actual | le nom du compte (les montants budgétés, qui concernent tout le budget, suivent `members_unassigned`) |
 | `subscription_payers` | Wallos | le payeur de l'abonnement (membre du foyer dans Wallos) |
 | `photo_owners` | Immich | l'identifiant de l'utilisateur Immich propriétaire de la photo |
+
+**Noms ambigus.** Si un nom désigne plusieurs agendas (deux « Perso » quand `caldav.url` couvre les agendas de plusieurs personnes) ou plusieurs comptes Actual, il n'attribue **rien** : ces éléments restent non attribués, donc masqués pour les membres, un avertissement est écrit dans le journal et `gardya check` le signale. Pour un agenda, donnez son chemin (`camille/perso`) ; pour un compte, renommez-le dans Actual.
 
 **Pourquoi les tags plutôt que le propriétaire Paperless.** Le compte de Gardya dans Paperless est en lecture seule et n'a pas besoin de voir la liste des utilisateurs (moindre privilège) : il connaît le *numéro* du propriétaire d'un document, pas son nom. Les tags se posent et se vérifient dans l'interface, et un tag « Commun » rend le partage explicite. Le compte doit pouvoir **voir les tags** ; sans ce droit, aucun document tagué n'est attribué, donc les membres ne voient rien (refus par défaut).
 
@@ -50,7 +52,7 @@ Cela sert aussi quand quelqu'un s'en va (séparation, colocation qui se termine,
 
 - Tous les jetons et clés d'agenda doivent être **différents** (foyer et membres) : Gardya refuse de démarrer sinon. Une clé d'agenda n'ouvre pas `/mcp`, et un jeton MCP n'ouvre pas l'agenda.
 - **Un membre ne récupère jamais tout par l'agenda** : sans `GARDYA_CALENDAR_TOKEN_<ID>`, il n'a pas de flux ; la clé du foyer (`GARDYA_CALENDAR_TOKEN`) donne tout et ne doit pas lui être confiée.
-- En local (stdio) : `gardya serve --stdio --member camille`.
+- En local (stdio), Gardya sert **le foyer entier** : celui qui lance le processus a déjà accès à la configuration et aux secrets. Pour donner à un poste la vue d'un seul membre : `gardya serve --stdio --member camille`.
 - `gardya check` liste les membres et dit quels jetons sont présents.
 
 ## Écriture dans l'agenda
@@ -61,4 +63,5 @@ Si `caldav.write` est activé, un membre ne reçoit l'outil `create_reminder` qu
 
 - Le périmètre repose sur votre rangement : un papier tagué au mauvais nom sera vu par la mauvaise personne. `gardya check` et le journal d'audit aident à vérifier.
 - Les montants budgétés d'Actual concernent tout le foyer : ils ne sont montrés aux membres que si `members_unassigned` vaut `"shared"`.
+- Recherche dans les papiers : Paperless renvoie les 30 meilleurs résultats du foyer, puis Gardya garde ceux du membre. Si les papiers des autres occupent ces 30 places, un document du membre peut manquer : préciser la recherche le fait remonter. (Un filtrage côté Paperless est prévu.)
 - Un virement entre le compte d'un membre et le compte commun est un virement interne au budget : il n'apparaît dans les dépenses de personne.

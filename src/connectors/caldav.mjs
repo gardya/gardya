@@ -77,7 +77,7 @@ export class CalDav {
           let end = readDate(prop(ev, 'DTEND'), this.zone) ?? endFromDuration(start, prop(ev, 'DURATION')?.value);
           if (end && !end.time) end = { date: addDay(end.date, -1), time: null }; // DTEND of an all-day event is exclusive
           if ((end?.date ?? start.date) < from || start.date >= to) continue;
-          out.push({ calendar: cal.name, title: clean(unescapeText(prop(ev, 'SUMMARY')?.value), 200), date: start.date, time: start.time,
+          out.push({ calendar: cal.name, calendar_path: calPath(cal), title: clean(unescapeText(prop(ev, 'SUMMARY')?.value), 200), date: start.date, time: start.time,
             end_date: end && end.date !== start.date ? end.date : null, end_time: end?.time ?? null,
             location: clean(unescapeText(prop(ev, 'LOCATION')?.value), 200) || null, class: (prop(ev, 'CLASS')?.value || 'PUBLIC').toUpperCase(),
             status: (prop(ev, 'STATUS')?.value || '').toUpperCase() || null });
@@ -98,7 +98,7 @@ export class CalDav {
           const status = (prop(t, 'STATUS')?.value || '').toUpperCase();
           if (status === 'COMPLETED' || status === 'CANCELLED' || prop(t, 'COMPLETED')) continue;
           const due = readDate(prop(t, 'DUE'), this.zone);
-          out.push({ calendar: cal.name, title: clean(unescapeText(prop(t, 'SUMMARY')?.value), 200), due: due?.date ?? null, time: due?.time ?? null,
+          out.push({ calendar: cal.name, calendar_path: calPath(cal), title: clean(unescapeText(prop(t, 'SUMMARY')?.value), 200), due: due?.date ?? null, time: due?.time ?? null,
             class: (prop(t, 'CLASS')?.value || 'PUBLIC').toUpperCase() });
         }
       }
@@ -113,7 +113,9 @@ export class CalDav {
     if (this.writes.day !== day) this.writes = { day, count: 0 };
     if (this.writes.count >= this.limit) throw new Error(`CalDAV: at most ${this.limit} reminders per day`);
     const cals = await this.calendars();
-    const cal = this.writeCalendar ? cals.find((c) => fold(c.name) === fold(this.writeCalendar)) : cals.length === 1 ? cals[0] : null;
+    const named = this.writeCalendar ? cals.filter((c) => fold(c.name) === fold(this.writeCalendar) || calPath(c).endsWith(fold(this.writeCalendar).replace(/^\/+|\/+$/g, ''))) : cals;
+    if (named.length > 1) throw new Error(`CalDAV: several calendars match caldav.write_calendar; give its path (e.g. ${calPath(named[0])})`);
+    const cal = named.length === 1 && (this.writeCalendar || cals.length === 1) ? named[0] : null;
     if (!cal) throw new Error('CalDAV: set caldav.write_calendar to the name of the calendar to write to');
     const uid = `${crypto.randomUUID()}@gardya`;
     const r = await this.request('PUT', new URL(encodeURIComponent(uid) + '.ics', cal.url.href.endsWith('/') ? cal.url : cal.url.href + '/'), {
@@ -125,6 +127,8 @@ export class CalDav {
   }
 }
 
+/** Path of a calendar on its server, without the outer slashes: « camille/perso ». */
+export const calPath = (c) => decodeURIComponent(c.url.pathname).replace(/^\/+|\/+$/g, '').toLowerCase();
 export const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 /** End of an event given by DURATION (P1D, PT1H30M, P1W…): wall-clock addition, exclusive like DTEND. */
 export function endFromDuration(start, dur) {

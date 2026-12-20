@@ -14,13 +14,14 @@ export class DemoDocuments {
       link: `https://paperless.example.org/documents/${d.id}/details` };
   }
 
-  async search(query) {
+  async search(query, { filter } = {}) {
     const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const words = fold(query).split(/[^a-z0-9]+/).filter((w) => w.length > 2);
     const score = (d) => words.filter((w) => fold(`${d.title} ${d.correspondent || ''} ${d.content}`).includes(w)).length;
-    let hits = this.docs.map((d) => [score(d), d]).filter(([s]) => s === words.length && s > 0);
+    const docs = filter ? this.docs.filter(filter) : this.docs; // same contract as Paperless: scope before the fallback
+    let hits = docs.map((d) => [score(d), d]).filter(([s]) => s === words.length && s > 0);
     let matching = 'all words';
-    if (!hits.length) { hits = this.docs.map((d) => [score(d), d]).filter(([s]) => s > 0); matching = 'any word'; }
+    if (!hits.length) { hits = docs.map((d) => [score(d), d]).filter(([s]) => s > 0); matching = 'any word'; }
     hits.sort((a, b) => b[0] - a[0]);
     return { total: hits.length, matching, documents: hits.map(([, d]) => ({ ...d, highlight: d.content.slice(0, 160) })) };
   }
@@ -42,16 +43,17 @@ export class DemoFinances {
       for (const c of f.categories) {
         const jitter = c.fixed ? 1 : 0.85 + (hash(`${c.name}|${month}`) % 31) / 100;
         const share = month === cur ? (c.fixed ? (day >= 5 ? 1 : 0) : day / days) : 1;
-        rows.push({ month, category: c.name, group: c.group || null, income: !!c.income, account: c.account || f.accounts[0].name,
+        rows.push({ month, category: c.name, group: c.group || null, income: !!c.income, account: c.account || f.accounts[0].name, account_id: c.account || f.accounts[0].name,
           amount: Math.round(c.monthly * jitter * share * 100), budgeted: null, transactions: 1 });
-        if (c.budget != null) rows.push({ month, category: c.name, group: c.group || null, income: !!c.income, account: null, amount: 0, budgeted: Math.round(c.budget * 100), transactions: 0 });
+        if (c.budget != null) rows.push({ month, category: c.name, group: c.group || null, income: !!c.income, account: null, account_id: null, amount: 0, budgeted: Math.round(c.budget * 100), transactions: 0 });
       }
     }
     return { budget: f.budget, currency: 'EUR', link: 'https://budget.example.org/', updated: now + 'T06:00:00',
-      rows, accounts: f.accounts.map((a) => ({ name: a.name, offbudget: !!a.offbudget, closed: !!a.closed, balance: Math.round(a.balance * 100), scheduled: Math.round((a.scheduled || 0) * 100) })) };
+      rows, accounts: f.accounts.map((a) => ({ id: a.name, name: a.name, offbudget: !!a.offbudget, closed: !!a.closed, balance: Math.round(a.balance * 100), scheduled: Math.round((a.scheduled || 0) * 100) })) };
   }
 }
 
+const slug = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 const hash = (s) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
 
 export class DemoSubscriptions {
@@ -67,13 +69,13 @@ export class DemoCalendar {
   constructor() { this.link = 'https://cal.example.org/'; this.write = false; }
 
   async events(from, to) {
-    return load().calendar.events.map((e) => ({ calendar: e.calendar, title: e.title, date: rel(e.in_days), time: e.time || null,
+    return load().calendar.events.map((e) => ({ calendar: e.calendar, calendar_path: e.path || `martin/${slug(e.calendar)}`, title: e.title, date: rel(e.in_days), time: e.time || null,
       end_date: e.end_in_days ? rel(e.end_in_days) : null, end_time: e.end_time || null, location: e.location || null, class: e.class || 'PUBLIC' }))
       .filter((e) => (e.end_date ?? e.date) >= from && e.date < to);
   }
 
   async tasks() {
-    return load().calendar.tasks.map((t) => ({ calendar: t.calendar, title: t.title, due: rel(t.due_in_days), time: null, class: t.class || 'PUBLIC' }))
+    return load().calendar.tasks.map((t) => ({ calendar: t.calendar, calendar_path: t.path || `martin/${slug(t.calendar)}`, title: t.title, due: rel(t.due_in_days), time: null, class: t.class || 'PUBLIC' }))
       .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
   }
 }
