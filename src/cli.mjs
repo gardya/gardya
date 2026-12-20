@@ -77,7 +77,8 @@ async function main(argv) {
   if (values.member) throw new Error('--member is for --stdio; over HTTP each member uses their own token');
   let token = secret('TOKEN');
   if (!token && demo) { token = crypto.randomBytes(32).toString('base64url'); log(`demo access token: ${token}`); }
-  const calendarToken = secret('CALENDAR_TOKEN') || (demo ? token : '');
+  let calendarToken = secret('CALENDAR_TOKEN');
+  if (!calendarToken && demo) { calendarToken = crypto.randomBytes(32).toString('base64url'); log(`demo calendar key: /calendar.ics?key=${calendarToken}`); }
   const members = [];
   for (const p of principals.slice(1)) {
     const t = secret('TOKEN' + envSuffix(p.id));
