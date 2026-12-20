@@ -89,7 +89,7 @@ Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics
 
 ## Plusieurs personnes dans le foyer
 
-Chaque membre peut avoir son propre jeton (`GARDYA_TOKEN_<ID>`) : il ne voit que ses papiers, agendas, comptes, abonnements et photos, plus ce qui est marqué comme commun (un tag « Commun », l'agenda familial, le compte joint). Ce qui n'est attribué à personne lui reste masqué par défaut, et les règles de confidentialité s'appliquent en plus. Le jeton du foyer continue de tout voir. Détails : [docs/membres.md](docs/membres.md).
+Chaque membre peut avoir son propre jeton (`GARDYA_TOKEN_<ID>`) : il ne voit que ses papiers, agendas, comptes, abonnements et photos, plus ce qui est marqué comme commun (un tag « Commun », l'agenda familial, le compte joint). Ce qui n'est attribué à personne lui reste masqué par défaut, et les règles de confidentialité s'appliquent en plus. Le jeton du foyer continue de tout voir. Quand quelqu'un s'en va, `gardya member report` dresse l'inventaire de ce qui est à son nom et `gardya member remove` le plan de sortie, sans rien modifier nulle part. Détails : [docs/membres.md](docs/membres.md).
 
 ## Sécurité
 

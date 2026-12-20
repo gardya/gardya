@@ -5,7 +5,7 @@
      "content": "Contrat multirisque habitation n° 4471 2209 8813. Assuré : Camille Martin, 12 rue des Tilleuls, 69003 Lyon. Échéance annuelle le 24 janvier. Préavis de résiliation : un mois avant l'échéance (loi Hamon applicable après un an). Prime annuelle : 312,40 €. Prélèvement sur le compte FR76 3000 6000 0112 3456 7890 189."},
     {"id": 102, "tags": ["Commun"], "title": "Facture lave-linge Ménagerie Express", "type": "Facture", "correspondent": "Ménagerie Express", "created_in_days": -700, "deadline_in_days": 30, "deadline_label": "Fin de la garantie (2 ans)",
      "content": "Facture F-2025-11873. Lave-linge Frontal 9 kg, 549,00 € TTC. Garantie légale de conformité : 2 ans à compter de la livraison. Client : Camille Martin, camille.martin@example.org."},
-    {"id": 103, "tags": ["Dominique"], "title": "Avis d'impôt sur le revenu 2026", "type": "Fiscal (avis d'impôt, IFU)", "correspondent": "DGFiP", "created_in_days": -120, "deadline_in_days": null,
+    {"id": 103, "tags": ["Dominique", "Sacha"], "title": "Avis d'impôt sur le revenu 2026", "type": "Fiscal (avis d'impôt, IFU)", "correspondent": "DGFiP", "created_in_days": -120, "deadline_in_days": null,
      "content": "Avis d'impôt 2026 sur les revenus 2025. Numéro fiscal 1234567890123. Revenu fiscal de référence : 48 210 €. Montant restant dû : 0 €. Taux de prélèvement à la source : 7,4 %."},
     {"id": 104, "tags": ["Commun"], "title": "Taxe foncière 2026", "type": "Fiscal (avis d'impôt, IFU)", "correspondent": "DGFiP", "created_in_days": -95, "deadline_in_days": 12, "deadline_label": "Date limite de paiement",
      "content": "Avis de taxe foncière 2026. Montant : 1 084 €. Date limite de paiement en ligne : le 15. Référence de l'avis 26 69 1234567 89."},

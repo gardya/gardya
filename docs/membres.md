@@ -55,6 +55,15 @@ Cela sert aussi quand quelqu'un s'en va (séparation, colocation qui se termine,
 - En local (stdio), Gardya sert **le foyer entier** : celui qui lance le processus a déjà accès à la configuration et aux secrets. Pour donner à un poste la vue d'un seul membre : `gardya serve --stdio --member camille`.
 - `gardya check` liste les membres et dit quels jetons sont présents.
 
+## Quand quelqu'un s'en va
+
+Deux commandes, qui **n'écrivent rien nulle part** : Gardya ne fait que lire ses sources, et c'est une personne qui exécute le plan dans chaque application.
+
+- `gardya member report camille --config …` : l'inventaire de ce qui lui est attribué, source par source. Papiers (numéro, lien, type, et titre seulement si les règles de confidentialité l'autorisent : une fiche de paie n'apparaît que par son numéro et son type), agendas, comptes du budget, abonnements qu'elle paie, utilisateurs Immich, et nombre d'appels faits avec son jeton. Ce qui est commun n'y figure pas ; ce qui est attribué à elle **et** à un autre membre est signalé à part (« jointly with »), pour décider qui le garde. Jamais de contenu.
+- `gardya member remove camille --config …` : le plan de sortie. Le bloc à retirer de la configuration (avec la liste `members` qui reste), les secrets à supprimer (`GARDYA_TOKEN_CAMILLE`, `GARDYA_CALENDAR_TOKEN_CAMILLE`), puis, source par source, quoi faire de chaque élément (exporter, transférer, fermer, résilier), et une check-list pour ce qui est hors des applications (mots de passe partagés, accès, appareils, contrats aux deux noms).
+
+`--json` donne la même chose en JSON, pour l'archiver ou le traiter. Une fois le bloc retiré et Gardya redémarré, son jeton et sa clé d'agenda sont refusés : c'est le seul effet immédiat, et c'est vous qui le faites.
+
 ## Écriture dans l'agenda
 
 Si `caldav.write` est activé, un membre ne reçoit l'outil `create_reminder` que si `caldav.write_calendar` est nommé **et** fait partie de son périmètre (par exemple l'agenda commun).

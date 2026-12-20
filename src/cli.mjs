@@ -6,6 +6,7 @@ import { loadConfig, secret } from './config.mjs';
 import { buildApp } from './app.mjs';
 import { createHttpServer } from './http.mjs';
 import { envSuffix, ambiguities } from './members.mjs';
+import { memberReport, exitPlan, formatReport, formatPlan } from './exit.mjs';
 import { serveStdio } from './stdio.mjs';
 import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
 
@@ -16,6 +17,8 @@ Usage:
   ${NAME} serve --http  [--config FILE | --demo]   MCP over HTTP on /mcp, plus /calendar.ics and /health
   ${NAME} check --config FILE                      validate the configuration and the privacy rules
   ${NAME} audit [N] --config FILE                  show the last N audit entries (default 20)
+  ${NAME} member report ID [--json] --config FILE  what is attributed to a household member (no contents)
+  ${NAME} member remove ID [--json] --config FILE  exit plan for a member who leaves: writes nothing anywhere
   ${NAME} token                                    print a new random access token
 
 Secrets (environment, or NAME_FILE pointing to a file):
@@ -31,7 +34,7 @@ const log = (m) => process.stderr.write(`[${NAME}] ${m}\n`);
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -57,6 +60,15 @@ async function main(argv) {
       console.log(`budget OK — "${s.budget}", data as of ${s.updated || 'unknown'}, ${new Set(s.rows.map((r) => r.month)).size} months`);
     }
     console.log(JSON.stringify(cfg.policy.describe(), null, 2));
+    return;
+  }
+  if (cmd === 'member') {
+    const [, action, id] = positionals;
+    if (!['report', 'remove'].includes(action) || !id) { console.error(HELP); process.exit(2); }
+    const { sources, audit } = buildApp(cfg, { log });
+    const report = await memberReport(sources, cfg.household, id, cfg.audit.file ? audit : null);
+    const out = action === 'report' ? report : exitPlan(report, { configFile: file });
+    console.log(values.json ? JSON.stringify(out, null, 2) : action === 'report' ? formatReport(out) : formatPlan(out));
     return;
   }
   if (cmd === 'audit') {
