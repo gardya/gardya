@@ -38,5 +38,27 @@
     {"name": "Assurance habitation", "price": 312.40, "currency": "EUR", "cycle": "yearly", "every": 1, "next_in_days": 35, "category": "Assurances", "auto_renew": true},
     {"name": "Antivirus famille", "price": 59.99, "currency": "EUR", "cycle": "yearly", "every": 1, "next_in_days": 9, "category": "Logiciels", "auto_renew": true, "notes": "Plus utilisé depuis le changement d'ordinateur ?"},
     {"name": "Salle de sport", "price": 34.90, "currency": "EUR", "cycle": "monthly", "every": 1, "next_in_days": 15, "category": "Sport", "auto_renew": true, "cancellation_in_days": 40}
-  ]
+  ],
+  "finances": {
+    "budget": "Foyer Martin (démo)",
+    "accounts": [
+      {"name": "Compte joint Banque Pivoine", "balance": 1843.27, "scheduled": -29.99},
+      {"name": "Livret A", "balance": 6200.0, "offbudget": true},
+      {"name": "Ancien compte", "balance": 0, "closed": true}
+    ],
+    "categories": [
+      {"name": "Salaires", "group": "Revenus", "income": true, "monthly": 3480.0, "fixed": true},
+      {"name": "Allocations", "group": "Revenus", "income": true, "monthly": 142.5, "fixed": true},
+      {"name": "Loyer", "group": "Logement", "monthly": -890.0, "budget": 890.0, "fixed": true},
+      {"name": "Énergie", "group": "Logement", "monthly": -96.0, "budget": 110.0},
+      {"name": "Courses", "group": "Quotidien", "monthly": -512.0, "budget": 500.0},
+      {"name": "Restaurants", "group": "Quotidien", "monthly": -118.0, "budget": 100.0},
+      {"name": "Transports", "group": "Quotidien", "monthly": -164.0, "budget": 180.0},
+      {"name": "Abonnements", "group": "Quotidien", "monthly": -78.4, "budget": 80.0, "fixed": true},
+      {"name": "Pharmacie", "group": "Santé", "monthly": -38.0, "budget": 40.0},
+      {"name": "Médecin", "group": "Santé", "monthly": -26.5, "budget": 30.0},
+      {"name": "Loisirs", "group": "Plaisir", "monthly": -143.0, "budget": 150.0},
+      {"name": null, "monthly": -23.5}
+    ]
+  }
 }

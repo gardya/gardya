@@ -28,5 +28,6 @@
     },
     "subscription_days": 3,
     "monthly_subscriptions": false
-  }
+  },
+  "finances": { "balances": false, "hidden_categories": ["Santé"], "max_months": 12 }
 }

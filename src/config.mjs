@@ -7,6 +7,7 @@ import { Policy } from './privacy.mjs';
 const DEFAULTS = {
   paperless: null, // { url, public_url? }
   wallos: null, //    { db, public_url? }
+  actual: null, //    { files, budget?, currency?, public_url? }
   privacy: {}, //     inline rules, or a path to a JSON file
   audit: { file: null }, // JSON Lines; null = standard error only
   http: { host: '127.0.0.1', port: 8765, allowed_origins: [] },
@@ -58,7 +59,14 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
       cfg.wallos.db = path.resolve(base, cfg.wallos.db);
       if (cfg.wallos.public_url) cfg.wallos.public_url = checkUrl(cfg.wallos.public_url, 'wallos.public_url');
     }
-    if (!cfg.paperless && !cfg.wallos) throw new Error('nothing to serve: configure paperless and/or wallos, or use --demo');
+    if (cfg.actual) {
+      if (!cfg.actual.files) throw new Error('actual.files: path to the user-files folder of the Actual server is required');
+      cfg.actual.files = path.resolve(base, cfg.actual.files);
+      if (cfg.actual.budget != null && typeof cfg.actual.budget !== 'string') throw new Error('actual.budget: budget name or id, as a string');
+      if (cfg.actual.currency != null && !/^[A-Z]{3}$/.test(cfg.actual.currency)) throw new Error('actual.currency: ISO code such as EUR');
+      if (cfg.actual.public_url) cfg.actual.public_url = checkUrl(cfg.actual.public_url, 'actual.public_url');
+    }
+    if (!cfg.paperless && !cfg.wallos && !cfg.actual) throw new Error('nothing to serve: configure paperless, wallos and/or actual, or use --demo');
   }
   if (cfg.audit.file) cfg.audit.file = path.resolve(base, cfg.audit.file);
   const port = Number(env[ENV_PREFIX + 'PORT'] || cfg.http.port);

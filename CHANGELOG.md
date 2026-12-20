@@ -2,6 +2,11 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [Unreleased]
+
+### Ajouté
+- Connecteur Actual Budget en lecture seule, sans dépendance : lit les fichiers du serveur Actual (montés en lecture seule) et applique les modifications synchronisées depuis le dernier envoi. Outils `spending_by_category` (dépensé, budgété et reste par catégorie, mois par mois ; jamais d'opération ni de libellé) et `account_balances` (désactivé par défaut). Règles `finances` : catégories ou groupes masqués (santé par défaut), soldes, profondeur d'historique. Budget fictif dans la démo.
+
 ## [0.1.0-alpha.1] - 2026-12-20
 
 Première version publique, issue d'un usage quotidien dans un homelab depuis novembre 2026.

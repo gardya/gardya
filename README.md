@@ -8,9 +8,10 @@ Gardya est un serveur [MCP](https://modelcontextprotocol.io) auto-hébergé qui 
 
 - les papiers dans **[Paperless-ngx](https://docs.paperless-ngx.com)** : contrats, factures, courriers, avis d'impôt…
 - les abonnements dans **[Wallos](https://github.com/ellite/Wallos)** ;
+- le budget dans **[Actual Budget](https://actualbudget.org)** : dépenses par mois et par catégorie, jamais une opération ni un libellé ;
 - les échéances de tout ça, réunies dans **un seul agenda** (flux ICS pour le téléphone).
 
-On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Retrouve ma dernière taxe foncière »*, *« Qu'est-ce qui tombe dans les 30 jours ? »*, *« Combien me coûtent mes abonnements par mois ? »*
+On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Retrouve ma dernière taxe foncière »*, *« Qu'est-ce qui tombe dans les 30 jours ? »*, *« Combien me coûtent mes abonnements par mois ? »*, *« Où en est le budget courses ce mois-ci ? »*
 
 > ⚠️ **Version alpha.** Le code vient d'un service utilisé au quotidien dans un homelab depuis novembre 2026, mais l'interface et la configuration peuvent encore changer. Retours bienvenus.
 
@@ -59,6 +60,8 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `gardya check`.
 4. `docker compose up -d` (voir [compose.yaml](compose.yaml)).
 
+**Actual Budget (facultatif).** Montez en lecture seule le dossier `user-files` du serveur Actual (celui qui contient `file-….blob` et `group-….sqlite`) et indiquez-le dans `actual.files`. Gardya lit le budget tel que le serveur l'a reçu, applique les modifications synchronisées depuis, calcule les totaux et efface sa copie : il n'écrit jamais dans Actual et n'a besoin d'aucun mot de passe. S'il y a plusieurs budgets, nommez le bon dans `actual.budget`. Les budgets chiffrés de bout en bout ne sont pas pris en charge.
+
 Pour brancher votre client IA (Claude Desktop, Open WebUI, LibreChat…) : [docs/clients.md](docs/clients.md).
 
 Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics?key=<GARDYA_CALENDAR_TOKEN>` (ICSx⁵ sur Android, « Ajouter un calendrier par abonnement » sur iPhone). Les rappels arrivent selon la nature de l'échéance : 90 jours avant pour une pièce d'identité, 30 jours pour un contrat, 14 jours pour une garantie…
@@ -71,6 +74,8 @@ Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics
 | `read_document` | texte d'un document autorisé, masqué et tronqué |
 | `upcoming_deadlines` | échéances des papiers et prélèvements des abonnements, en retard compris |
 | `list_subscriptions` | abonnements actifs, coût mensuel, prochain paiement, total |
+| `spending_by_category` | par mois : dépensé et budgété par catégorie, revenus, reste ; catégories ou groupes sensibles regroupés en une ligne masquée |
+| `account_balances` | soldes des comptes, **seulement si** `finances.balances` est activé dans les règles |
 | `privacy_rules` | les règles en vigueur, pour que l'IA puisse expliquer un refus |
 
 ## Sécurité
@@ -85,7 +90,7 @@ Signaler une faille : [SECURITY.md](SECURITY.md).
 ## Feuille de route
 
 - **0.1** : Paperless + Wallos + échéancier + règles de confidentialité *(vous êtes ici)*
-- **0.2** : Actual Budget (dépenses par catégorie, sans libellés bruts), Immich (recherche de photos, sans jamais envoyer d'image), CalDAV, rappels
+- **0.2** : Actual Budget (dépenses par catégorie, sans libellés bruts) *(en cours)*, Immich (recherche de photos, sans jamais envoyer d'image), CalDAV, rappels
 - **0.3** : triage IA des nouveaux papiers dans Paperless (titre, type, échéance), avec les mêmes règles et un coût plafonné
 - **Ensuite** : tableau de bord sécurité et vie privée du foyer, assistant d'installation, paquets Umbrel, CasaOS et YunoHost
 

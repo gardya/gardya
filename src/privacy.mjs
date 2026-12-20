@@ -43,6 +43,8 @@ export const DEFAULT_POLICY = {
   redact: { iban: true, fr_nir: true, card: true, email: false, phone: false, long_numbers: true },
   max_chars: 6000,
   reminders: { default_days: 7, by_type: {}, subscription_days: 3, monthly_subscriptions: false },
+  // Budget figures (Actual): monthly totals per category only, never a transaction, a payee or a note.
+  finances: { balances: false, hidden_categories: [], max_months: 12 },
 };
 
 const MAX_SCAN = 200000; // never run the patterns on more text than this
@@ -71,6 +73,16 @@ export class Policy {
     });
     for (const k of Object.keys(p.redact)) if (!BUILTIN_REDACTIONS[k]) throw new Error(`privacy.redact: unknown redaction "${k}"`);
     this.redactions = REDACTION_ORDER.filter((k) => p.redact[k]).map((k) => BUILTIN_REDACTIONS[k]);
+    const f = p.finances;
+    if (typeof f.balances !== 'boolean') throw new Error('privacy.finances.balances must be true or false');
+    if (!Array.isArray(f.hidden_categories) || f.hidden_categories.some((c) => typeof c !== 'string')) throw new Error('privacy.finances.hidden_categories must be a list of category names');
+    if (!(Number.isInteger(f.max_months) && f.max_months >= 1 && f.max_months <= 24)) throw new Error('privacy.finances.max_months must be an integer in 1..24');
+    this.hiddenCats = new Set(f.hidden_categories.map(foldName));
+  }
+
+  /** Budget categories never shown on their own (merged into one masked line): listed by name, or by the name of their group. */
+  hiddenCategory(name, group = null) {
+    return [name, group].some((n) => n != null && this.hiddenCats.has(foldName(n)));
   }
 
   /** Decide whether a document (title, type, content) may be shown to the model. */
@@ -114,9 +126,18 @@ export class Policy {
       blocked_whatever_the_type: 'documents whose title or text looks like recovery codes, backup codes or seed phrases',
       masked_in_text: REDACTION_ORDER.filter((k) => this.rules.redact[k]),
       max_characters_per_document: this.rules.max_chars,
+      budget: {
+        shown: 'monthly totals per category and budgeted amounts only; never a transaction, a payee or a note',
+        hidden_categories: this.rules.finances.hidden_categories.length
+          ? `${this.rules.finances.hidden_categories.join(', ')} (categories or whole groups): merged into one masked line` : 'none',
+        account_balances: this.rules.finances.balances ? 'shown' : 'withheld',
+        max_months: this.rules.finances.max_months,
+      },
     };
   }
 }
+
+const foldName = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
 export function clean(s, n) {
   return String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, n);
