@@ -116,7 +116,7 @@ DOM=$(mktemp -d)
 "$HERE/install.sh" --dry-run --install-dir "$DOM" --ip "$IP" --domain maison.example.org >/dev/null
 docker run --rm -v "$DOM/caddy:/etc/caddy:ro" "$(sed -n 's/^IMG_CADDY=//p' "$BOX/.env")" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 \
   || fail "Caddyfile with a domain is not valid"
-grep -c 'import local_only' "$DOM/caddy/Caddyfile" | grep -qx 3 || fail "a site with a domain is not local only"
+grep -c 'import local_only' "$DOM/caddy/Caddyfile" | grep -qx 6 || fail "a site with a domain is not local only"
 rm -rf "$DOM"
 ok "Caddyfile with a domain: valid, local network only"
 
