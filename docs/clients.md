@@ -13,7 +13,7 @@ Dans `claude_desktop_config.json` (Réglages → Développeur → Modifier la co
                "-v", "/chemin/vers/config:/config:ro",
                "-v", "/chemin/vers/data:/data",
                "--env-file", "/chemin/vers/.env",
-               "ghcr.io/hearthold-app/hearthold:0.4.1-alpha.1", "serve", "--stdio", "--config", "/config/hearthold.json"]
+               "ghcr.io/hearthold-app/hearthold:0.5.0-alpha.1", "serve", "--stdio", "--config", "/config/hearthold.json"]
     }
   }
 }
