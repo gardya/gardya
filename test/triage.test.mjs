@@ -208,3 +208,19 @@ test('demo: proposals from a fake model, no network at all', async () => {
     assert.equal(r.file, null, 'nothing saved in demo');
   } finally { globalThis.fetch = real; }
 });
+
+test('an excluded correspondent never leaves: not as the correspondent, not in its title or text', async () => {
+  const docs = [doc({ document_type: 1, correspondent: 13, title: 'Scan 0042', content: 'CABINET AVOCAT — honoraires, à régler avant le 15/01. Cabinet  Avocat, Lyon.' }),
+    doc({ document_type: 1, correspondent: 13, title: 'Note Cabinet Avocat 0001', content: 'Courrier.' })];
+  const m = model();
+  await runTriage({ documents: paperless(docs), policy, triage: T({ exclude_correspondents: ['Cabinet Avocat'] }), llm: m });
+  assert.equal(m.sent.length, 2);
+  for (const u of m.sent) {
+    assert.doesNotMatch(JSON.stringify(u), /avocat/i);
+    assert.equal(u.document.correspondent, null);
+  }
+  assert.match(m.sent[0].document.text, /\[CORRESPONDENT\]/);
+  const kept = model();
+  await runTriage({ documents: paperless([doc({ document_type: 1, correspondent: 10, title: 'Scan 0043' })]), policy, triage: T(), llm: kept });
+  assert.equal(kept.sent[0].document.correspondent, 'Volt Énergie', 'other correspondents are still sent');
+});

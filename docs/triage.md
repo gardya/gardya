@@ -2,7 +2,7 @@
 
 `gardya triage` regarde les documents ajoutés à Paperless depuis son dernier passage et **propose**, pour les champs **vides** seulement : un titre (quand le titre actuel est générique, « Scan 0001 », « IMG_4512 », ou le nom du fichier), un type, un correspondant, une échéance et son objet.
 
-Cette version **n'écrit rien** dans Paperless : elle affiche les propositions et les garde dans un fichier. L'application (avec annulation possible) arrive dans une version suivante.
+`gardya triage` **n'écrit rien** dans Paperless : il affiche les propositions et les garde dans un fichier. Les écrire est une seconde commande, explicite, qui nomme le passage : `gardya triage --apply <run>` (voir « Appliquer, annuler »).
 
 C'est une commande, pas un outil MCP : l'IA que vous interrogez via Gardya ne peut ni la lancer, ni dépenser à votre place. Lancez-la à la main ou depuis un cron.
 
@@ -39,7 +39,7 @@ Tout se décide dans le code, avant l'appel :
 
 Pour un document envoyé : son titre actuel, sa date, et un extrait du texte nettoyé, **masqué** (IBAN, n° de sécurité sociale, cartes, longs numéros) et tronqué à `triage.max_chars` (3 000 caractères). Jamais ses notes, ses tags, son propriétaire ni ses champs personnalisés.
 
-Les listes de choix ne sont envoyées que si le champ est à remplir : les types **autorisés** seulement, et seulement les correspondants liés à au moins un document d'un type autorisé. Un médecin qui n'apparaît que sur des papiers Santé n'est donc jamais envoyé. Ajoutez dans `triage.exclude_correspondents` ceux qui ne doivent jamais partir.
+Les listes de choix ne sont envoyées que si le champ est à remplir : les types **autorisés** seulement, et seulement les correspondants liés à au moins un document d'un type autorisé. Un médecin qui n'apparaît que sur des papiers Santé n'est donc jamais envoyé. Ajoutez dans `triage.exclude_correspondents` ceux qui ne doivent jamais partir : ils ne sont pas proposés, le correspondant d'un document est envoyé vide s'il en fait partie, et leur nom est remplacé par `[CORRESPONDENT]` dans le titre et l'extrait (accents et casse ignorés).
 
 **Pourquoi les documents sans type ne partent pas par défaut.** Ce sont justement ceux que le triage aiderait le plus, mais une fiche de paie ou un compte-rendu médical pas encore classé y ressemble à n'importe quel autre papier. `never_send` en rattrape une partie, pas tout. Passez `triage.untyped` à `"send"` si vous l'acceptez, de préférence avec un **modèle local** (Ollama) : alors rien ne quitte la maison.
 
@@ -50,6 +50,29 @@ La réponse est traitée comme une donnée non fiable (un PDF peut contenir des 
 - titre : 3 à 128 caractères, sans lien, sans balise, sans identifiant (IBAN…) ;
 - échéance : une vraie date, entre 30 jours avant et 3 ans après aujourd'hui, et seulement si le champ `privacy.documents.deadline_field` existe dans Paperless et est vide (l'objet va dans `deadline_label_field` s'il est configuré) ;
 - toute autre clé est ignorée.
+
+## Appliquer, annuler
+
+```sh
+gardya triage --apply 20261220-140126-e1ec --config …
+gardya triage --undo  20261220-140126-e1ec --config …
+```
+
+Il faut **les deux** :
+- `triage.write: true` dans la configuration ;
+- `GARDYA_PAPERLESS_WRITE_TOKEN` : le jeton d'un utilisateur Paperless qui a le droit « modifier » sur les documents (et « voir » sur les types, correspondants et champs personnalisés). Il n'est lu que par `--apply` et `--undo` ; le serveur MCP garde son jeton en lecture seule et ne connaît pas celui-ci.
+
+`--apply` affiche d'abord le récapitulatif (« 12 field(s) on 8 document(s)… »), puis, document par document :
+- relit le document et **l'ignore s'il a changé depuis la proposition** (`modified` différent) ;
+- n'écrit un champ que s'il est **toujours vide** (ou, pour le titre, toujours le même titre générique) ;
+- n'utilise que des types et correspondants qui existent : rien n'est créé, rien n'est supprimé ;
+- garde les autres champs personnalisés tels quels.
+
+Pas de confirmation interactive (pour pouvoir le lancer depuis un cron) : nommer le passage est la confirmation. Un passage déjà appliqué est refusé.
+
+`--undo` remet la valeur d'origine de chaque champ écrit, **seulement si la valeur est encore celle que Gardya a écrite** : ce que quelqu'un a modifié depuis est laissé tel quel, et signalé.
+
+Les valeurs d'origine et nouvelles sont dans le fichier du passage (mode 600) ; le journal d'audit ne reçoit que les numéros de documents et les noms de champs.
 
 ## Coût
 
@@ -70,6 +93,7 @@ Le journal d'audit ne reçoit que des identifiants : quels documents ont été e
 | Clé | Défaut | |
 |---|---|---|
 | `enabled` | `false` | |
+| `write` | `false` | `true` pour permettre `--apply` / `--undo` (avec le jeton d'écriture) |
 | `untyped` | `"deny"` | `"send"` pour envoyer les documents sans type |
 | `fields` | titre, type, correspondant, échéance | champs à proposer |
 | `max_docs_per_day`, `max_tokens_per_day` | 20, 200 000 | |

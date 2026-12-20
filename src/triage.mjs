@@ -10,6 +10,7 @@ import { estimateTokens, LlmRefused } from './llm.mjs';
 
 export const TRIAGE_DEFAULTS = {
   enabled: false,
+  write: false, // gardya triage --apply/--undo: also needs GARDYA_PAPERLESS_WRITE_TOKEN
   untyped: 'deny', // documents without a type are not sent unless set to 'send' (a local model is recommended)
   fields: ['title', 'type', 'correspondent', 'deadline'],
   max_docs_per_day: 20,
@@ -23,13 +24,20 @@ export const TRIAGE_DEFAULTS = {
     'compte[- ]rendu (m[ée]dical|de consultation|op[ée]ratoire)', 'r[ée]sultats? d.analyses?', 'num[ée]ro de s[ée]curit[ée] sociale', 'mot de passe',
     'payslip', 'pay ?stub', 'salary statement', 'bank statement', 'prescription', 'sick note', 'medical (report|record)', 'lab results?', 'password',
   ],
-  exclude_correspondents: [], // never sent as a choice, even when linked to an allowed type
+  exclude_correspondents: [], // never sent: not as a choice, not as the document's correspondent, masked in its title and text
   state_dir: 'state',
   keep_runs_days: 90,
   price_per_mtok: null, // { input, output, currency } to show a cost estimate
 };
 
 const FIELDS = ['title', 'type', 'correspondent', 'deadline'];
+const ACCENTS = { a: 'aàâäá', e: 'eéèêë', i: 'iîïí', o: 'oôöó', u: 'uùûüú', c: 'cç', y: 'yÿ', n: 'nñ' };
+/** A pattern matching a name whatever its accents and case: « Dr Élise » matches « DR ELISE ». */
+function accentInsensitive(name) {
+  const body = fold(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[aeiouycn]/g, (ch) => `[${ACCENTS[ch]}]`).replace(/\s+/g, '\\s+');
+  return new RegExp(body, 'giu');
+}
+const maskExcluded = (s, t) => t.excluded.reduce((x, e) => x.replace(e.re, '[CORRESPONDENT]'), String(s ?? ''));
 const MAX_OUT = 300;
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
@@ -37,6 +45,7 @@ const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 export function parseTriage(raw = {}) {
   const t = { ...TRIAGE_DEFAULTS, ...raw };
   if (typeof t.enabled !== 'boolean') throw new Error('triage.enabled: true or false');
+  if (typeof t.write !== 'boolean') throw new Error('triage.write: true or false');
   if (!['deny', 'send'].includes(t.untyped)) throw new Error('triage.untyped: "deny" or "send"');
   if (!Array.isArray(t.fields) || !t.fields.length || t.fields.some((f) => !FIELDS.includes(f))) throw new Error(`triage.fields: a list among ${FIELDS.join(', ')}`);
   const int = (k, lo, hi) => { if (!(Number.isInteger(t[k]) && t[k] >= lo && t[k] <= hi)) throw new Error(`triage.${k}: integer in ${lo}..${hi}`); };
@@ -47,6 +56,7 @@ export function parseTriage(raw = {}) {
   };
   t.generic = patterns('generic_titles');
   t.neverSend = patterns('never_send');
+  t.excluded = (t.exclude_correspondents || []).filter((s) => typeof s === 'string' && s.trim()).map((s) => ({ key: fold(s), re: accentInsensitive(s) }));
   if (!Array.isArray(t.exclude_correspondents) || t.exclude_correspondents.some((s) => typeof s !== 'string')) throw new Error('triage.exclude_correspondents: list of names');
   if (t.price_per_mtok != null) {
     const p = t.price_per_mtok;
@@ -197,7 +207,9 @@ export async function runTriage({ documents, policy, triage: t, llm, stateDir = 
     if (block) { r.not_sent.push({ id: doc.id, title: null, reason: block }); withheld.push(doc.id); done(); continue; }
     // 3. What leaves: the current title, the creation date and a masked, truncated excerpt. Lists only when asked.
     const user = { today, fields: asked, ...(asked.includes('type') ? { types: lists.types } : {}), ...(asked.includes('correspondent') ? { correspondents: lists.correspondents } : {}),
-      document: { title: doc.title, created: doc.created, type: doc.type, correspondent: doc.correspondent, text: policy.excerpt(full).text.slice(0, t.max_chars) } };
+      document: { title: maskExcluded(doc.title, t), created: doc.created, type: doc.type,
+        correspondent: doc.correspondent && t.excluded.some((e) => e.key === fold(doc.correspondent)) ? null : doc.correspondent, // an excluded name never leaves
+        text: maskExcluded(policy.excerpt(full).text.slice(0, t.max_chars), t) } };
     const messages = [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify(user) }];
     const est = estimateTokens(messages.map((m) => m.content).join('\n')) + MAX_OUT;
     // 4. Daily caps, checked before the call. The document is left for the next run.
@@ -249,7 +261,7 @@ export function formatTriage(r, t) {
   L.push('', `Model calls: ${r.calls}, tokens ${tok} (estimated ${r.tokens.estimated}); daily limits ${t.max_docs_per_day} documents, ${t.max_tokens_per_day} tokens.`);
   L.push(r.cost ? `Cost: about ${r.cost.amount.toFixed(2)} ${r.cost.currency}.` : 'Cost: price not configured (triage.price_per_mtok).');
   if (r.stopped) L.push('', `STOPPED: ${r.stopped}.${r.remaining ? ` ${r.remaining} document(s) left for the next run.` : ''}`);
-  if (r.file) L.push('', `Saved in ${r.file} (contains document titles; deleted after ${t.keep_runs_days} days).`);
+  if (r.file) L.push('', `Saved in ${r.file} (contains document titles; deleted after ${t.keep_runs_days} days).`, r.proposals.length ? `To write them: gardya triage --apply ${r.run}${t.write ? '' : ' (needs triage.write: true)'}` : '');
   else if (r.proposals.length) L.push('', 'Not saved (demo).');
   return L.join('\n');
 }
