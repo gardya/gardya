@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # End-to-end test of a real installation, run by CI on a fresh machine (as root):
-#   box/test/e2e.sh IMAGE
+#   box/test/e2e.sh IMAGE      (a local build, e.g. hearthold:ci; « release » = the image pinned in versions.lock)
 # Installs, checks what a family would use, re-installs (idempotent), uninstalls (data kept), re-installs, purges.
 set -euo pipefail
-IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci}
+IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci, or release}
+IMG_FLAG=(); [ "$IMAGE" = release ] || IMG_FLAG=(--hearthold-image "$IMAGE")
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 BOX=/opt/hearthold-box
 fail() { echo "FAIL: $*" >&2; docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" logs --tail 60 >&2 || true; exit 1; }
 ok() { echo "ok - $*"; }
 
-"$HERE/install.sh" --yes --lang fr --hearthold-image "$IMAGE"
+"$HERE/install.sh" --yes --lang fr "${IMG_FLAG[@]}"
 # shellcheck disable=SC1091
 . "$BOX/state.env"
 IP=$(sed -n 's/^BOX_IP=//p' "$BOX/.env")
@@ -84,7 +85,7 @@ ok "Caddyfile with a domain: valid, local network only"
 # Re-run: same secrets, configuration kept.
 sum() { cat "$BOX"/secrets/* "$BOX/hearthold/config/privacy.json" | sha256sum; }
 before=$(sum)
-"$HERE/install.sh" --yes --lang fr --hearthold-image "$IMAGE" >/dev/null
+"$HERE/install.sh" --yes --lang fr "${IMG_FLAG[@]}" >/dev/null
 [ "$(sum)" = "$before" ] || fail "re-install changed secrets or configuration"
 ok "re-install is idempotent"
 
@@ -92,7 +93,7 @@ ok "re-install is idempotent"
 box uninstall
 [ -d "$DATA_DIR/paperless/media" ] || fail "data deleted by uninstall"
 [ -z "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box)" ] || fail "containers left"
-"$HERE/install.sh" --yes --lang fr --hearthold-image "$IMAGE" >/dev/null
+"$HERE/install.sh" --yes --lang fr "${IMG_FLAG[@]}" >/dev/null
 ADMIN=$(cat "$BOX/secrets/paperless_admin_password")
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"username\":\"admin\",\"password\":\"$ADMIN\"}" "https://$IP:8443/api/token/")
 [ "$code" = 200 ] || fail "admin login after re-install ($code)"
@@ -111,7 +112,7 @@ ok "purge deletes the box's folders only"
 
 # A data folder that already holds other files: the box uses a subfolder, and its purge leaves the rest.
 mkdir -p /srv/nas && echo family > /srv/nas/photos.txt
-"$HERE/install.sh" --yes --lang fr --hearthold-image "$IMAGE" --data-dir /srv/nas >/dev/null
+"$HERE/install.sh" --yes --lang fr "${IMG_FLAG[@]}" --data-dir /srv/nas >/dev/null
 grep -qx 'DATA_DIR=/srv/nas/hearthold-box' "$BOX/state.env" || fail "box files mixed with others in /srv/nas"
 echo supprimer | box uninstall --purge >/dev/null
 if [ ! -f /srv/nas/photos.txt ] || [ -e /srv/nas/hearthold-box ]; then fail "purge of a subfolder box"; fi

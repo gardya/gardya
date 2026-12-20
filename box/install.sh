@@ -406,6 +406,7 @@ wire() {
   compose exec -T paperless bash -c "$PAPERLESS_SHELL" < "$INSTALL_DIR/lib/paperless-chat-ro.py" > "$tmp" 2> "$errlog" || true
   sed -n 's/^HEARTHOLD_BOX_ADMIN_TOKEN //p' "$tmp" > "$admin_token"
   sed -n 's/^HEARTHOLD_BOX_TOKEN //p' "$tmp" > "$tmp.ro"
+  local admin_token_new=0; grep -qx 'HEARTHOLD_BOX_ADMIN_TOKEN_NEW 1' "$tmp" && admin_token_new=1
   rm -f "$tmp"
   if [ ! -s "$tmp.ro" ] || [ ! -s "$admin_token" ]; then rm -f "$tmp.ro" "$admin_token"; tail -20 "$errlog" >&2; die "could not create the read-only Paperless account"; fi
   rm -f "$errlog"
@@ -417,6 +418,10 @@ wire() {
   compose run --rm --no-deps -T --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_PAPERLESS_ADMIN_TOKEN_FILE=/run/box/admin_token \
     -v "$admin_token:/run/box/admin_token:ro" hearthold box-wire paperless || { rm -f "$admin_token"; die "could not prepare Paperless"; }
   rm -f "$admin_token"
+  if [ "$admin_token_new" = 1 ]; then  # an administrator token made for the wiring only: it does not stay valid in Paperless
+    printf 'from rest_framework.authtoken.models import Token\nToken.objects.filter(user__username="admin").delete()\n' \
+      | compose exec -T paperless bash -c "$PAPERLESS_SHELL" >/dev/null 2>&1 || warn "could not delete the temporary Paperless administrator token"
+  fi
   if [ -s "$INSTALL_DIR/hearthold/config/hearthold.json" ]; then
     say "hearthold: configuration already there, kept (delete $INSTALL_DIR/hearthold/config to regenerate it)"
   else
