@@ -6,11 +6,13 @@ const load = () => JSON.parse(fs.readFileSync(new URL('../../demo/household.json
 const rel = (n) => (n === null || n === undefined ? null : addDays(today(), n));
 
 export class DemoDocuments {
-  constructor() { this.docs = load().documents.map((d) => this.normalize(d)); }
+  constructor(policy = null) { this.policy = policy; this.docs = load().documents.map((d) => this.normalize(d)); }
 
   normalize(d) {
     return { id: d.id, title: d.title, type: d.type, correspondent: d.correspondent, created: rel(d.created_in_days),
-      deadline: rel(d.deadline_in_days), deadline_label: d.deadline_label || null, content: d.content, highlight: null, owner: null, tags: d.tags || [],
+      deadline: rel(d.deadline_in_days), deadline_label: d.deadline_label || null, highlight: null, owner: null, tags: d.tags || [],
+      content: d.content.replace(/\{in:(-?\d+)\}/g, (_, n) => rel(Number(n)).split('-').reverse().join('/')), // « {in:20} » → a date in 20 days
+      added: rel(d.added_in_days ?? d.created_in_days) + 'T08:00:00+00:00', original_file_name: d.file || null,
       link: `https://paperless.example.org/documents/${d.id}/details` };
   }
 
@@ -31,6 +33,21 @@ export class DemoDocuments {
   async inventory() { return this.docs.map((d) => ({ ...d, content: '' })); }
 
   async withDeadlines() { return this.docs.filter((d) => d.deadline); }
+
+  async triageCandidates(since) {
+    return this.docs.filter((d) => Date.parse(d.added) > Date.parse(since)).sort((a, b) => Date.parse(a.added) - Date.parse(b.added) || a.id - b.id)
+      .map((d) => ({ ...d, content: '', modified: d.added }));
+  }
+
+  async triageText(id) { return this.docs.find((d) => d.id === id)?.content || ''; }
+
+  async triageLists(exclude = []) {
+    const ok = (t) => !!this.policy?.allowed.has(t);
+    const out = new Set(exclude.map((s) => s.toLowerCase()));
+    return { types: [...new Set(this.docs.map((d) => d.type).filter(ok))].sort(),
+      correspondents: [...new Set(this.docs.filter((d) => ok(d.type)).map((d) => d.correspondent).filter((c) => c && !out.has(c.toLowerCase())))].sort(),
+      hasDeadline: true, hasLabel: true };
+  }
 }
 
 /** Monthly totals for the last 25 months, varying a little from month to month (deterministic), current month partial. */

@@ -60,6 +60,8 @@ node src/cli.mjs member report sacha --demo
 node src/cli.mjs member remove sacha --demo
 ```
 
+Et le triage IA des nouveaux papiers, avec un modèle factice (aucun appel réseau), en proposition seulement : `node src/cli.mjs triage --demo` ([docs/triage.md](docs/triage.md)).
+
 Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche de paie, un relevé bancaire, un compte-rendu médical, une carte d'identité et des codes de récupération. Demandez-les à votre IA : elle ne les obtiendra pas.
 
 ## Installer chez soi

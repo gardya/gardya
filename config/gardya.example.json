@@ -28,12 +28,58 @@
     "public_url": "https://cal.example.org/"
   },
   "members": [
-    { "id": "camille", "name": "Camille", "paperless_tags": ["Camille"], "calendars": ["Camille"], "accounts": [], "subscription_payers": ["Camille"], "photo_owners": [] }
+    {
+      "id": "camille",
+      "name": "Camille",
+      "paperless_tags": [
+        "Camille"
+      ],
+      "calendars": [
+        "Camille"
+      ],
+      "accounts": [],
+      "subscription_payers": [
+        "Camille"
+      ],
+      "photo_owners": []
+    }
   ],
-  "shared": { "paperless_tags": ["Commun"], "calendars": ["Famille"], "accounts": ["Compte joint"] },
+  "shared": {
+    "paperless_tags": [
+      "Commun"
+    ],
+    "calendars": [
+      "Famille"
+    ],
+    "accounts": [
+      "Compte joint"
+    ]
+  },
   "members_unassigned": "hidden",
   "privacy": "privacy.fr.json",
-  "audit": { "file": "/data/audit.jsonl" },
-  "http": { "host": "0.0.0.0", "port": 8765, "allowed_origins": [] },
-  "calendar": { "name": "Échéances du foyer", "past_days": 30, "future_days": 400 }
+  "audit": {
+    "file": "/data/audit.jsonl"
+  },
+  "http": {
+    "host": "0.0.0.0",
+    "port": 8765,
+    "allowed_origins": []
+  },
+  "calendar": {
+    "name": "Échéances du foyer",
+    "past_days": 30,
+    "future_days": 400
+  },
+  "triage": {
+    "enabled": false,
+    "untyped": "deny",
+    "max_docs_per_day": 20,
+    "max_tokens_per_day": 200000,
+    "exclude_correspondents": [],
+    "price_per_mtok": null
+  },
+  "llm": {
+    "url": "http://ollama:11434/v1",
+    "model": "your-model"
+  }
 }

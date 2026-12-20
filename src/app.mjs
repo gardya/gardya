@@ -12,7 +12,7 @@ import { DemoDocuments, DemoSubscriptions, DemoFinances, DemoCalendar, DemoPhoto
 
 export function buildApp(cfg, { log = (m) => process.stderr.write(m + '\n'), fetchImpl } = {}) {
   const policy = cfg.policy;
-  const documents = cfg.demo ? new DemoDocuments() : cfg.paperless ? new Paperless(cfg.paperless, policy, fetchImpl) : null;
+  const documents = cfg.demo ? new DemoDocuments(policy) : cfg.paperless ? new Paperless(cfg.paperless, policy, fetchImpl) : null;
   const subscriptions = cfg.demo ? new DemoSubscriptions() : cfg.wallos ? new Wallos(cfg.wallos) : null;
   const finances = cfg.demo ? new DemoFinances() : cfg.actual ? new Actual(cfg.actual) : null;
   const calendar = cfg.demo ? new DemoCalendar() : cfg.caldav ? new CalDav(cfg.caldav, fetchImpl) : null;

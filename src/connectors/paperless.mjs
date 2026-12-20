@@ -1,6 +1,8 @@
 // Paperless-ngx connector, read-only. Use a dedicated Paperless user with view permissions only.
 import { clean, unhtml } from '../privacy.mjs';
 
+const foldName = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
 export class Paperless {
   constructor({ url, public_url, token }, policy, fetchImpl = fetch) {
     this.api = url + '/api';
@@ -89,6 +91,35 @@ export class Paperless {
     const m = await this.names();
     const docs = await this.all('/documents/?' + new URLSearchParams({ page_size: '100', fields: 'id,title,document_type,correspondent,created,owner,tags,custom_fields' }), 20000);
     return docs.map((d) => this.normalize(m, { ...d, content: '' }));
+  }
+
+  // --- Triage (gardya triage, never exposed to the AI client) ---
+
+  /** Documents added after `since` (ISO time), oldest first, without their content. */
+  async triageCandidates(since) {
+    const m = await this.names();
+    const docs = await this.all('/documents/?' + new URLSearchParams({ ordering: 'added', added__gt: since, page_size: '100',
+      fields: 'id,title,document_type,correspondent,created,added,modified,custom_fields,original_file_name' }));
+    return docs.map((d) => ({ ...this.normalize(m, { ...d, content: '' }), added: d.added, modified: d.modified ?? null, original_file_name: d.original_file_name ?? null }));
+  }
+
+  async triageText(id) { return (await this.get(`/documents/${id}/`))?.content || ''; }
+
+  /**
+   * The choices offered to the model: allowed types that exist, and only the correspondents linked to at least one
+   * document of an allowed type (a doctor who only appears on health papers is never sent), minus the excluded ones.
+   */
+  async triageLists(exclude = []) {
+    const m = await this.names();
+    const allowed = [...m.types].filter(([, n]) => this.policy.allowed.has(n));
+    let ids = new Set();
+    if (allowed.length) {
+      const docs = await this.all('/documents/?' + new URLSearchParams({ document_type__id__in: allowed.map(([id]) => id).join(','), fields: 'correspondent', page_size: '100' }), 50000);
+      ids = new Set(docs.map((d) => d.correspondent).filter((x) => x != null));
+    }
+    const out = new Set(exclude.map(foldName));
+    const correspondents = [...ids].map((id) => m.corr.get(id)).filter((n) => n && !out.has(foldName(n))).sort();
+    return { types: allowed.map(([, n]) => n).sort(), correspondents, hasDeadline: !!m.deadline, hasLabel: !!m.label };
   }
 
   async withDeadlines() {
