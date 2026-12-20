@@ -8,6 +8,7 @@ const DEFAULTS = {
   paperless: null, // { url, public_url? }
   wallos: null, //    { db, public_url? }
   actual: null, //    { files, budget?, currency?, public_url? }
+  immich: null, //    { url, public_url?, english_only? }
   caldav: null, //    { url, username?, calendars?, timezone?, write?, write_calendar?, write_limit_per_day?, public_url? }
   privacy: {}, //     inline rules, or a path to a JSON file
   audit: { file: null }, // JSON Lines; null = standard error only
@@ -80,7 +81,15 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
       c.write_limit_per_day ??= 10;
       if (!(Number.isInteger(c.write_limit_per_day) && c.write_limit_per_day >= 1 && c.write_limit_per_day <= 100)) throw new Error('caldav.write_limit_per_day: integer in 1..100');
     }
-    if (!cfg.paperless && !cfg.wallos && !cfg.actual && !cfg.caldav) throw new Error('nothing to serve: configure paperless, wallos, actual and/or caldav, or use --demo');
+    if (cfg.immich) {
+      cfg.immich.url = checkUrl(cfg.immich.url, 'immich.url');
+      cfg.immich.public_url = cfg.immich.public_url ? checkUrl(cfg.immich.public_url, 'immich.public_url') : cfg.immich.url;
+      cfg.immich.api_key = secret('IMMICH_API_KEY', env);
+      if (!cfg.immich.api_key) throw new Error(`immich is configured but ${ENV_PREFIX}IMMICH_API_KEY is empty`);
+      cfg.immich.english_only ??= true;
+      if (typeof cfg.immich.english_only !== 'boolean') throw new Error('immich.english_only: true or false');
+    }
+    if (!cfg.paperless && !cfg.wallos && !cfg.actual && !cfg.caldav && !cfg.immich) throw new Error('nothing to serve: configure paperless, wallos, actual, caldav and/or immich, or use --demo');
   }
   if (cfg.audit.file) cfg.audit.file = path.resolve(base, cfg.audit.file);
   const port = Number(env[ENV_PREFIX + 'PORT'] || cfg.http.port);

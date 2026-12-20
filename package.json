@@ -13,5 +13,5 @@
     "test": "node --test --test-reporter=spec \"test/*.test.mjs\"",
     "lint": "node scripts/lint.mjs"
   },
-  "keywords": ["mcp", "model-context-protocol", "paperless-ngx", "wallos", "actual-budget", "self-hosted", "privacy", "household", "homelab"]
+  "keywords": ["mcp", "model-context-protocol", "paperless-ngx", "wallos", "actual-budget", "immich", "caldav", "self-hosted", "privacy", "household", "homelab"]
 }

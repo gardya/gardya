@@ -47,6 +47,8 @@ export const DEFAULT_POLICY = {
   finances: { balances: false, hidden_categories: [], max_months: 12 },
   // Calendars (CalDAV): titles and times; descriptions never. Private events and calendars show as « busy » only.
   calendar: { private_calendars: [], show_location: false, max_days: 90 },
+  // Photos (Immich): date, town and links only; never an image, a caption, GPS coordinates or a file name.
+  photos: { show_place: true, show_people: false, include_archived: false, max_results: 12 },
 };
 
 const MAX_SCAN = 200000; // never run the patterns on more text than this
@@ -85,6 +87,9 @@ export class Policy {
     if (typeof c.show_location !== 'boolean') throw new Error('privacy.calendar.show_location must be true or false');
     if (!(Number.isInteger(c.max_days) && c.max_days >= 1 && c.max_days <= 400)) throw new Error('privacy.calendar.max_days must be an integer in 1..400');
     this.privateCals = new Set(c.private_calendars.map(foldName));
+    const ph = p.photos;
+    for (const k of ['show_place', 'show_people', 'include_archived']) if (typeof ph[k] !== 'boolean') throw new Error(`privacy.photos.${k} must be true or false`);
+    if (!(Number.isInteger(ph.max_results) && ph.max_results >= 1 && ph.max_results <= 50)) throw new Error('privacy.photos.max_results must be an integer in 1..50');
   }
 
   /** Budget categories never shown on their own (merged into one masked line): listed by name, or by the name of their group. */
@@ -155,6 +160,12 @@ export class Policy {
         shown: 'date, time, title' + (this.rules.calendar.show_location ? ' and place' : '') + ' of events and tasks; descriptions and attendees never',
         busy_only: ['events marked private or confidential', ...this.rules.calendar.private_calendars.map((c) => `calendar ${c}`)],
         max_days_ahead: this.rules.calendar.max_days,
+      },
+      photos: {
+        shown: 'date taken, type and link' + (this.rules.photos.show_place ? ', town and country' : '') + (this.rules.photos.show_people ? ', names of recognised people' : '')
+          + '; never an image, a caption, GPS coordinates or a file name',
+        archived_photos: this.rules.photos.include_archived ? 'searchable' : 'left out',
+        max_results: this.rules.photos.max_results,
       },
     };
   }

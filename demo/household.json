@@ -75,5 +75,13 @@
       {"title": "Résilier l'ancienne assurance auto", "due_in_days": 8, "calendar": "Maison"},
       {"title": "Trier les factures de l'année", "calendar": "Maison"}
     ]
-  }
+  },
+  "photos": [
+    {"id": "p1", "keywords": "water meter counter basement", "taken_in_days": -40, "city": "Lyon", "country": "France"},
+    {"id": "p2", "keywords": "birthday cake candles family", "taken_in_days": -120, "city": "Lyon", "country": "France", "people": ["Sacha"]},
+    {"id": "p3", "keywords": "beach sea sunset holiday", "taken_in_days": -150, "city": "Biarritz", "country": "France", "people": ["Camille", "Sacha"], "favorite": true},
+    {"id": "p4", "keywords": "receipt washing machine invoice", "taken_in_days": -700, "city": "Lyon", "country": "France"},
+    {"id": "p5", "keywords": "beach dog sand", "taken_in_days": -500, "city": "Hossegor", "country": "France", "type": "video"},
+    {"id": "p6", "keywords": "beach archived old photo", "taken_in_days": -900, "city": "Nice", "country": "France", "archived": true}
+  ]
 }

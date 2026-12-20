@@ -9,10 +9,11 @@ Gardya est un serveur [MCP](https://modelcontextprotocol.io) auto-hébergé qui 
 - les papiers dans **[Paperless-ngx](https://docs.paperless-ngx.com)** : contrats, factures, courriers, avis d'impôt…
 - les abonnements dans **[Wallos](https://github.com/ellite/Wallos)** ;
 - le budget dans **[Actual Budget](https://actualbudget.org)** : dépenses par mois et par catégorie, jamais une opération ni un libellé ;
+- les photos dans **[Immich](https://immich.app)** : recherche par description, sans jamais envoyer une image ;
 - les agendas **CalDAV** (Radicale, Nextcloud, Baïkal…) : rendez-vous et tâches à venir, et sur option l'ajout d'un rappel ;
 - les échéances de tout ça, réunies dans **un seul agenda** (flux ICS pour le téléphone).
 
-On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Retrouve ma dernière taxe foncière »*, *« Qu'est-ce qui tombe dans les 30 jours ? »*, *« Combien me coûtent mes abonnements par mois ? »*, *« Où en est le budget courses ce mois-ci ? »*, *« Qu'est-ce que j'ai cette semaine ? »*
+On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Retrouve ma dernière taxe foncière »*, *« Qu'est-ce qui tombe dans les 30 jours ? »*, *« Combien me coûtent mes abonnements par mois ? »*, *« Où en est le budget courses ce mois-ci ? »*, *« Qu'est-ce que j'ai cette semaine ? »*, *« Retrouve la photo du compteur d'eau »*
 
 > ⚠️ **Version alpha.** Le code vient d'un service utilisé au quotidien dans un homelab depuis novembre 2026, mais l'interface et la configuration peuvent encore changer. Retours bienvenus.
 
@@ -63,6 +64,8 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 
 **Actual Budget (facultatif).** Montez en lecture seule le dossier `user-files` du serveur Actual (celui qui contient `file-….blob` et `group-….sqlite`) et indiquez-le dans `actual.files`. Gardya lit le budget tel que le serveur l'a reçu, applique les modifications synchronisées depuis, calcule les totaux et efface sa copie : il n'écrit jamais dans Actual et n'a besoin d'aucun mot de passe. S'il y a plusieurs budgets, nommez le bon dans `actual.budget`. Les budgets chiffrés de bout en bout ne sont pas pris en charge.
 
+**Immich (facultatif).** Créez dans Immich une clé d'API avec la **seule** permission `asset.read`, mettez-la dans `GARDYA_IMMICH_API_KEY` et renseignez `immich.url`. La recherche utilise le modèle de recherche intelligente de votre Immich ; celui par défaut ne comprend que l'anglais, d'où `immich.english_only: true` (l'IA traduit la description). Avec un modèle multilingue, mettez `false`.
+
 **Agendas CalDAV (facultatif).** Renseignez `caldav.url` (le dossier de vos agendas, par exemple `https://cal.example.org/camille/`), `caldav.username` et le mot de passe dans `GARDYA_CALDAV_PASSWORD`. Gardya trouve les agendas tout seul ; `caldav.calendars` en restreint la liste. Les événements récurrents sont dépliés par le serveur. **Lecture seule par défaut** : `caldav.write: true` et `caldav.write_calendar` ajoutent l'outil `create_reminder`, qui n'ajoute qu'un événement à la fois (jamais de modification ni de suppression), avec 10 ajouts par jour au plus (`write_limit_per_day`, compteur remis à zéro au redémarrage). Attention : un document piégé lu par l'IA peut l'inciter à créer des rappels (injection de consigne) ; l'impact est borné, voir [docs/confidentialite.md](docs/confidentialite.md). Les récurrences sont dépliées par le serveur : sans cette fonction (`<C:expand>`), seule la première occurrence est visible.
 
 Pour brancher votre client IA (Claude Desktop, Open WebUI, LibreChat…) : [docs/clients.md](docs/clients.md).
@@ -79,6 +82,7 @@ Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics
 | `list_subscriptions` | abonnements actifs, coût mensuel, prochain paiement, total |
 | `spending_by_category` | par mois : dépensé et budgété par catégorie, revenus, reste ; catégories ou groupes sensibles regroupés en une ligne masquée |
 | `upcoming_events` | rendez-vous et tâches à venir (en retard d'abord) ; les événements privés n'apparaissent que comme « occupé » |
+| `search_photos` | photos et vidéos par description et par dates : date, ville, lien ; jamais d'image, de légende, de coordonnées GPS ni de nom de fichier |
 | `create_reminder` | ajoute un rappel à l'agenda, **seulement si** `caldav.write` est activé |
 | `account_balances` | soldes des comptes, **seulement si** `finances.balances` est activé dans les règles |
 | `privacy_rules` | les règles en vigueur, pour que l'IA puisse expliquer un refus |
