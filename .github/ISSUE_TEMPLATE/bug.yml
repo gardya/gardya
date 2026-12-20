@@ -1,0 +1,28 @@
+name: Bug
+description: Quelque chose ne marche pas / Something is broken
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **Ne collez jamais de données réelles** (papiers, montants, noms, jetons). Reproduisez avec le foyer fictif (`--demo`) si possible.
+        Une fuite de document confidentiel ? Utilisez le signalement privé (onglet Security), pas une issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: Ce qui se passe / What happens
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ce qui était attendu / Expected
+  - type: textarea
+    id: repro
+    attributes:
+      label: Pour reproduire / Steps to reproduce
+      description: Commande, client IA utilisé, outil appelé, extrait de journal (stderr) sans données personnelles.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "0.1.0-alpha.1, Docker / Node 24, Paperless 2.x"

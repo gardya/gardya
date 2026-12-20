@@ -1,0 +1,15 @@
+name: Idée / Feature request
+description: Une source de données, un outil, une règle de confidentialité…
+labels: [idée]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Le besoin / The need
+      description: La question que vous voudriez poser à votre assistant, ou le problème du quotidien à régler.
+    validations: { required: true }
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Confidentialité / Privacy
+      description: Quelles données seraient montrées à l'IA, lesquelles ne doivent jamais l'être ?
