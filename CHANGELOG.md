@@ -4,7 +4,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+- Box : **agendas (Radicale), budget (Actual) et abonnements (Wallos)**, installés et reliés à Hearthold (`--apps` pour choisir). Radicale : compte du foyer avec un premier agenda, compte `hearthold` en lecture seule ; Actual : mot de passe du serveur choisi par la box ; Hearthold lit les fichiers d'Actual et la base de Wallos en lecture seule. Une application ajoutée plus tard est ajoutée à la configuration existante sans la modifier. `box secrets show agenda|budget`. Voir docs/box.md.
+
 ### Modifié
+- Box : les ports sont publiés sur l'adresse de la machine seulement (plus sur toutes les interfaces).
+- `hearthold check` : un budget pas encore créé dans Actual est un avertissement, plus une erreur ; `hearthold init` ne bloque plus sur un bloc dont le secret arrive plus tard (mot de passe CalDAV, clé Immich).
 - Box : image Hearthold 0.6.0-alpha.1 figée dans `box/versions.lock` (la box s'installe désormais hors CI) ; le jeton administrateur de Paperless créé pour le câblage est supprimé de Paperless juste après.
 
 ## [0.6.0-alpha.1] - 2026-12-20

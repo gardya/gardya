@@ -1,14 +1,15 @@
 # La box (préversion)
 
 La box installe sur une seule machine les applications du foyer et Hearthold, déjà reliés entre eux, en une commande.
-Cette première version contient Paperless (papiers) et Hearthold, derrière Caddy (HTTPS). D'autres applications viendront
-dans les versions suivantes (agenda, budget, abonnements, puis photos, mots de passe, blocage des pubs).
+Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements) et Hearthold, derrière Caddy
+(HTTPS). `--apps` choisit parmi Radicale, Actual et Wallos (`--apps actual,wallos`, ou `--apps none`) ; Paperless est
+toujours installé. Viendront ensuite les photos, les mots de passe et le blocage des pubs.
 
 ## Ce qu'il faut
 
 - Debian 12 ou plus récent, ou Ubuntu 22.04 ou plus récent, en amd64 ou arm64 ;
 - 3 Go de mémoire (2 Go au minimum, mais ce sera lent) et 20 Go libres pour les données ;
-- les ports 80, 443, 8443 et 8444 libres ;
+- les ports 80, 443 et 8443 à 8447 libres sur l'adresse de la machine ;
 - Docker : s'il manque, l'installation propose de l'installer depuis le dépôt officiel de Docker.
 
 ## Installer
@@ -27,15 +28,20 @@ L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
    `--lang` pour choisir) et les champs « Échéance » et « Échéance – objet » ;
 4. ajoute dans Paperless une règle (un « workflow ») qui donne au compte en lecture seule le droit de voir chaque nouveau
    document. Sans elle, Paperless ne montre un document qu'au compte qui l'a ajouté ;
-5. écrit la configuration de Hearthold avec `hearthold init` : les fiches de paie, relevés bancaires et papiers de santé
-   sont refusés d'office, les documents sans type aussi ;
-6. affiche les adresses.
+5. crée dans Radicale le compte du foyer (`famille`, ou `family` en anglais) avec un premier agenda, et un compte
+   `hearthold` qui ne peut que lire ; choisit le mot de passe du serveur Actual (sinon, le premier visiteur le
+   choisirait) ;
+6. écrit la configuration de Hearthold avec `hearthold init` : les fiches de paie, relevés bancaires et papiers de santé
+   sont refusés d'office, les documents sans type aussi. Hearthold lit les fichiers d'Actual et la base de Wallos en
+   lecture seule ;
+7. affiche les adresses.
 
 Si les données sont sur le disque système et qu'il reste moins de 100 Go, l'installation propose les autres disques.
 `--data-dir` choisit le dossier directement. Si ce dossier contient déjà autre chose, ou si c'est un disque entier, la box
 crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers avec les vôtres.
 
 Relancer `install.sh` ne casse rien : les secrets, les données et la configuration de Hearthold déjà présents sont gardés.
+Une application ajoutée plus tard (`--apps`) est seulement ajoutée à la configuration existante.
 
 ## Adresses
 
@@ -46,6 +52,9 @@ Sans domaine, tout passe par l'adresse de la machine sur le réseau local :
 | Page d'accueil (liens vers tout) | `https://<adresse>` |
 | Paperless | `https://<adresse>:8443` |
 | Hearthold (MCP, pour l'assistant IA) | `https://<adresse>:8444/mcp` |
+| Agendas (Radicale) | `https://<adresse>:8445` |
+| Budget (Actual) | `https://<adresse>:8446` |
+| Abonnements (Wallos) | `https://<adresse>:8447` |
 
 **La box ne répond qu'au réseau local** : une connexion venant d'une adresse publique est coupée avant d'atteindre
 Paperless ou Hearthold, même si un port est ouvert sur la box internet. `--public` lève cette limite (avec un
@@ -56,7 +65,8 @@ comment l'installer une fois par appareil (Android, iPhone et iPad, Windows, mac
 que la connexion n'est pas privée.
 
 Avec un domaine (`--domain maison.example.org`), les adresses deviennent `https://maison.example.org`,
-`https://paperless.maison.example.org` et `https://hearthold.maison.example.org/mcp`, avec des certificats Let's Encrypt.
+`https://paperless.maison.example.org`, `https://hearthold.maison.example.org/mcp`, `https://cal.…`, `https://budget.…` et
+`https://subs.…`, avec des certificats Let's Encrypt.
 Ces noms doivent pointer vers la box, et le port 80 doit être joignable depuis Internet : **il sert seulement à obtenir les
 certificats** (et à rediriger vers HTTPS). Les applications restent limitées au réseau local, sauf avec `--public`.
 N'ouvrez pas le port 443 si vous n'avez pas choisi `--public` : il ne servirait à rien.
@@ -67,6 +77,8 @@ N'ouvrez pas le port 443 si vous n'avez pas choisi `--public` : il ne servirait 
 box status                    # état, adresse et version de chaque application
 box secrets show paperless    # identifiant et mot de passe de l'administrateur (celui de départ : le changer dans Paperless est possible, la réinstallation n'y touche pas)
 box secrets show hearthold    # jeton à donner à l'assistant IA
+box secrets show agenda       # compte et mot de passe des agendas (DAVx5 sur Android, Réglages → Calendrier → Comptes sur iPhone)
+box secrets show budget       # mot de passe du serveur Actual
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
 sudo box uninstall            # tout retirer en gardant les données et les secrets
@@ -76,12 +88,22 @@ sudo box uninstall --purge    # supprimer aussi les papiers, réglages et secret
 `--purge` n'efface que ce que la box a créé (les dossiers `paperless`, `caddy` et `hearthold` du dossier de données,
 marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). Elle refuse un dossier sans ce marqueur.
 
+## Premiers pas
+
+- **Agendas** : sur Android, DAVx5 → « Connexion avec une URL et un nom d'utilisateur » ; sur iPhone, Réglages →
+  Calendrier → Comptes → Autre → Compte CalDAV. Adresse, compte et mot de passe : `box secrets show agenda`. Hearthold
+  lit tous les agendas du foyer et n'y écrit jamais.
+- **Budget** : ouvrez Actual, entrez le mot de passe du serveur, créez un budget (ou importez-en un). Hearthold le trouve
+  tout seul ; jusque-là, il répond que la source n'est pas disponible. Un budget chiffré de bout en bout n'est pas lu.
+- **Abonnements** : ouvrez Wallos et créez le compte du foyer dès la première visite.
+
 ## Ce qui manque encore
 
 - **Pas de sauvegarde automatique** (prévue dans la prochaine version) : copiez `/srv/hearthold-box` et
   `/opt/hearthold-box/secrets` ailleurs.
 - Pas de mise à jour automatique : les versions des images sont figées dans `box/versions.lock`.
 - Pas d'accès depuis l'extérieur ni de connexion unique pour l'instant.
+- Pas encore d'appairage du téléphone par QR code : les adresses et mots de passe se recopient à la main.
 
 ## Ce que contient la box
 
