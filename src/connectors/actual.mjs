@@ -90,7 +90,7 @@ export class Actual {
       let count = 0, last = null;
       db.exec('begin');
       for (const m of g.prepare('select timestamp, is_encrypted, content from messages_binary where timestamp > ? order by timestamp')
-        .iterate(meta.lastSyncedTimestamp || '')) {
+        .all(meta.lastSyncedTimestamp || '')) {
         if (m.is_encrypted) throw new Error('actual: end-to-end encrypted budgets are not supported');
         const { dataset, row, column, value } = decodeMessage(m.content);
         last = m.timestamp;
