@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Modifié
+- Box : image Hearthold 0.6.0-alpha.1 figée dans `box/versions.lock` (la box s'installe désormais hors CI) ; le jeton administrateur de Paperless créé pour le câblage est supprimé de Paperless juste après.
+
 ## [0.6.0-alpha.1] - 2026-12-20
 
 Les notifications, et une première préversion de la box (installation en une commande).
