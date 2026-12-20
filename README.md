@@ -71,6 +71,8 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `gardya check`.
 4. `docker compose up -d` (voir [compose.yaml](compose.yaml)).
 
+**Wallos (facultatif).** Montez en lecture seule le dossier qui contient `wallos.db` (dans l'image officielle de Wallos : le volume monté sur `/var/www/html/db`) et indiquez le chemin du fichier dans `wallos.db`, par exemple `/wallos/wallos.db`. Gardya copie la base (et son journal) dans un dossier temporaire avant de la lire : Wallos n'est jamais verrouillé ni modifié, et aucun compte n'est nécessaire. Seuls les abonnements actifs sont lus.
+
 **Actual Budget (facultatif).** Montez en lecture seule le dossier `user-files` du serveur Actual (celui qui contient `file-….blob` et `group-….sqlite`) et indiquez-le dans `actual.files`. Gardya lit le budget tel que le serveur l'a reçu, applique les modifications synchronisées depuis, calcule les totaux et efface sa copie : il n'écrit jamais dans Actual et n'a besoin d'aucun mot de passe. S'il y a plusieurs budgets, nommez le bon dans `actual.budget`. Les budgets chiffrés de bout en bout ne sont pas pris en charge.
 
 **Immich (facultatif).** Créez dans Immich une clé d'API avec la **seule** permission `asset.read`, mettez-la dans `GARDYA_IMMICH_API_KEY` et renseignez `immich.url`. La recherche utilise le modèle de recherche intelligente de votre Immich ; celui par défaut ne comprend que l'anglais, d'où `immich.english_only: true` (l'IA traduit la description). Avec un modèle multilingue, mettez `false`.
