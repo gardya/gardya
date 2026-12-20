@@ -18,6 +18,8 @@ jobs:
   install:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # « release » is informational while a pull request needs Hearthold changes not released yet (then: release, pin).
+    continue-on-error: ${{ matrix.image == 'release' }}
     strategy:
       fail-fast: false
       matrix:

@@ -76,12 +76,13 @@ test('init --extra merges the box blocks, --no-env writes no environment file', 
   const p = paperless({ types: seedFor('fr').types, fields: [{ name: 'Échéance', data_type: 'date' }, { name: 'Échéance – objet', data_type: 'string' }] });
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bx-'));
   const extra = path.join(out, 'extra.json');
-  fs.writeFileSync(extra, JSON.stringify({ paperless: { public_url: 'https://192.168.1.10:8443' } }));
+  fs.writeFileSync(extra, JSON.stringify({ paperless: { public_url: 'https://192.168.1.10:8443' }, caldav: { url: 'http://radicale:5232/famille/', username: 'hearthold', calendars: [], write: false } }));
   let text = '';
   await runInit({ opts: { out, yes: true, paperlessUrl: 'http://paperless:8000', extra, noEnv: true }, env: { HEARTHOLD_PAPERLESS_TOKEN: 'ro-token' },
     input: Readable.from([]), output: new Writable({ write(c, _e, cb) { text += c; cb(); } }), fetchImpl: async (u, o) => p.fetch(u, { ...o, headers: { ...o.headers, Authorization: 'Token ro' } }) });
   const cfg = JSON.parse(fs.readFileSync(path.join(out, 'config/hearthold.json'), 'utf8'));
   assert.deepEqual(cfg.paperless, { url: 'http://paperless:8000', public_url: 'https://192.168.1.10:8443' });
+  assert.equal(cfg.caldav.username, 'hearthold', 'a block whose secret comes later (CalDAV password) does not stop init');
   assert.ok(!fs.existsSync(path.join(out, '.env')));
   const privacy = JSON.parse(fs.readFileSync(path.join(out, 'config/privacy.json'), 'utf8'));
   assert.ok(privacy.documents.allowed_types.includes('Quittance') && !privacy.documents.allowed_types.includes('Fiche de paie'));
