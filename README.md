@@ -67,7 +67,7 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 ## Installer chez soi
 
 1. Créez dans Paperless un **utilisateur dédié en lecture seule** (droit « voir » sur les documents, les types, les correspondants, les tags et les champs personnalisés), puis son jeton d'API.
-2. Copiez `config/gardya.example.json` vers `config/gardya.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/gardya/gardya:0.4.1-alpha.1 token`.
+2. **Le plus simple : `gardya init`**, qui interroge votre Paperless (noms des types et droits du jeton, jamais un document), propose les règles de confidentialité et écrit `config/gardya.json`, `config/privacy.json` et `.env` sans aucun secret. Avec Docker, depuis le dossier d'installation : `docker run --rm -it --user "$(id -u):$(id -g)" --network <réseau de Paperless> -e GARDYA_PAPERLESS_TOKEN -v "$PWD:/out" ghcr.io/gardya/gardya:0.4.1-alpha.1 init --out /out`. Essai à blanc : `gardya init --demo`. Détails : [docs/installation.md](docs/installation.md). Sinon, à la main : copiez `config/gardya.example.json` vers `config/gardya.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/gardya/gardya:0.4.1-alpha.1 token`.
 3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `gardya check`.
 4. `docker compose up -d` (voir [compose.yaml](compose.yaml)).
 

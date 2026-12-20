@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+- `gardya init` : première configuration guidée. Interroge Paperless (noms des types, champs personnalisés, droits du jeton ; jamais un document), propose les règles de confidentialité à partir des noms de types (FR/EN ; un nom inconnu est refusé et signalé), choisit le champ d'échéance, écrit `config/gardya.json`, `config/privacy.json` et `.env` (noms de variables vides, mode 600) sans aucun secret. S'arrête si le jeton peut écrire (`--accept-write-token` pour passer outre), n'écrase rien sans `--force` (avec sauvegarde datée), avertit si `.env` n'est pas ignoré par git. `--yes` et `--paperless-url` pour une installation sans questions ; `--demo` montre ce qui serait écrit, sans Paperless. Voir docs/installation.md.
+
 ## [0.4.1-alpha.1] - 2026-12-20
 
 Correctif de confidentialité : un papier sensible rangé dans un mauvais type (par exemple une fiche de paie classée « Courrier ») pouvait apparaître dans les recherches et les lectures. Mettez à jour.

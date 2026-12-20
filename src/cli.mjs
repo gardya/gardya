@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Command line: gardya serve [--stdio|--http] [--config file] [--demo] · gardya audit [n] · gardya check · gardya token
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { loadConfig, secret } from './config.mjs';
 import { buildApp } from './app.mjs';
@@ -12,6 +13,7 @@ import { runTriage, formatTriage, FakeLlm } from './triage.mjs';
 import { Llm } from './llm.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
+import { runInit } from './init.mjs';
 import { isDate } from './dates.mjs';
 import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
 
@@ -20,6 +22,7 @@ const HELP = `${NAME} ${VERSION} — household data for your AI assistant, with 
 Usage:
   ${NAME} serve --stdio [--config FILE | --demo] [--member ID]   MCP over stdin/stdout (Claude Desktop, local clients)
   ${NAME} serve --http  [--config FILE | --demo]   MCP over HTTP on /mcp, plus /calendar.ics and /health
+  ${NAME} init [--paperless-url URL] [--out DIR] [--yes] [--force] [--demo]   first configuration, from what Paperless says (writes no secret)
   ${NAME} check --config FILE                      validate the configuration and the privacy rules
   ${NAME} audit [N] --config FILE                  show the last N audit entries (default 20)
   ${NAME} member report ID [--json] --config FILE  what is attributed to a household member (no contents)
@@ -43,7 +46,7 @@ const log = (m) => process.stderr.write(`[${NAME}] ${m}\n`);
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, undo: { type: 'string' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, undo: { type: 'string' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -53,6 +56,12 @@ async function main(argv) {
 
   if (cmd === 'token') return console.log(crypto.randomBytes(32).toString('base64url'));
 
+  if (cmd === 'init') {
+    const demoTypes = demo ? [...new Set(JSON.parse(fs.readFileSync(new URL('../demo/household.json', import.meta.url), 'utf8')).documents.map((d) => d.type).filter(Boolean)), 'Divers'] : null; // + a name init does not know, to show how it is flagged
+    const r = await runInit({ opts: { out: values.out, yes: values.yes, force: values.force, paperlessUrl: values['paperless-url'], acceptWriteToken: values['accept-write-token'], demo }, demoTypes });
+    if (r.needToken) process.exit(2);
+    return;
+  }
   const cfg = loadConfig({ file, demo });
   for (const w of cfg.warnings) log(`WARNING: ${w}`);
 
