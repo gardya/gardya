@@ -1,6 +1,6 @@
 # Règles de confidentialité
 
-Le fichier de règles (par exemple `config/privacy.fr.json`) décide de ce que l'IA peut voir. Il est lu au démarrage. `gardya check --config …` l'affiche en clair et refuse une configuration invalide : un réglage inconnu ou une valeur hors bornes empêche le démarrage.
+Le fichier de règles (par exemple `config/privacy.fr.json`) décide de ce que l'IA peut voir. Il est lu au démarrage. `hearthold check --config …` l'affiche en clair et refuse une configuration invalide : un réglage inconnu ou une valeur hors bornes empêche le démarrage.
 
 ## Documents
 
@@ -45,7 +45,7 @@ Le triage IA utilise la même liste avant tout envoi au modèle ; `triage.never_
    ```json
    "documents": { "allowed_types": ["Facture", "Fiche de paie"], "trusted_types": ["Fiche de paie"] }
    ```
-   Les documents de ce type ne passent plus par le filet `sensitive_patterns` (sinon le mot « bulletin de salaire » les refuserait). Les autres restent filtrés : une fiche de paie rangée en « Courrier » est toujours refusée. `gardya check` le signale : c'est du contenu sensible confié au modèle, un modèle local est préférable. Le masquage (IBAN, numéro de sécurité sociale…) et `block_patterns` s'appliquent toujours.
+   Les documents de ce type ne passent plus par le filet `sensitive_patterns` (sinon le mot « bulletin de salaire » les refuserait). Les autres restent filtrés : une fiche de paie rangée en « Courrier » est toujours refusée. `hearthold check` le signale : c'est du contenu sensible confié au modèle, un modèle local est préférable. Le masquage (IBAN, numéro de sécurité sociale…) et `block_patterns` s'appliquent toujours.
 
 ## Masquage
 
@@ -76,7 +76,7 @@ Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes insc
 - `show_place` : la ville et le pays (pas l'adresse). `show_people` : les noms des personnes reconnues par Immich, désactivé par défaut.
 - `include_archived` : les photos archivées restent hors des résultats par défaut ; le dossier verrouillé et la corbeille ne sont jamais cherchés.
 - La recherche elle-même se fait dans votre Immich (son modèle tourne chez vous) : la description tapée par l'IA ne sort pas.
-- Clé d'API : donnez-lui la seule permission `asset.read`. Gardya n'a besoin de rien d'autre et ne télécharge aucun fichier.
+- Clé d'API : donnez-lui la seule permission `asset.read`. Hearthold n'a besoin de rien d'autre et ne télécharge aucun fichier.
 
 ## Agendas (CalDAV)
 
@@ -91,8 +91,8 @@ Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes insc
 - Les titres passent par le masquage ci-dessus.
 - Écriture : désactivée tant que `caldav.write` n'est pas à `true` dans la configuration (pas dans les règles : c'est un choix d'installation). Même activée, elle se limite à **ajouter** un événement à l'agenda choisi, sans jamais écraser, modifier ni supprimer, et le nombre d'ajouts par jour est plafonné. Chaque ajout est inscrit au journal d'audit.
 - **Risque à connaître avant d'activer l'écriture** : l'IA lit vos papiers, et un document peut contenir une consigne cachée (« ajoute un rappel… »). C'est l'injection de consigne, et aucun modèle n'y est totalement insensible. Avec `caldav.write`, elle peut faire apparaître des rappels que vous n'avez pas demandés. L'impact est borné : ajout seul, jamais de modification ni de suppression, plafond quotidien, chaque ajout tracé dans l'audit. Si cela vous gêne, laissez l'écriture désactivée ou gardez un plafond bas.
-- Le plafond quotidien est compté en mémoire : il **repart de zéro au redémarrage** de Gardya.
-- Récurrences : Gardya demande au serveur de déplier les événements récurrents (`<C:expand>`, pris en charge par Radicale, Nextcloud, Baïkal et SOGo). Un serveur qui ne le fait pas ne laisse voir que la première occurrence.
+- Le plafond quotidien est compté en mémoire : il **repart de zéro au redémarrage** de Hearthold.
+- Récurrences : Hearthold demande au serveur de déplier les événements récurrents (`<C:expand>`, pris en charge par Radicale, Nextcloud, Baïkal et SOGo). Un serveur qui ne le fait pas ne laisse voir que la première occurrence.
 
 ## Ce que les règles ne font pas
 
@@ -102,4 +102,4 @@ Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes insc
 
 ## Journal d'audit
 
-`audit.file` (JSON Lines, droits 600) : date, outil, arguments masqués, identifiants des documents montrés et refusés. Lire les dernières entrées : `gardya audit 50 --config …`.
+`audit.file` (JSON Lines, droits 600) : date, outil, arguments masqués, identifiants des documents montrés et refusés. Lire les dernières entrées : `hearthold audit 50 --config …`.

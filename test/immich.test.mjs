@@ -70,7 +70,7 @@ test('configuration: immich API key from the environment', () => {
   const f = path.join(dir, 'c.json');
   fs.writeFileSync(f, JSON.stringify({ immich: { url: 'http://immich:2283/' } }));
   assert.throws(() => loadConfig({ file: f, env: {} }), /IMMICH_API_KEY/);
-  const cfg = loadConfig({ file: f, env: { GARDYA_IMMICH_API_KEY: 'k' } });
+  const cfg = loadConfig({ file: f, env: { HEARTHOLD_IMMICH_API_KEY: 'k' } });
   assert.equal(cfg.immich.url, 'http://immich:2283');
   assert.equal(cfg.immich.public_url, 'http://immich:2283');
   assert.equal(cfg.immich.english_only, true);

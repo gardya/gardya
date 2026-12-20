@@ -1,10 +1,10 @@
 {
-  "name": "gardya",
+  "name": "hearthold",
   "version": "0.4.1-alpha.1",
   "description": "Household papers, subscriptions, budget and deadlines for your AI assistant (MCP), with privacy rules enforced in code. Self-hosted, zero dependencies.",
   "license": "AGPL-3.0-only",
   "type": "module",
-  "bin": { "gardya": "src/cli.mjs" },
+  "bin": { "hearthold": "src/cli.mjs" },
   "files": ["src", "config", "demo", "LICENSE", "README.md", "README.en.md"],
   "engines": { "node": ">=22.13" },
   "scripts": {

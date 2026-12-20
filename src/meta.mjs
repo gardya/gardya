@@ -1,5 +1,5 @@
 // Project identity in one place, so that a rename touches a single file (plus the docs).
-export const NAME = 'gardya';
+export const NAME = 'hearthold';
 export const VERSION = '0.4.1-alpha.1';
-export const ENV_PREFIX = 'GARDYA_';
-export const HOMEPAGE = 'https://github.com/gardya/gardya';
+export const ENV_PREFIX = 'HEARTHOLD_';
+export const HOMEPAGE = 'https://github.com/hearthold-app/hearthold';

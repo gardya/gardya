@@ -90,11 +90,11 @@ test('ical: event end from DURATION', () => {
 });
 
 test('ical: reminder event, timed ones written in UTC, alarm before', () => {
-  const t = reminderIcs({ uid: 'u1@gardya', title: 'Passeport; mairie, guichet', date: '2027-01-15', time: '14:30', minutes: 45, remindDays: 2, zone: 'Europe/Paris', now: Date.UTC(2026, 11, 20) });
+  const t = reminderIcs({ uid: 'u1@hearthold', title: 'Passeport; mairie, guichet', date: '2027-01-15', time: '14:30', minutes: 45, remindDays: 2, zone: 'Europe/Paris', now: Date.UTC(2026, 11, 20) });
   assert.match(t, /DTSTART:20270115T133000Z\r\nDTEND:20270115T141500Z/);
   assert.match(t, /SUMMARY:Passeport\\; mairie\\, guichet/);
   assert.match(t, /TRIGGER:-P2D/);
-  const a = reminderIcs({ uid: 'u2@gardya', title: 'Impôts', date: '2027-05-20', zone: 'Europe/Paris', note: 'ligne 1\nligne 2' });
+  const a = reminderIcs({ uid: 'u2@hearthold', title: 'Impôts', date: '2027-05-20', zone: 'Europe/Paris', note: 'ligne 1\nligne 2' });
   assert.match(a, /DTSTART;VALUE=DATE:20270520\r\nDTEND;VALUE=DATE:20270521/);
   assert.match(a, /TRIGGER:PT9H/);
   assert.match(a, /DESCRIPTION:ligne 1\\nligne 2/);
@@ -200,7 +200,7 @@ test('configuration: caldav password from the environment, time zone and switche
   const w = (o) => fs.writeFileSync(f, JSON.stringify({ caldav: { url: 'https://cal.example.org/tim/', ...o } }));
   w({ username: 'tim' });
   assert.throws(() => loadConfig({ file: f, env: {} }), /CALDAV_PASSWORD/);
-  const cfg = loadConfig({ file: f, env: { GARDYA_CALDAV_PASSWORD: 'pw' } });
+  const cfg = loadConfig({ file: f, env: { HEARTHOLD_CALDAV_PASSWORD: 'pw' } });
   assert.equal(cfg.caldav.password, 'pw');
   assert.equal(cfg.caldav.timezone, 'Europe/Paris');
   assert.equal(cfg.caldav.write_limit_per_day, 10);

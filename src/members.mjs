@@ -1,7 +1,7 @@
 // Household members: who may see what. Each member gets their own token; every source is narrowed to
 // what belongs to them, plus what is explicitly marked as shared. This happens BEFORE the privacy rules,
 // which still apply on top. Data assigned to nobody is hidden from members unless `members_unassigned`
-// is "shared" (deny by default). The household token (GARDYA_TOKEN) keeps seeing everything.
+// is "shared" (deny by default). The household token (HEARTHOLD_TOKEN) keeps seeing everything.
 
 export const MEMBER_ID = /^[a-z0-9_]{1,32}$/;
 const KEYS = { paperless_owners: 'number', paperless_tags: 'string', calendars: 'string', accounts: 'string', subscription_payers: 'string', photo_owners: 'string' };
@@ -148,7 +148,7 @@ export function scopeSources(sources, cfg, memberId, { log = () => {} } = {}) {
   return s;
 }
 
-/** Ambiguous names, for `gardya check`: calendars or accounts that share a name. */
+/** Ambiguous names, for `hearthold check`: calendars or accounts that share a name. */
 export async function ambiguities(sources) {
   const out = [];
   if (sources.calendar) for (const [n, k] of await calendarDuplicates(sources.calendar)) out.push(`${k} calendars are named "${n}": give their path in members/shared (e.g. "camille/${n}")`);

@@ -48,7 +48,7 @@ export class McpServer {
         return {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: NAME, title: 'Gardya — household data, privately', version: VERSION },
+          serverInfo: { name: NAME, title: 'Hearthold — household data, privately', version: VERSION },
           instructions: INSTRUCTIONS,
         };
       }

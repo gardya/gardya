@@ -1,4 +1,4 @@
-// gardya init: writes a first configuration from what Paperless says about itself (type names, custom fields,
+// hearthold init: writes a first configuration from what Paperless says about itself (type names, custom fields,
 // permissions of the token). It reads names and rights only, never a document; it never writes a secret;
 // it never overwrites a file without --force (and then keeps a dated backup).
 import fs from 'node:fs';
@@ -44,7 +44,7 @@ export async function probePaperless(url, token, fetchImpl = fetch) {
   let r;
   try { r = await get('/document_types/?page_size=1000'); } catch (e) { throw new Error(`Paperless unreachable at ${url}: ${e.cause?.message || e.message}`); }
   if (r.status === 401 || r.status === 403) throw new Error(`Paperless refused the token (HTTP ${r.status})`);
-  if (r.status >= 300 && r.status < 400) throw new Error(`Paperless at ${url} redirects (HTTP ${r.status}): give the address Gardya will use, e.g. http://paperless:8000`);
+  if (r.status >= 300 && r.status < 400) throw new Error(`Paperless at ${url} redirects (HTTP ${r.status}): give the address Hearthold will use, e.g. http://paperless:8000`);
   if (!r.ok) throw new Error(`Paperless at ${url}: HTTP ${r.status} on /api/document_types/`);
   const version = r.headers?.get?.('x-version') || null;
   const types = (await r.json()).results;
@@ -91,16 +91,16 @@ export function buildFiles({ paperlessUrl, decisions, deadline = null, label = n
   };
   const config = { paperless: { url: paperlessUrl }, privacy: 'privacy.json', audit: { file: '/data/audit.jsonl' }, triage: { enabled: false } };
   const env = [
-    `# Written by gardya init. Fill in the values; never commit this file.`,
-    `# Access token for /mcp (32+ characters): gardya token`,
+    `# Written by hearthold init. Fill in the values; never commit this file.`,
+    `# Access token for /mcp (32+ characters): hearthold token`,
     `${ENV_PREFIX}TOKEN=`,
     `# API token of the dedicated Paperless user that can only VIEW (see ${DOCS_PERMISSIONS})`,
     `${ENV_PREFIX}PAPERLESS_TOKEN=`,
-    `# Optional: key for /calendar.ics?key=… (deadlines in a phone calendar): gardya token`,
+    `# Optional: key for /calendar.ics?key=… (deadlines in a phone calendar): hearthold token`,
     `${ENV_PREFIX}CALENDAR_TOKEN=`,
     '',
   ].join('\n');
-  return { 'config/gardya.json': JSON.stringify(config, null, 2) + '\n', 'config/privacy.json': JSON.stringify(privacy, null, 2) + '\n', '.env': env };
+  return { 'config/hearthold.json': JSON.stringify(config, null, 2) + '\n', 'config/privacy.json': JSON.stringify(privacy, null, 2) + '\n', '.env': env };
 }
 
 /** Is `dir` inside a git work tree whose .gitignore does not ignore .env? */
@@ -180,7 +180,7 @@ export async function runInit({ opts = {}, env = process.env, input = process.st
       if (!/^https?:\/\/[^/]/.test(url || '')) throw new Error('a Paperless URL such as http://paperless:8000 is needed (--paperless-url)');
       const token = (env[ENV_PREFIX + 'PAPERLESS_TOKEN'] || (env[ENV_PREFIX + 'PAPERLESS_TOKEN_FILE'] && fs.existsSync(env[ENV_PREFIX + 'PAPERLESS_TOKEN_FILE']) ? fs.readFileSync(env[ENV_PREFIX + 'PAPERLESS_TOKEN_FILE'], 'utf8') : '')).trim();
       if (!token) {
-        say(`No Paperless token yet. In Paperless:\n  1. create a user for Gardya with only the « view » permission on documents, document types, correspondents, tags and custom fields;\n  2. create its API token (Profile → API token);\n  3. export ${ENV_PREFIX}PAPERLESS_TOKEN=<the token> (or ${ENV_PREFIX}PAPERLESS_TOKEN_FILE=<file>), then run gardya init again.\nDetails: ${DOCS_PERMISSIONS}`);
+        say(`No Paperless token yet. In Paperless:\n  1. create a user for Hearthold with only the « view » permission on documents, document types, correspondents, tags and custom fields;\n  2. create its API token (Profile → API token);\n  3. export ${ENV_PREFIX}PAPERLESS_TOKEN=<the token> (or ${ENV_PREFIX}PAPERLESS_TOKEN_FILE=<file>), then run hearthold init again.\nDetails: ${DOCS_PERMISSIONS}`);
         return { files: null, written: [], warnings, needToken: true };
       }
       probe = await probePaperless(url, token, fetchImpl);
@@ -239,9 +239,9 @@ export async function runInit({ opts = {}, env = process.env, input = process.st
     const gw = gitWarning(out);
     if (gw) { warnings.push(gw); say(`WARNING: ${gw}`); }
     const w = writeFiles(out, files, { force: opts.force });
-    loadConfig({ file: path.join(out, 'config/gardya.json'), env: { [ENV_PREFIX + 'PAPERLESS_TOKEN']: 'checked-by-init' } }); // and the whole configuration
+    loadConfig({ file: path.join(out, 'config/hearthold.json'), env: { [ENV_PREFIX + 'PAPERLESS_TOKEN']: 'checked-by-init' } }); // and the whole configuration
     say('', `Configuration valid. Written: ${w.written.join(', ')}${w.backups.length ? ` (backups: ${w.backups.join(', ')})` : ''}.`);
-    say('Next: fill in .env (gardya token gives a token), read config/privacy.json once more, run gardya check, then docker compose up -d.',
+    say('Next: fill in .env (hearthold token gives a token), read config/privacy.json once more, run hearthold check, then docker compose up -d.',
       'Optional, later: household members (docs/membres.md), AI triage of new papers (docs/triage.md), other sources (README).');
     return { files, written: w.written, warnings };
   } finally {

@@ -8,4 +8,4 @@ scripts
 node_modules
 *.md
 !README.md
-config/gardya.json
+config/hearthold.json

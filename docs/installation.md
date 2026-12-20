@@ -1,28 +1,28 @@
-# Installation guidée : `gardya init`
+# Installation guidée : `hearthold init`
 
-`gardya init` écrit une première configuration à partir de ce que Paperless dit de lui-même : les noms des types de documents, les champs personnalisés et les droits du jeton.
+`hearthold init` écrit une première configuration à partir de ce que Paperless dit de lui-même : les noms des types de documents, les champs personnalisés et les droits du jeton.
 
 - Il lit **des noms et des droits, jamais un document**, et n'envoie rien ailleurs qu'à votre Paperless.
 - Il n'écrit **aucun secret** : `.env` contient les noms des variables, vides, à remplir (fichier en mode 600).
 - Il **n'écrase rien** : si un fichier existe, il refuse ; avec `--force`, il garde d'abord une copie datée (`.env.bak-20261220-153000`).
 
 ```sh
-gardya init --demo                 # sans Paperless : les types de la famille Martin, et ce qui serait écrit
-export GARDYA_PAPERLESS_TOKEN=…    # le jeton de l'utilisateur en lecture seule (voir plus bas)
-gardya init                        # questions, puis config/gardya.json, config/privacy.json et .env
-gardya init --yes --paperless-url http://paperless:8000 --out /srv/gardya   # sans questions
+hearthold init --demo                 # sans Paperless : les types de la famille Martin, et ce qui serait écrit
+export HEARTHOLD_PAPERLESS_TOKEN=…    # le jeton de l'utilisateur en lecture seule (voir plus bas)
+hearthold init                        # questions, puis config/hearthold.json, config/privacy.json et .env
+hearthold init --yes --paperless-url http://paperless:8000 --out /srv/hearthold   # sans questions
 ```
 
 ## Jeton Paperless
 
-Gardya n'a besoin que de **lire**. Dans Paperless (Paramètres → Utilisateurs et groupes) :
+Hearthold n'a besoin que de **lire**. Dans Paperless (Paramètres → Utilisateurs et groupes) :
 
-1. créez un utilisateur `gardya`, sans droit d'administration ;
+1. créez un utilisateur `hearthold`, sans droit d'administration ;
 2. donnez-lui seulement le droit **« voir »** sur : documents, types de document, correspondants, tags, champs personnalisés ;
 3. connectez-vous avec lui et créez son jeton d'API (Mon profil → Jeton d'API) ;
-4. mettez-le dans `GARDYA_PAPERLESS_TOKEN` (ou dans un fichier désigné par `GARDYA_PAPERLESS_TOKEN_FILE`).
+4. mettez-le dans `HEARTHOLD_PAPERLESS_TOKEN` (ou dans un fichier désigné par `HEARTHOLD_PAPERLESS_TOKEN_FILE`).
 
-Un utilisateur réduit à ces droits ne peut pas lire ses réglages d'interface : `gardya init` affiche alors « permissions unknown », c'est normal. Pour qu'il vérifie lui-même les droits, ajoutez le droit « voir » sur les réglages d'interface (UI settings). Quand il les voit, `gardya init` **s'arrête** si le jeton peut ajouter, modifier ou supprimer des documents, ou s'il est superutilisateur (`--accept-write-token` pour passer outre, à vos risques). Sinon, vérifiez à la main les points 1 et 2. `gardya init` n'appelle jamais `/api/profile/` (qui renvoie le jeton) ni `/api/documents/`.
+Un utilisateur réduit à ces droits ne peut pas lire ses réglages d'interface : `hearthold init` affiche alors « permissions unknown », c'est normal. Pour qu'il vérifie lui-même les droits, ajoutez le droit « voir » sur les réglages d'interface (UI settings). Quand il les voit, `hearthold init` **s'arrête** si le jeton peut ajouter, modifier ou supprimer des documents, ou s'il est superutilisateur (`--accept-write-token` pour passer outre, à vos risques). Sinon, vérifiez à la main les points 1 et 2. `hearthold init` n'appelle jamais `/api/profile/` (qui renvoie le jeton) ni `/api/documents/`.
 
 Sans le droit « voir » sur les tags, tout fonctionne, sauf les membres du foyer définis par tag ([membres.md](membres.md)).
 
@@ -44,10 +44,10 @@ Un mot refusé l'emporte (« Facture santé » est refusé). **Un nom qui n'est 
 
 ## Ensuite
 
-1. Remplissez `.env` (`gardya token` donne un jeton pour `GARDYA_TOKEN`).
+1. Remplissez `.env` (`hearthold token` donne un jeton pour `HEARTHOLD_TOKEN`).
 2. Relisez `config/privacy.json` : c'est la liste de ce que l'IA a le droit de voir.
-3. `gardya check`, puis `docker compose up -d`.
+3. `hearthold check`, puis `docker compose up -d`.
 
-Si le dossier de sortie est dans un dépôt git dont le `.gitignore` n'ignore pas `.env`, `gardya init` vous prévient : ajoutez-y la ligne `.env` avant tout commit.
+Si le dossier de sortie est dans un dépôt git dont le `.gitignore` n'ignore pas `.env`, `hearthold init` vous prévient : ajoutez-y la ligne `.env` avant tout commit.
 
-Les autres sources (abonnements, budget, agendas, photos), les membres du foyer et le triage IA se règlent ensuite dans `config/gardya.json` (voir le README, [membres.md](membres.md), [triage.md](triage.md)).
+Les autres sources (abonnements, budget, agendas, photos), les membres du foyer et le triage IA se règlent ensuite dans `config/hearthold.json` (voir le README, [membres.md](membres.md), [triage.md](triage.md)).

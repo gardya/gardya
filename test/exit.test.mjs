@@ -49,21 +49,21 @@ test('report: what is theirs alone, what is joint, nothing shared, no content, c
   await assert.rejects(memberReport(app.sources, cfg.household, 'nobody'), /unknown member/);
 });
 
-test('plan: Gardya configuration and secrets, a step per source, a generic checklist; writes nothing', async () => {
+test('plan: Hearthold configuration and secrets, a step per source, a generic checklist; writes nothing', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ex-'));
-  const file = path.join(dir, 'gardya.json');
+  const file = path.join(dir, 'hearthold.json');
   fs.writeFileSync(file, JSON.stringify({ members: MEMBERS, shared: SHARED }));
   const before = fs.readFileSync(file, 'utf8');
   const { cfg, app } = demo();
   const p = exitPlan(await memberReport(app.sources, cfg.household, 'dominique'), { configFile: file });
   assert.match(p.writes, /^none/);
-  assert.deepEqual(p.gardya.delete_secrets, ['GARDYA_TOKEN_DOMINIQUE', 'GARDYA_CALENDAR_TOKEN_DOMINIQUE']);
-  assert.deepEqual(p.gardya.remaining_members.map((m) => m.id), ['camille', 'sacha']);
+  assert.deepEqual(p.hearthold.delete_secrets, ['HEARTHOLD_TOKEN_DOMINIQUE', 'HEARTHOLD_CALENDAR_TOKEN_DOMINIQUE']);
+  assert.deepEqual(p.hearthold.remaining_members.map((m) => m.id), ['camille', 'sacha']);
   assert.deepEqual(p.steps.map((s) => s.source), ['Paperless', 'Budget (Actual)', 'Subscriptions (Wallos)']);
   for (const line of p.checklist) assert.doesNotMatch(line, /Camille|Dominique|Sacha|Martin/, 'generic checklist');
   assert.equal(fs.readFileSync(file, 'utf8'), before, 'configuration file untouched');
   const text = formatPlan(p);
-  assert.match(text, /GARDYA_TOKEN_DOMINIQUE/);
+  assert.match(text, /HEARTHOLD_TOKEN_DOMINIQUE/);
   assert.match(text, /#201 \[Fiche de paie\]/);
   const empty = exitPlan(await memberReport(app.sources, parseMembers([{ id: 'nemo' }]), 'nemo'));
   assert.equal(empty.steps[0].action, 'Nothing attributed to them in the configured sources.');

@@ -1,10 +1,10 @@
-# Gardya
+# Hearthold
 
-*Gardya garde vos papiers. Et vos secrets.*
+*Hearthold garde vos papiers. Et vos secrets.*
 
 **Vos papiers, vos abonnements et vos échéances, accessibles à votre assistant IA, sans lui livrer ce qui ne le regarde pas.**
 
-Gardya est un serveur [MCP](https://modelcontextprotocol.io) auto-hébergé qui relie votre assistant IA (Claude Desktop, Open WebUI, LibreChat, ou tout client MCP) aux données du foyer que vous gérez déjà chez vous :
+Hearthold est un serveur [MCP](https://modelcontextprotocol.io) auto-hébergé qui relie votre assistant IA (Claude Desktop, Open WebUI, LibreChat, ou tout client MCP) aux données du foyer que vous gérez déjà chez vous :
 
 - les papiers dans **[Paperless-ngx](https://docs.paperless-ngx.com)** : contrats, factures, courriers, avis d'impôt…
 - les abonnements dans **[Wallos](https://github.com/ellite/Wallos)** ;
@@ -21,7 +21,7 @@ On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Ret
 
 Parce que vos papiers contiennent vos fiches de paie, vos relevés de compte, vos ordonnances, vos pièces d'identité et parfois vos codes de récupération. Un modèle d'IA n'a pas à les voir, surtout s'il tourne dans le cloud.
 
-Dans Gardya, **les règles de confidentialité sont appliquées dans le code, côté serveur**, avant que quoi que ce soit parte vers le modèle. Ce n'est pas une consigne qu'on demande poliment à l'IA de respecter :
+Dans Hearthold, **les règles de confidentialité sont appliquées dans le code, côté serveur**, avant que quoi que ce soit parte vers le modèle. Ce n'est pas une consigne qu'on demande poliment à l'IA de respecter :
 
 | Règle | Effet |
 |---|---|
@@ -42,7 +42,7 @@ Détails : [docs/confidentialite.md](docs/confidentialite.md).
 Il faut Node.js 22.13 ou plus récent, ou Docker. **Aucune dépendance npm.**
 
 ```sh
-git clone https://github.com/gardya/gardya && cd gardya
+git clone https://github.com/hearthold-app/hearthold && cd hearthold
 node src/cli.mjs serve --http --demo
 # → affiche un jeton d'accès de démo ; serveur MCP sur http://127.0.0.1:8765/mcp
 ```
@@ -50,7 +50,7 @@ node src/cli.mjs serve --http --demo
 ou avec Docker :
 
 ```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/gardya/gardya:0.4.1-alpha.1 serve --http --demo
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.4.1-alpha.1 serve --http --demo
 ```
 
 Le foyer a trois membres fictifs, Camille, Dominique et leur enfant Sacha : la démo affiche aussi un jeton par membre, qui ne voit que ses données et le commun. Pour voir ce qui est au nom de quelqu'un, et le plan si cette personne quitte le foyer :
@@ -67,21 +67,21 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 ## Installer chez soi
 
 1. Créez dans Paperless un **utilisateur dédié en lecture seule** (droit « voir » sur les documents, les types, les correspondants, les tags et les champs personnalisés), puis son jeton d'API.
-2. **Le plus simple : `gardya init`**, qui interroge votre Paperless (noms des types et droits du jeton, jamais un document), propose les règles de confidentialité et écrit `config/gardya.json`, `config/privacy.json` et `.env` sans aucun secret. Avec Docker, depuis le dossier d'installation : `docker run --rm -it --user "$(id -u):$(id -g)" --network <réseau de Paperless> -e GARDYA_PAPERLESS_TOKEN -v "$PWD:/out" ghcr.io/gardya/gardya:0.4.1-alpha.1 init --out /out`. Essai à blanc : `gardya init --demo`. Détails : [docs/installation.md](docs/installation.md). Sinon, à la main : copiez `config/gardya.example.json` vers `config/gardya.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/gardya/gardya:0.4.1-alpha.1 token`.
-3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `gardya check`.
+2. **Le plus simple : `hearthold init`**, qui interroge votre Paperless (noms des types et droits du jeton, jamais un document), propose les règles de confidentialité et écrit `config/hearthold.json`, `config/privacy.json` et `.env` sans aucun secret. Avec Docker, depuis le dossier d'installation : `docker run --rm -it --user "$(id -u):$(id -g)" --network <réseau de Paperless> -e HEARTHOLD_PAPERLESS_TOKEN -v "$PWD:/out" ghcr.io/hearthold-app/hearthold:0.4.1-alpha.1 init --out /out`. Essai à blanc : `hearthold init --demo`. Détails : [docs/installation.md](docs/installation.md). Sinon, à la main : copiez `config/hearthold.example.json` vers `config/hearthold.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/hearthold-app/hearthold:0.4.1-alpha.1 token`.
+3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `hearthold check`.
 4. `docker compose up -d` (voir [compose.yaml](compose.yaml)).
 
-**Wallos (facultatif).** Montez en lecture seule le dossier qui contient `wallos.db` (dans l'image officielle de Wallos : le volume monté sur `/var/www/html/db`) et indiquez le chemin du fichier dans `wallos.db`, par exemple `/wallos/wallos.db`. Gardya copie la base (et son journal) dans un dossier temporaire avant de la lire : Wallos n'est jamais verrouillé ni modifié, et aucun compte n'est nécessaire. Seuls les abonnements actifs sont lus.
+**Wallos (facultatif).** Montez en lecture seule le dossier qui contient `wallos.db` (dans l'image officielle de Wallos : le volume monté sur `/var/www/html/db`) et indiquez le chemin du fichier dans `wallos.db`, par exemple `/wallos/wallos.db`. Hearthold copie la base (et son journal) dans un dossier temporaire avant de la lire : Wallos n'est jamais verrouillé ni modifié, et aucun compte n'est nécessaire. Seuls les abonnements actifs sont lus.
 
-**Actual Budget (facultatif).** Montez en lecture seule le dossier `user-files` du serveur Actual (celui qui contient `file-….blob` et `group-….sqlite`) et indiquez-le dans `actual.files`. Gardya lit le budget tel que le serveur l'a reçu, applique les modifications synchronisées depuis, calcule les totaux et efface sa copie : il n'écrit jamais dans Actual et n'a besoin d'aucun mot de passe. S'il y a plusieurs budgets, nommez le bon dans `actual.budget`. Les budgets chiffrés de bout en bout ne sont pas pris en charge.
+**Actual Budget (facultatif).** Montez en lecture seule le dossier `user-files` du serveur Actual (celui qui contient `file-….blob` et `group-….sqlite`) et indiquez-le dans `actual.files`. Hearthold lit le budget tel que le serveur l'a reçu, applique les modifications synchronisées depuis, calcule les totaux et efface sa copie : il n'écrit jamais dans Actual et n'a besoin d'aucun mot de passe. S'il y a plusieurs budgets, nommez le bon dans `actual.budget`. Les budgets chiffrés de bout en bout ne sont pas pris en charge.
 
-**Immich (facultatif).** Créez dans Immich une clé d'API avec la **seule** permission `asset.read`, mettez-la dans `GARDYA_IMMICH_API_KEY` et renseignez `immich.url`. La recherche utilise le modèle de recherche intelligente de votre Immich ; celui par défaut ne comprend que l'anglais, d'où `immich.english_only: true` (l'IA traduit la description). Avec un modèle multilingue, mettez `false`.
+**Immich (facultatif).** Créez dans Immich une clé d'API avec la **seule** permission `asset.read`, mettez-la dans `HEARTHOLD_IMMICH_API_KEY` et renseignez `immich.url`. La recherche utilise le modèle de recherche intelligente de votre Immich ; celui par défaut ne comprend que l'anglais, d'où `immich.english_only: true` (l'IA traduit la description). Avec un modèle multilingue, mettez `false`.
 
-**Agendas CalDAV (facultatif).** Renseignez `caldav.url` (le dossier de vos agendas, par exemple `https://cal.example.org/camille/`), `caldav.username` et le mot de passe dans `GARDYA_CALDAV_PASSWORD`. Gardya trouve les agendas tout seul ; `caldav.calendars` en restreint la liste. Les événements récurrents sont dépliés par le serveur. **Lecture seule par défaut** : `caldav.write: true` et `caldav.write_calendar` ajoutent l'outil `create_reminder`, qui n'ajoute qu'un événement à la fois (jamais de modification ni de suppression), avec 10 ajouts par jour au plus (`write_limit_per_day`, compteur remis à zéro au redémarrage). Attention : un document piégé lu par l'IA peut l'inciter à créer des rappels (injection de consigne) ; l'impact est borné, voir [docs/confidentialite.md](docs/confidentialite.md). Les récurrences sont dépliées par le serveur : sans cette fonction (`<C:expand>`), seule la première occurrence est visible.
+**Agendas CalDAV (facultatif).** Renseignez `caldav.url` (le dossier de vos agendas, par exemple `https://cal.example.org/camille/`), `caldav.username` et le mot de passe dans `HEARTHOLD_CALDAV_PASSWORD`. Hearthold trouve les agendas tout seul ; `caldav.calendars` en restreint la liste. Les événements récurrents sont dépliés par le serveur. **Lecture seule par défaut** : `caldav.write: true` et `caldav.write_calendar` ajoutent l'outil `create_reminder`, qui n'ajoute qu'un événement à la fois (jamais de modification ni de suppression), avec 10 ajouts par jour au plus (`write_limit_per_day`, compteur remis à zéro au redémarrage). Attention : un document piégé lu par l'IA peut l'inciter à créer des rappels (injection de consigne) ; l'impact est borné, voir [docs/confidentialite.md](docs/confidentialite.md). Les récurrences sont dépliées par le serveur : sans cette fonction (`<C:expand>`), seule la première occurrence est visible.
 
 Pour brancher votre client IA (Claude Desktop, Open WebUI, LibreChat…) : [docs/clients.md](docs/clients.md).
 
-Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics?key=<GARDYA_CALENDAR_TOKEN>` (ICSx⁵ sur Android, « Ajouter un calendrier par abonnement » sur iPhone). Les rappels arrivent selon la nature de l'échéance : 90 jours avant pour une pièce d'identité, 30 jours pour un contrat, 14 jours pour une garantie…
+Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics?key=<HEARTHOLD_CALENDAR_TOKEN>` (ICSx⁵ sur Android, « Ajouter un calendrier par abonnement » sur iPhone). Les rappels arrivent selon la nature de l'échéance : 90 jours avant pour une pièce d'identité, 30 jours pour un contrat, 14 jours pour une garantie…
 
 ## Outils exposés à l'IA
 
@@ -100,7 +100,7 @@ Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics
 
 ## Plusieurs personnes dans le foyer
 
-Chaque membre peut avoir son propre jeton (`GARDYA_TOKEN_<ID>`) : il ne voit que ses papiers, agendas, comptes, abonnements et photos, plus ce qui est marqué comme commun (un tag « Commun », l'agenda familial, le compte joint). Ce qui n'est attribué à personne lui reste masqué par défaut, et les règles de confidentialité s'appliquent en plus. Le jeton du foyer continue de tout voir. Quand quelqu'un s'en va, `gardya member report` dresse l'inventaire de ce qui est à son nom et `gardya member remove` le plan de sortie, sans rien modifier nulle part. Détails : [docs/membres.md](docs/membres.md).
+Chaque membre peut avoir son propre jeton (`HEARTHOLD_TOKEN_<ID>`) : il ne voit que ses papiers, agendas, comptes, abonnements et photos, plus ce qui est marqué comme commun (un tag « Commun », l'agenda familial, le compte joint). Ce qui n'est attribué à personne lui reste masqué par défaut, et les règles de confidentialité s'appliquent en plus. Le jeton du foyer continue de tout voir. Quand quelqu'un s'en va, `hearthold member report` dresse l'inventaire de ce qui est à son nom et `hearthold member remove` le plan de sortie, sans rien modifier nulle part. Détails : [docs/membres.md](docs/membres.md).
 
 ## Sécurité
 
@@ -117,7 +117,7 @@ Signaler une faille : [SECURITY.md](SECURITY.md).
 - **0.2** : Actual Budget (dépenses par catégorie, sans libellés bruts), Immich (recherche de photos, sans jamais envoyer d'image), CalDAV et rappels
 - **0.3** : membres du foyer (un jeton et un périmètre par personne, inventaire et plan de sortie quand quelqu'un s'en va)
 - **0.4** : triage IA des nouveaux papiers dans Paperless (titre, type, correspondant, échéance) : propositions d'abord, application et annulation explicites, mêmes règles de confidentialité, coût plafonné, fournisseur au choix (modèle local possible) *(vous êtes ici)*
-- **0.5** : assistant d'installation (`gardya init` : lit les types de Paperless, propose les règles de confidentialité, écrit la configuration)
+- **0.5** : assistant d'installation (`hearthold init` : lit les types de Paperless, propose les règles de confidentialité, écrit la configuration)
 - **Ensuite** : paquets Umbrel, CasaOS et YunoHost, tableau de bord sécurité et vie privée du foyer
 
 ## Licence
