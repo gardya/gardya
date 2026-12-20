@@ -11,6 +11,7 @@ import { memberReport, exitPlan, formatReport, formatPlan } from './exit.mjs';
 import { serveStdio } from './stdio.mjs';
 import { runTriage, formatTriage, FakeLlm } from './triage.mjs';
 import { Llm } from './llm.mjs';
+import { runNotify } from './notify.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { runInit } from './init.mjs';
@@ -29,6 +30,7 @@ Usage:
   ${NAME} member remove ID [--json] --config FILE  exit plan for a member who leaves: writes nothing anywhere
   ${NAME} triage [--since DATE] [--json] --config FILE  AI triage of new Paperless documents: proposals only, nothing written
   ${NAME} triage --apply RUN | --undo RUN --config FILE  write the proposals of a run (empty fields only), or put back the originals
+  ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once); --demo shows the message
   ${NAME} token                                    print a new random access token
 
 Secrets (environment, or NAME_FILE pointing to a file):
@@ -38,6 +40,7 @@ Secrets (environment, or NAME_FILE pointing to a file):
   ${ENV_PREFIX}TOKEN_<ID>        bearer token of a household member (see docs/membres.md)
   ${ENV_PREFIX}CALENDAR_TOKEN_<ID>  calendar key of a member (optional; their own deadlines only)
   ${ENV_PREFIX}PAPERLESS_WRITE_TOKEN  Paperless token with the « change » permission, for triage --apply/--undo only
+  ${ENV_PREFIX}NOTIFY_URL        ntfy topic, Discord webhook or webhook URL for notify (a secret: it grants posting)
   ${ENV_PREFIX}LLM_KEY           API key of the model provider used by the triage (optional for a local model)
 
 Docs: ${HOMEPAGE}`;
@@ -48,7 +51,7 @@ process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); thr
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, undo: { type: 'string' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -79,6 +82,7 @@ async function main(argv) {
     console.log(`privacy: ${cfg.policy.sensitive.length} sensitive-content patterns active (misfiled payslips, bank statements, medical papers…)`);
     if (cfg.policy.trusted.size) console.log(`WARNING: trusted_types ${[...cfg.policy.trusted].join(', ')}: sensitive content shared with the model on purpose; a local model is recommended`);
     for (const t of cfg.policy.rules.documents.trusted_types.filter((x) => !cfg.policy.allowed.has(x))) console.log(`WARNING: trusted type "${t}" is not in allowed_types: it stays withheld`);
+    console.log(cfg.notify.enabled ? `notify: on, ${cfg.notify.format}, titles ${cfg.notify.titles ? 'sent' : 'hidden'}, URL set` : 'notify: off');
     console.log(cfg.triage.enabled ? `triage: on, model "${cfg.llm?.model ?? 'demo'}", documents without a type ${cfg.triage.untyped === 'send' ? 'SENT' : 'not sent'}, ${cfg.triage.max_docs_per_day} documents / ${cfg.triage.max_tokens_per_day} tokens a day` : 'triage: off');
     if (sources.finances) { // open the budget now, so that a wrong folder or budget name shows up before serving
       const s = await sources.finances.snapshot();
@@ -117,6 +121,16 @@ async function main(argv) {
     const r = await runTriage({ documents, policy: cfg.policy, triage: cfg.triage, llm, stateDir: demo ? null : cfg.triage.state_dir, audit, since: values.since || null });
     console.log(values.json ? JSON.stringify(r, null, 2) : formatTriage(r, cfg.triage));
     if (r.refused) process.exit(3);
+    return;
+  }
+  if (cmd === 'notify') {
+    if (!cfg.notify.enabled && !demo) throw new Error('notify is disabled: set notify.enabled to true (see docs/notifications.md)');
+    const dryRun = demo || !!values['dry-run'];
+    const { audit, sources: { documents, subscriptions } } = buildApp(cfg, { log });
+    const r = await runNotify({ documents, subscriptions, policy: cfg.policy, notify: cfg.notify, url: cfg.notify.url, stateFile: demo ? null : cfg.notify.state_file, dryRun, audit });
+    if (values.json) console.log(JSON.stringify(r, null, 2));
+    else if (!r.text) console.log('nothing to announce today');
+    else console.log(`${r.text}\n\n${dryRun ? '(dry run: nothing sent, nothing remembered)' : `sent: ${r.sent}${r.pending ? `, ${r.pending} left for the next run` : ''}`}`);
     return;
   }
   if (cmd === 'audit') {

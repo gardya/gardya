@@ -5,6 +5,7 @@ import { ENV_PREFIX } from './meta.mjs';
 import { Policy } from './privacy.mjs';
 import { parseMembers } from './members.mjs';
 import { parseTriage } from './triage.mjs';
+import { parseNotify, checkNotifyUrl } from './notify.mjs';
 import { checkLlmUrl } from './llm.mjs';
 
 const DEFAULTS = {
@@ -21,6 +22,7 @@ const DEFAULTS = {
   http: { host: '127.0.0.1', port: 8765, allowed_origins: [] },
   calendar: { name: 'Échéances', past_days: 30, future_days: 400 },
   triage: {}, //      AI triage of new documents (hearthold triage), see docs/triage.md
+  notify: {}, //      deadline notifications (hearthold notify), see docs/notifications.md
   llm: null, //       { url, model, timeout_s? }: any OpenAI-compatible API, for the triage only
 };
 
@@ -74,6 +76,13 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
     if (!(Number.isInteger(cfg.llm.timeout_s) && cfg.llm.timeout_s >= 5 && cfg.llm.timeout_s <= 600)) throw new Error('llm.timeout_s: integer in 5..600');
   }
   cfg.triage.state_dir = path.resolve(base, cfg.triage.state_dir);
+  cfg.notify = parseNotify(raw.notify);
+  cfg.notify.state_file = path.resolve(base, cfg.notify.state_file);
+  if (cfg.notify.enabled && !demo) {
+    const u = secret('NOTIFY_URL', env);
+    if (!u) throw new Error(`notify.enabled needs ${ENV_PREFIX}NOTIFY_URL (the ntfy topic, Discord webhook or webhook URL)`);
+    cfg.notify.url = checkNotifyUrl(u);
+  }
   cfg.household = parseMembers(cfg.members, cfg.shared, cfg.members_unassigned);
 
   if (!demo) {
