@@ -28,6 +28,8 @@ export class DemoDocuments {
 
   async document(id) { return this.docs.find((d) => d.id === id) || null; }
 
+  async inventory() { return this.docs.map((d) => ({ ...d, content: '' })); }
+
   async withDeadlines() { return this.docs.filter((d) => d.deadline); }
 }
 
@@ -67,6 +69,11 @@ export class DemoSubscriptions {
 /** Events and tasks of the fictional household, read-only (the demo never writes). */
 export class DemoCalendar {
   constructor() { this.link = 'https://cal.example.org/'; this.write = false; }
+
+  async calendars() {
+    const d = load().calendar;
+    return [...new Set([...d.events, ...d.tasks].map((e) => e.calendar))].map((name) => ({ name, url: new URL(`https://cal.example.org/martin/${slug(name)}/`) }));
+  }
 
   async events(from, to) {
     return load().calendar.events.map((e) => ({ calendar: e.calendar, calendar_path: e.path || `martin/${slug(e.calendar)}`, title: e.title, date: rel(e.in_days), time: e.time || null,

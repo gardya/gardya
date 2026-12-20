@@ -84,6 +84,13 @@ export class Paperless {
     return d && this.normalize(m, d);
   }
 
+  /** Every document, without its content (for `gardya member report`, never for the AI). */
+  async inventory() {
+    const m = await this.names();
+    const docs = await this.all('/documents/?' + new URLSearchParams({ page_size: '100', fields: 'id,title,document_type,correspondent,created,owner,tags,custom_fields' }), 20000);
+    return docs.map((d) => this.normalize(m, { ...d, content: '' }));
+  }
+
   async withDeadlines() {
     const m = await this.names();
     if (!m.deadline) return [];
