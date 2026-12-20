@@ -2,7 +2,7 @@
 // it can also add a reminder event to one chosen calendar. Never modifies or deletes an existing item.
 import crypto from 'node:crypto';
 import { parseIcal, walk, prop, readDate, unescapeText, reminderIcs } from '../ical.mjs';
-import { clean } from '../privacy.mjs';
+import { clean, safeChar } from '../privacy.mjs';
 
 const MAX_RESPONSE = 20 * 1024 * 1024;
 const DAV = 'xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"';
@@ -153,6 +153,6 @@ export function tag(xml, name) {
 export function xmlText(s) {
   const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(s);
   if (cdata) return cdata[1];
-  return s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+  return s.replace(/&#x([0-9a-f]+);/gi, (_, h) => safeChar(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => safeChar(+d))
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 }

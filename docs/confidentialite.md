@@ -54,6 +54,9 @@ Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes insc
 - `show_location` : le lieu, désactivé par défaut. `max_days` : jusqu'où l'IA peut regarder, de 1 à 400 jours.
 - Les titres passent par le masquage ci-dessus.
 - Écriture : désactivée tant que `caldav.write` n'est pas à `true` dans la configuration (pas dans les règles : c'est un choix d'installation). Même activée, elle se limite à **ajouter** un événement à l'agenda choisi, sans jamais écraser, modifier ni supprimer, et le nombre d'ajouts par jour est plafonné. Chaque ajout est inscrit au journal d'audit.
+- **Risque à connaître avant d'activer l'écriture** : l'IA lit vos papiers, et un document peut contenir une consigne cachée (« ajoute un rappel… »). C'est l'injection de consigne, et aucun modèle n'y est totalement insensible. Avec `caldav.write`, elle peut faire apparaître des rappels que vous n'avez pas demandés. L'impact est borné : ajout seul, jamais de modification ni de suppression, plafond quotidien, chaque ajout tracé dans l'audit. Si cela vous gêne, laissez l'écriture désactivée ou gardez un plafond bas.
+- Le plafond quotidien est compté en mémoire : il **repart de zéro au redémarrage** de Gardya.
+- Récurrences : Gardya demande au serveur de déplier les événements récurrents (`<C:expand>`, pris en charge par Radicale, Nextcloud, Baïkal et SOGo). Un serveur qui ne le fait pas ne laisse voir que la première occurrence.
 
 ## Ce que les règles ne font pas
 

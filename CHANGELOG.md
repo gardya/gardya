@@ -10,6 +10,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ### Corrigé
 - `isDate` refuse les dates impossibles comme le 30 février.
+- CalDAV : une entité XML invalide dans une réponse ne fait plus échouer la lecture (caractère ignoré).
 
 ## [0.1.0-alpha.1] - 2026-12-20
 

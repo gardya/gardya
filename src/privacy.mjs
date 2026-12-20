@@ -172,4 +172,5 @@ export function unhtml(s) {
     .replace(/&#(\d+);/g, (_, d) => safeChar(+d))
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
-const safeChar = (n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');
+/** A code point as a character, or nothing if it is not a valid one (no RangeError on hostile entities). */
+export const safeChar = (n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');

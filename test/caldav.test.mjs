@@ -109,6 +109,7 @@ test('WebDAV: responses with any namespace prefix, CDATA and entities', () => {
   assert.equal(xmlText(tag(r[0], 'displayname')), 'A & B');
   assert.equal(xmlText(tag(r[1], 'calendar-data')), 'BEGIN:VCALENDAR');
   assert.equal(tag(r[0], 'missing'), null);
+  assert.equal(xmlText('a&#x110000;b&#99999999;c&#0;d&#233;'), 'abcdé', 'invalid entities dropped, no RangeError');
 });
 
 // --- connector ----------------------------------------------------------------------------------------------
