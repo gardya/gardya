@@ -1,10 +1,13 @@
 // The MCP tools. Each tool returns only what the privacy policy allows, and records an audit entry.
 import { clean } from './privacy.mjs';
-import { addDays, today, nextOccurrence, monthlyCost } from './dates.mjs';
+import { addDays, addMonths, today, nextOccurrence, monthlyCost } from './dates.mjs';
 
 const MAX_RESULTS = 8;
+const MASKED = '(masked)';
+const UNCATEGORIZED = '(uncategorized)';
+const euros = (cents) => Math.round(cents) / 100;
 
-export function buildTools({ documents, subscriptions, policy, audit }) {
+export function buildTools({ documents, subscriptions, finances, policy, audit }) {
   const tools = [];
 
   const doc = (d) => ({ id: d.id, title: d.title, type: d.type ?? 'untyped', correspondent: d.correspondent, date: d.created,
@@ -72,6 +75,80 @@ export function buildTools({ documents, subscriptions, policy, audit }) {
         return { subscriptions: subs, total_per_month_eur: total };
       },
     });
+  }
+
+  if (finances) {
+    const fin = policy.rules.finances;
+    tools.push({
+      name: 'spending_by_category',
+      title: 'Spending by category',
+      description: 'Household budget (Actual Budget), month by month: total spent per category, the amount budgeted for it, '
+        + 'income, total expenses and what is left. Totals only: individual transactions, payees and notes are never shared. '
+        + 'Transfers between the household\'s own accounts are left out. The current month is partial.',
+      inputSchema: { type: 'object', properties: {
+        months: { type: 'integer', minimum: 1, maximum: fin.max_months, description: `How many months, the current one included (default 3, at most ${fin.max_months})` },
+        month: { type: 'string', pattern: '^\\d{4}-\\d{2}$', description: 'One month only, e.g. "2026-11"' },
+      }, additionalProperties: false },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      async run({ months = 3, month } = {}) {
+        const n = Math.min(Math.max(Number.isInteger(months) ? months : 3, 1), fin.max_months);
+        const cur = today().slice(0, 7);
+        let wanted = Array.from({ length: n }, (_, i) => addMonths(cur + '-01', -i).slice(0, 7));
+        if (month !== undefined) {
+          if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new UserError('month must look like 2026-11');
+          if (month > cur || month < addMonths(cur + '-01', 1 - fin.max_months).slice(0, 7)) throw new UserError(`month must be within the last ${fin.max_months} months`);
+          wanted = [month];
+        }
+        const snap = await finances.snapshot();
+        const masked = new Set();
+        const out = wanted.map((m) => {
+          const lines = new Map();
+          for (const r of snap.rows) {
+            if (r.month !== m || (!r.amount && r.budgeted == null)) continue;
+            const hide = policy.hiddenCategory(r.category);
+            if (hide) masked.add(r.category);
+            const income = r.category == null ? r.amount > 0 : r.income;
+            const key = `${income}|${hide ? '\u0000' : r.category ?? ''}`;
+            const l = lines.get(key) ?? { category: hide ? MASKED : r.category ?? UNCATEGORIZED, group: hide ? null : r.group, income, amount: 0, budgeted: null };
+            l.amount += r.amount;
+            if (r.budgeted != null) l.budgeted = (l.budgeted ?? 0) + r.budgeted;
+            lines.set(key, l);
+          }
+          const all = [...lines.values()];
+          const exp = all.filter((l) => !l.income).map((l) => ({ category: l.category, group: l.group, spent: euros(-l.amount),
+            budgeted: l.budgeted == null ? null : euros(l.budgeted), left: l.budgeted == null ? null : euros(l.budgeted + l.amount) }))
+            .sort((a, b) => b.spent - a.spent);
+          const inc = all.filter((l) => l.income).map((l) => ({ category: l.category, received: euros(l.amount) })).sort((a, b) => b.received - a.received);
+          const income = all.filter((l) => l.income).reduce((s, l) => s + l.amount, 0);
+          const spent = -all.filter((l) => !l.income).reduce((s, l) => s + l.amount, 0);
+          return { month: m, partial: m === cur || undefined, income: euros(income), expenses: euros(spent), net: euros(income - spent),
+            expenses_by_category: exp, income_by_category: inc };
+        });
+        audit.record({ tool: 'spending_by_category', args: { months: n, month }, shown: out.map((o) => `budget ${o.month}`), withheld: [...masked].map(() => 'masked category') });
+        return { budget: snap.budget, currency: snap.currency, data_as_of: snap.updated, months: out,
+          masked: masked.size ? `${masked.size} categor${masked.size > 1 ? 'ies' : 'y'} merged into "${MASKED}" by the privacy rules` : undefined,
+          link: snap.link || undefined };
+      },
+    });
+
+    if (fin.balances) {
+      tools.push({
+        name: 'account_balances',
+        title: 'Account balances',
+        description: 'Current balance of each open account of the household budget (Actual Budget), as of today, plus future-dated transactions already entered. '
+          + 'Off-budget accounts (savings, investments, loans) are flagged.',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        async run() {
+          const snap = await finances.snapshot();
+          const accounts = snap.accounts.filter((a) => !a.closed).map((a) => ({ name: policy.redact(a.name, 80), on_budget: !a.offbudget,
+            balance: euros(a.balance), scheduled: a.scheduled ? euros(a.scheduled) : undefined }));
+          audit.record({ tool: 'account_balances', args: {}, shown: [`${accounts.length} accounts`] });
+          return { budget: snap.budget, currency: snap.currency, data_as_of: snap.updated, accounts,
+            total_on_budget: euros(snap.accounts.filter((a) => !a.closed && !a.offbudget).reduce((s, a) => s + a.balance, 0)) };
+        },
+      });
+    }
   }
 
   if (documents || subscriptions) {

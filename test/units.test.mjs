@@ -75,6 +75,12 @@ test('configuration: secrets from env or _FILE, errors are explicit', () => {
   assert.equal(cfg.paperless.url, 'http://paperless:8000');
   fs.writeFileSync(f, JSON.stringify({ paperless: { url: 'file:///etc/passwd' } }));
   assert.throws(() => loadConfig({ file: f, env: { GARDYA_PAPERLESS_TOKEN: 'x' } }), /http or https/);
+  fs.writeFileSync(f, JSON.stringify({ actual: { files: 'actual-files', budget: 'Foyer' } }));
+  assert.equal(loadConfig({ file: f, env: {} }).actual.files, path.join(dir, 'actual-files'), 'relative to the configuration file');
+  fs.writeFileSync(f, JSON.stringify({ actual: {} }));
+  assert.throws(() => loadConfig({ file: f, env: {} }), /actual.files/);
+  fs.writeFileSync(f, JSON.stringify({ actual: { files: '/x', currency: 'euro' } }));
+  assert.throws(() => loadConfig({ file: f, env: {} }), /actual.currency/);
   fs.writeFileSync(f, '{}');
   assert.throws(() => loadConfig({ file: f, env: {} }), /nothing to serve/);
   fs.rmSync(dir, { recursive: true, force: true });

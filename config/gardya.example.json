@@ -7,6 +7,12 @@
     "db": "/wallos/wallos.db",
     "public_url": "https://wallos.example.org"
   },
+  "actual": {
+    "files": "/actual/user-files",
+    "budget": null,
+    "currency": "EUR",
+    "public_url": "https://budget.example.org"
+  },
   "privacy": "privacy.fr.json",
   "audit": { "file": "/data/audit.jsonl" },
   "http": { "host": "0.0.0.0", "port": 8765, "allowed_origins": [] },

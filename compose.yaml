@@ -1,4 +1,4 @@
-# Gardya next to an existing Paperless-ngx and Wallos. Copy .env.example to .env and config/gardya.example.json
+# Gardya next to an existing Paperless-ngx, Wallos and Actual Budget. Copy .env.example to .env and config/gardya.example.json
 # to ./config/gardya.json, then: docker compose up -d
 services:
   gardya:
@@ -10,6 +10,7 @@ services:
       - ./config:/config:ro
       - ./data:/data                          # audit log
       - /path/to/wallos/db:/wallos:ro         # folder holding wallos.db (optional)
+      - /path/to/actual/user-files:/actual/user-files:ro   # Actual server files (optional)
     ports:
       - "127.0.0.1:8765:8765"                 # put a reverse proxy with HTTPS in front for remote clients
     read_only: true

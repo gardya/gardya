@@ -8,9 +8,10 @@ Gardya is a self-hosted [MCP](https://modelcontextprotocol.io) server that conne
 
 - your papers in **[Paperless-ngx](https://docs.paperless-ngx.com)**: contracts, invoices, letters, tax notices…
 - your subscriptions in **[Wallos](https://github.com/ellite/Wallos)**;
+- your budget in **[Actual Budget](https://actualbudget.org)**: spending per month and per category, never a single transaction or payee;
 - the deadlines of all of these, merged into **one calendar** (ICS feed for your phone).
 
-Then ask: *"When does my home insurance renew?"*, *"Find my last property tax notice"*, *"What is due in the next 30 days?"*, *"How much do my subscriptions cost per month?"*
+Then ask: *"When does my home insurance renew?"*, *"Find my last property tax notice"*, *"What is due in the next 30 days?"*, *"How much do my subscriptions cost per month?"*, *"How is the grocery budget doing this month?"*
 
 > ⚠️ **Alpha.** Extracted from a service in daily use in a homelab since November 2026; interfaces and configuration may still change. Feedback welcome.
 
@@ -55,6 +56,8 @@ The demo household deliberately contains a payslip, a bank statement, a medical 
 2. Copy `config/gardya.example.json` to `config/gardya.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/gardya/gardya:0.1.0-alpha.1 token` makes tokens).
 3. **Adapt the privacy file to your own Paperless document types.** It is the list of what the AI may see. Check it with `gardya check`.
 4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.md](docs/clients.md).
+
+**Actual Budget (optional).** Mount the `user-files` folder of your Actual server read-only (the one holding `file-….blob` and `group-….sqlite`) and set `actual.files`. Gardya reads the budget as last uploaded, applies the changes synced since, computes the totals and deletes its copy: it never writes to Actual and needs no password. With several budgets, name one in `actual.budget`. End-to-end encrypted budgets are not supported. Tools: `spending_by_category` (spent and budgeted per category, month by month; sensitive categories merged into one masked line) and `account_balances` (only if `finances.balances` is enabled).
 
 ## License
 

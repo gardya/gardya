@@ -41,8 +41,12 @@ async function main(argv) {
   const cfg = loadConfig({ file, demo });
 
   if (cmd === 'check') {
-    const { tools } = buildApp(cfg, { log });
+    const { tools, sources } = buildApp(cfg, { log });
     console.log(`configuration OK — tools: ${tools.map((t) => t.name).join(', ')}`);
+    if (sources.finances) { // open the budget now, so that a wrong folder or budget name shows up before serving
+      const s = await sources.finances.snapshot();
+      console.log(`budget OK — "${s.budget}", data as of ${s.updated || 'unknown'}, ${new Set(s.rows.map((r) => r.month)).size} months`);
+    }
     console.log(JSON.stringify(cfg.policy.describe(), null, 2));
     return;
   }

@@ -1,6 +1,6 @@
 // Demo connectors: the fictional household of demo/household.json, with dates relative to today.
 import fs from 'node:fs';
-import { addDays, today } from '../dates.mjs';
+import { addDays, addMonths, today } from '../dates.mjs';
 
 const load = () => JSON.parse(fs.readFileSync(new URL('../../demo/household.json', import.meta.url), 'utf8'));
 const rel = (n) => (n === null || n === undefined ? null : addDays(today(), n));
@@ -29,6 +29,29 @@ export class DemoDocuments {
 
   async withDeadlines() { return this.docs.filter((d) => d.deadline); }
 }
+
+/** Monthly totals for the last 25 months, varying a little from month to month (deterministic), current month partial. */
+export class DemoFinances {
+  async snapshot() {
+    const f = load().finances;
+    const now = today(), cur = now.slice(0, 7);
+    const day = Number(now.slice(8, 10)), days = Number(addDays(addMonths(cur + '-01', 1), -1).slice(8, 10));
+    const rows = [];
+    for (let i = 0; i < 25; i++) {
+      const month = addMonths(cur + '-01', -i).slice(0, 7);
+      for (const c of f.categories) {
+        const jitter = c.fixed ? 1 : 0.85 + (hash(`${c.name}|${month}`) % 31) / 100;
+        const share = month === cur ? (c.fixed ? (day >= 5 ? 1 : 0) : day / days) : 1;
+        rows.push({ month, category: c.name, group: c.group || null, income: !!c.income, amount: Math.round(c.monthly * jitter * share * 100),
+          budgeted: c.budget == null ? null : Math.round(c.budget * 100), transactions: 1 });
+      }
+    }
+    return { budget: f.budget, currency: 'EUR', link: 'https://budget.example.org/', updated: now + 'T06:00:00',
+      rows, accounts: f.accounts.map((a) => ({ name: a.name, offbudget: !!a.offbudget, closed: !!a.closed, balance: Math.round(a.balance * 100), scheduled: Math.round((a.scheduled || 0) * 100) })) };
+  }
+}
+
+const hash = (s) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
 
 export class DemoSubscriptions {
   async list() {
