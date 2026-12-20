@@ -15,6 +15,7 @@ import { runNotify } from './notify.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { runInit } from './init.mjs';
+import { boxWire } from './box-wire.mjs';
 import { isDate } from './dates.mjs';
 import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
 
@@ -51,7 +52,7 @@ process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); thr
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -61,9 +62,13 @@ async function main(argv) {
 
   if (cmd === 'token') return console.log(crypto.randomBytes(32).toString('base64url'));
 
+  if (cmd === 'box-wire') { // internal: used by box/install.sh, not documented for people
+    await boxWire(positionals[1]);
+    return;
+  }
   if (cmd === 'init') {
     const demoTypes = demo ? [...new Set(JSON.parse(fs.readFileSync(new URL('../demo/household.json', import.meta.url), 'utf8')).documents.map((d) => d.type).filter(Boolean)), 'Divers'] : null; // + a name init does not know, to show how it is flagged
-    const r = await runInit({ opts: { out: values.out, yes: values.yes, force: values.force, paperlessUrl: values['paperless-url'], acceptWriteToken: values['accept-write-token'], demo }, demoTypes });
+    const r = await runInit({ opts: { out: values.out, yes: values.yes, force: values.force, paperlessUrl: values['paperless-url'], acceptWriteToken: values['accept-write-token'], extra: values.extra, noEnv: values['no-env'], demo }, demoTypes });
     if (r.needToken) process.exit(2);
     return;
   }

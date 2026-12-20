@@ -1,0 +1,124 @@
+# Hearthold box: the household applications and Hearthold, behind Caddy. Rendered values come from .env (written by
+# install.sh); images are pinned by digest in versions.lock. One compose « profile » per optional application.
+name: hearthold-box
+
+x-common: &common
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  logging:
+    options: { max-size: 5m, max-file: "2" }
+
+services:
+  caddy:
+    <<: *common
+    image: ${IMG_CADDY}
+    ports:
+      - "80:80"        # redirect to HTTPS (and ACME when a domain is used)
+      - "443:443"      # home page of the box
+      - "8443:8443"    # Paperless (without a domain)
+      - "8444:8444"    # Hearthold, MCP over HTTPS (without a domain)
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./home:/srv/home:ro
+      - ${DATA_DIR}/caddy:/data
+    depends_on:
+      hearthold: { condition: service_healthy }
+
+  paperless-db:
+    <<: *common
+    image: ${IMG_POSTGRES}
+    profiles: [paperless]
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD_FILE: /run/secrets/paperless_db_password
+    secrets: [paperless_db_password]
+    volumes:
+      - ${DATA_DIR}/paperless/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paperless -d paperless"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  paperless-redis:
+    <<: *common
+    image: ${IMG_REDIS}
+    profiles: [paperless]
+    volumes:
+      - ${DATA_DIR}/paperless/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  paperless-tika:
+    <<: *common
+    image: ${IMG_TIKA}
+    profiles: [paperless]
+
+  paperless-gotenberg:
+    <<: *common
+    image: ${IMG_GOTENBERG}
+    profiles: [paperless]
+    command: ["gotenberg", "--chromium-disable-javascript=true", "--chromium-allow-list=^file:///tmp/.*"]
+
+  paperless:
+    <<: *common
+    image: ${IMG_PAPERLESS}
+    profiles: [paperless]
+    depends_on:
+      paperless-db: { condition: service_healthy }
+      paperless-redis: { condition: service_healthy }
+      paperless-tika: { condition: service_started }
+      paperless-gotenberg: { condition: service_started }
+    environment:
+      PAPERLESS_REDIS: redis://paperless-redis:6379
+      PAPERLESS_DBHOST: paperless-db
+      PAPERLESS_DBPASS_FILE: /run/secrets/paperless_db_password
+      PAPERLESS_SECRET_KEY_FILE: /run/secrets/paperless_secret_key
+      PAPERLESS_URL: ${PAPERLESS_URL}
+      # PAPERLESS_URL alone limits the accepted Host to its name: Hearthold and the wiring call http://paperless:8000
+      PAPERLESS_ALLOWED_HOSTS: ${PAPERLESS_ALLOWED_HOSTS}
+      PAPERLESS_TIME_ZONE: ${TZ}
+      PAPERLESS_OCR_LANGUAGE: ${PAPERLESS_OCR_LANGUAGE}
+      PAPERLESS_TIKA_ENABLED: "1"
+      PAPERLESS_TIKA_ENDPOINT: http://paperless-tika:9998
+      PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://paperless-gotenberg:3000
+    secrets: [paperless_db_password, paperless_secret_key, paperless_admin_password]
+    volumes:
+      - ${DATA_DIR}/paperless/data:/usr/src/paperless/data
+      - ${DATA_DIR}/paperless/media:/usr/src/paperless/media
+      - ${DATA_DIR}/paperless/consume:/usr/src/paperless/consume
+      - ${DATA_DIR}/paperless/export:/usr/src/paperless/export
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-S", "--max-time", "2", "http://localhost:8000"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  hearthold:
+    <<: *common
+    image: ${IMG_HEARTHOLD}
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:size=64m"]
+    command: ["serve", "--http", "--config", "/config/hearthold.json"]
+    depends_on:
+      paperless: { condition: service_healthy, required: false }
+    environment:
+      HEARTHOLD_TOKEN_FILE: /run/secrets/hearthold_token
+      HEARTHOLD_PAPERLESS_TOKEN_FILE: /run/secrets/paperless_chat_ro
+    secrets: [hearthold_token, paperless_chat_ro]
+    volumes:
+      - ./hearthold/config:/config:ro
+      - ${DATA_DIR}/hearthold:/data
+
+secrets:
+  paperless_db_password: { file: ./secrets/paperless_db_password }
+  paperless_secret_key: { file: ./secrets/paperless_secret_key }
+  paperless_admin_password: { file: ./secrets/paperless_admin_password }
+  paperless_chat_ro: { file: ./secrets/paperless_chat_ro }
+  hearthold_token: { file: ./secrets/hearthold_token }

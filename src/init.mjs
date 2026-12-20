@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import { ENV_PREFIX, HOMEPAGE } from './meta.mjs';
+import { ENV_PREFIX, HOMEPAGE, NAME } from './meta.mjs';
 import { Policy } from './privacy.mjs';
 import { loadConfig } from './config.mjs';
 
@@ -12,10 +12,10 @@ const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 
 // Checked in this order: a name that matches a refused word is refused even if it also says « facture ».
 const RULES = [
-  ['deny', ['sante', 'medic', 'ordonnance', 'mutuelle soins', 'health', 'prescription', 'paie', 'salaire', 'payslip', 'salary', 'banque', 'bancaire', 'releve', 'bank', 'statement',
+  ['deny', ['sante', 'medic', 'ordonnance', 'mutuelle soins', 'health', 'prescription', 'paie', 'salaire', 'payslip', 'salary', 'banque', 'bancaire', 'releve', 'rib', 'bank', 'statement',
     'juridique', 'avocat', 'legal', 'lawyer', 'code', 'mot de passe', 'secret', 'password', 'recovery']],
   ['date_only', ['identite', 'passeport', 'permis', 'carte vitale', 'titre de sejour', 'identity', 'passport', 'driving', 'licence', 'license', 'id card']],
-  ['allow', ['facture', 'invoice', 'contrat', 'contract', 'attestation', 'certificat', 'certificate', 'courrier', 'lettre', 'letter', 'billet', 'reservation', 'ticket', 'booking',
+  ['allow', ['facture', 'invoice', 'contrat', 'contract', 'attestation', 'certificat', 'certificate', 'courrier', 'lettre', 'letter', 'quittance', 'receipt', 'billet', 'reservation', 'ticket', 'booking',
     'notice', 'manuel', 'manual', 'garantie', 'warranty', 'devis', 'quote', 'impot', 'tax', 'fiscal', 'assurance', 'insurance']],
 ];
 
@@ -101,6 +101,14 @@ export function buildFiles({ paperlessUrl, decisions, deadline = null, label = n
     '',
   ].join('\n');
   return { 'config/hearthold.json': JSON.stringify(config, null, 2) + '\n', 'config/privacy.json': JSON.stringify(privacy, null, 2) + '\n', '.env': env };
+}
+
+/** Objects merged key by key; anything else from `over` wins. */
+export function deepMerge(base, over) {
+  if (!over || typeof over !== 'object' || Array.isArray(over) || !base || typeof base !== 'object' || Array.isArray(base)) return over;
+  const out = { ...base };
+  for (const [k, v] of Object.entries(over)) if (!['__proto__', 'constructor', 'prototype'].includes(k)) out[k] = k in base ? deepMerge(base[k], v) : v;
+  return out;
 }
 
 /** Is `dir` inside a git work tree whose .gitignore does not ignore .env? */
@@ -238,6 +246,11 @@ export async function runInit({ opts = {}, env = process.env, input = process.st
     const out = opts.out || '.';
     const gw = gitWarning(out);
     if (gw) { warnings.push(gw); say(`WARNING: ${gw}`); }
+    if (opts.extra) { // the box adds the blocks of the applications it installed (public URLs, other sources)
+      const cfg = deepMerge(JSON.parse(files[`config/${NAME}.json`]), JSON.parse(fs.readFileSync(opts.extra, 'utf8')));
+      files[`config/${NAME}.json`] = JSON.stringify(cfg, null, 2) + '\n';
+    }
+    if (opts.noEnv) delete files['.env']; // the box keeps its secrets in files of its own
     const w = writeFiles(out, files, { force: opts.force });
     loadConfig({ file: path.join(out, 'config/hearthold.json'), env: { [ENV_PREFIX + 'PAPERLESS_TOKEN']: 'checked-by-init' } }); // and the whole configuration
     say('', `Configuration valid. Written: ${w.written.join(', ')}${w.backups.length ? ` (backups: ${w.backups.join(', ')})` : ''}.`);
