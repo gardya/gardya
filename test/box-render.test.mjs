@@ -8,10 +8,12 @@ import { spawnSync } from 'node:child_process';
 const SCRIPT = new URL('../box/install.sh', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const bash = spawnSync('bash', ['--version']);
 const skip = bash.error ? 'bash not available' : false;
+// Git Bash on Windows wants /c/... paths
+const tmp = (p) => (process.platform === 'win32' ? p.replace(/^([A-Za-z]):\\/, (_, d) => `/${d.toLowerCase()}/`).replace(/\\/g, '/') : p);
 
 function dryRun(...args) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'box-'));
-  const r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', dir, '--ip', '192.168.1.10', ...args], { encoding: 'utf8', env: { ...process.env, LANG: 'fr_FR.UTF-8' } });
+  const r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', ...args], { encoding: 'utf8', env: { ...process.env, LANG: 'fr_FR.UTF-8' } });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   return { dir, read, out: r.stdout };
@@ -32,8 +34,10 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   for (const f of ['.env', 'state.env', 'caddy/Caddyfile', 'home/index.html', 'hearthold/extra.json', 'compose.yaml']) for (const v of values) assert.ok(!read(f).includes(v), `no secret in ${f}`);
   if (process.platform !== 'win32') for (const s of secrets) assert.equal(fs.statSync(path.join(dir, 'secrets', s)).mode & 0o777, 0o600);
   const caddy = read('caddy/Caddyfile');
-  assert.match(caddy, /https:\/\/192\.168\.1\.10:8443 \{\n\ttls internal\n\treverse_proxy paperless:8000/);
-  assert.match(caddy, /https:\/\/192\.168\.1\.10:8444 \{\n\ttls internal\n\treverse_proxy hearthold:8765/);
+  assert.match(caddy, /^\(local_only\) \{\n\t@outside not remote_ip private_ranges\n\tabort @outside\n\}/m);
+  assert.match(caddy, /https:\/\/192\.168\.1\.10:8443 \{\n\timport local_only\n\ttls internal\n\treverse_proxy paperless:8000/);
+  assert.match(caddy, /https:\/\/192\.168\.1\.10:8444 \{\n\timport local_only\n\ttls internal\n\treverse_proxy hearthold:8765/);
+  assert.equal(caddy.match(/import local_only/g).length, 3, 'every site is local only');
   const home = read('home/index.html');
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8443"/);
   assert.match(home, /hearthold-box-root\.crt/);
@@ -46,11 +50,12 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
 test('dry run again: secrets kept; with a domain: Let\'s Encrypt names, no certificate help; English', { skip }, () => {
   const first = dryRun();
   const token = first.read('secrets/hearthold_token');
-  const r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', first.dir, '--ip', '192.168.1.10', '--domain', 'maison.example.org', '--lang', 'en'], { encoding: 'utf8' });
+  const r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(first.dir), '--ip', '192.168.1.10', '--domain', 'maison.example.org', '--lang', 'en'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(first.read('secrets/hearthold_token'), token, 'same secret on a re-run');
   const caddy = first.read('caddy/Caddyfile');
-  assert.match(caddy, /^paperless\.maison\.example\.org \{/m);
+  assert.match(caddy, /^paperless\.maison\.example\.org \{\n\timport local_only\n/m);
+  assert.equal(caddy.match(/import local_only/g).length, 3, 'local network only, even with a domain');
   assert.doesNotMatch(caddy, /tls internal/);
   assert.doesNotMatch(first.read('home/index.html'), /hearthold-box-root\.crt/);
   assert.match(first.read('.env'), /^PAPERLESS_OCR_LANGUAGE=eng$/m);
@@ -65,4 +70,30 @@ test('compose: every image comes from the lock file, every long-running service 
   const lock = fs.readFileSync(new URL('../box/versions.lock', import.meta.url), 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
   for (const l of lock) assert.match(l, /^[A-Z]+\s+\S+@sha256:[0-9a-f]{64}\s+# \S/, l);
   for (const svc of ['paperless-db', 'paperless-redis', 'paperless']) assert.match(compose.split(`\n  ${svc}:\n`)[1].split('\n  ')[0] + compose.split(`\n  ${svc}:\n`)[1], /healthcheck:/, svc);
+});
+
+test('--public opens every site to all, with a warning; malformed --ip, --domain and folders are refused', { skip }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'box-'));
+  const run = (...a) => spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), ...a], { encoding: 'utf8' });
+  let r = run('--ip', '192.168.1.10', '--domain', 'Maison.Example.org', '--public');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /--public: Paperless and Hearthold will answer anyone/);
+  const caddy = fs.readFileSync(path.join(dir, 'caddy/Caddyfile'), 'utf8');
+  assert.doesNotMatch(caddy, /local_only/);
+  assert.match(caddy, /^maison\.example\.org \{/m, 'domain lower-cased');
+  for (const [args, msg] of [[['--ip', '192.168.1.300'], /IPv4 address is expected/], [['--ip', '10.0.0.1"><script>'], /IPv4 address is expected/],
+    [['--ip', '192.168.1.10', '--domain', 'evil.org {\n}'], /domain name is expected/], [['--ip', '192.168.1.10', '--domain', 'localhost'], /domain name is expected/]]) {
+    r = run(...args);
+    assert.notEqual(r.status, 0, args.join(' '));
+    assert.match(r.stderr, msg);
+  }
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'box-'));
+  fs.writeFileSync(path.join(other, 'not-ours.txt'), 'x');
+  r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(other), '--ip', '192.168.1.10'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /already holds files not made by the box/);
+  r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', 'relative/dir', '--ip', '192.168.1.10'], { encoding: 'utf8' });
+  assert.match(r.stderr, /absolute path/);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(other, { recursive: true, force: true });
 });

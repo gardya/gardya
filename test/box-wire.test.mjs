@@ -42,15 +42,15 @@ const secretFile = (v) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-
 
 test('paperless: starter types and deadline fields, by language, idempotent', async () => {
   const p = paperless({ types: ['Facture'] });
-  const r = await wirePaperless({ url: 'http://paperless:8000', user: 'admin', passwordFile: secretFile('pw-admin'), lang: 'fr_FR.UTF-8', fetchImpl: p.fetch, wait: { delayMs: 0 } });
+  const r = await wirePaperless({ url: 'http://paperless:8000', adminTokenFile: secretFile('admintoken'), lang: 'fr_FR.UTF-8', fetchImpl: p.fetch, wait: { delayMs: 0 } });
   assert.equal(r.created, seedFor('fr').types.length - 1 + 2 + 1);
   assert.deepEqual(p.flows[0].actions, [{ type: 1, assign_view_users: [7] }], 'the read-only account sees new documents');
   assert.ok(p.types.includes('Fiche de paie') && p.types.includes('Quittance'));
   assert.deepEqual(p.fields, [{ name: 'Échéance', data_type: 'date' }, { name: 'Échéance – objet', data_type: 'string' }]);
-  const again = await wirePaperless({ url: 'http://paperless:8000', user: 'admin', passwordFile: secretFile('pw-admin'), lang: 'fr', fetchImpl: p.fetch, wait: { delayMs: 0 } });
+  const again = await wirePaperless({ url: 'http://paperless:8000', adminTokenFile: secretFile('admintoken'), lang: 'fr', fetchImpl: p.fetch, wait: { delayMs: 0 } });
   assert.equal(again.created, 0);
   assert.equal(seedFor('de_DE').deadline, 'Deadline', 'English unless French');
-  await assert.rejects(wirePaperless({ url: 'http://paperless:8000', user: 'admin', passwordFile: secretFile('wrong'), lang: 'fr', fetchImpl: p.fetch, wait: { delayMs: 0 } }), /refused the admin account/);
+  await assert.rejects(wirePaperless({ url: 'http://paperless:8000', adminTokenFile: secretFile('wrong'), lang: 'fr', fetchImpl: p.fetch, wait: { delayMs: 0 } }), /HTTP 401/);
 });
 
 test('the seeded types get the expected privacy proposals', () => {

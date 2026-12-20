@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end test of a real installation, run by CI on a fresh machine (as root):
 #   box/test/e2e.sh IMAGE
-# Installs, checks what a family would use, re-installs (idempotent), uninstalls (data kept), re-installs.
+# Installs, checks what a family would use, re-installs (idempotent), uninstalls (data kept), re-installs, purges.
 set -euo pipefail
 IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -58,6 +58,29 @@ ok "Hearthold MCP over HTTPS, payslips withheld"
 box status | grep -q '^paperless .*healthy' || fail "box status"
 ok "box status"
 
+# Local network only: a client from a public address (a Docker network in TEST-NET-3) is cut off by Caddy.
+docker network create --subnet 203.0.113.0/24 e2e-outside >/dev/null
+CADDY_ID=$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=caddy)
+docker network connect --ip 203.0.113.10 e2e-outside "$CADDY_ID"
+# Asked by its usual address (--resolve), so that only the source address differs from a family's request.
+out=$(docker run --rm --network e2e-outside --ip 203.0.113.20 curlimages/curl:8.11.1 -sk -o /dev/null -w '%{http_code}' \
+  --resolve "$IP:8443:203.0.113.10" "https://$IP:8443/api/" || true)
+case "$out" in 000) ;; *) fail "Paperless answered a client outside the local network ($out)" ;; esac
+out=$(docker run --rm --network e2e-outside --ip 203.0.113.20 curlimages/curl:8.11.1 -sk -o /dev/null -w '%{http_code}' \
+  --resolve "$IP:8444:203.0.113.10" -H 'Content-Type: application/json' -d '{}' "https://$IP:8444/mcp" || true)
+case "$out" in 000) ;; *) fail "Hearthold answered a client outside the local network ($out)" ;; esac
+docker network disconnect e2e-outside "$CADDY_ID"; docker network rm e2e-outside >/dev/null
+ok "clients outside the local network are cut off"
+
+# The Caddyfile written with a domain is valid for Caddy (not started: no certificate can be obtained in CI).
+DOM=$(mktemp -d)
+"$HERE/install.sh" --dry-run --install-dir "$DOM" --ip "$IP" --domain maison.example.org >/dev/null
+docker run --rm -v "$DOM/caddy:/etc/caddy:ro" "$(sed -n 's/^IMG_CADDY=//p' "$BOX/.env")" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 \
+  || fail "Caddyfile with a domain is not valid"
+grep -c 'import local_only' "$DOM/caddy/Caddyfile" | grep -qx 3 || fail "a site with a domain is not local only"
+rm -rf "$DOM"
+ok "Caddyfile with a domain: valid, local network only"
+
 # Re-run: same secrets, configuration kept.
 sum() { cat "$BOX"/secrets/* "$BOX/hearthold/config/privacy.json" | sha256sum; }
 before=$(sum)
@@ -74,4 +97,23 @@ ADMIN=$(cat "$BOX/secrets/paperless_admin_password")
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"username\":\"admin\",\"password\":\"$ADMIN\"}" "https://$IP:8443/api/token/")
 [ "$code" = 200 ] || fail "admin login after re-install ($code)"
 ok "uninstall keeps the data, re-install finds it"
+
+# Purge deletes only what the box made.
+echo keep > "$DATA_DIR/someone-elses-file.txt"
+echo nope | box uninstall --purge >/dev/null 2>&1 && fail "purge without the typed confirmation"
+[ -d "$DATA_DIR/paperless" ] || fail "purge without confirmation deleted data"
+[ -n "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box)" ] || fail "purge without confirmation stopped the box"
+echo supprimer | box uninstall --purge
+if [ -e "$DATA_DIR/paperless" ] || [ -e "$DATA_DIR/.hearthold-box" ]; then fail "purge left the box data"; fi
+[ -f "$DATA_DIR/someone-elses-file.txt" ] || fail "purge deleted a file the box did not make"
+[ ! -e "$BOX" ] || fail "purge left $BOX"
+ok "purge deletes the box's folders only"
+
+# A data folder that already holds other files: the box uses a subfolder, and its purge leaves the rest.
+mkdir -p /srv/nas && echo family > /srv/nas/photos.txt
+"$HERE/install.sh" --yes --lang fr --hearthold-image "$IMAGE" --data-dir /srv/nas >/dev/null
+grep -qx 'DATA_DIR=/srv/nas/hearthold-box' "$BOX/state.env" || fail "box files mixed with others in /srv/nas"
+echo supprimer | box uninstall --purge >/dev/null
+if [ ! -f /srv/nas/photos.txt ] || [ -e /srv/nas/hearthold-box ]; then fail "purge of a subfolder box"; fi
+ok "a non-empty --data-dir gets a subfolder, left clean by purge"
 echo "all good"

@@ -13,10 +13,10 @@ services:
     <<: *common
     image: ${IMG_CADDY}
     ports:
-      - "80:80"        # redirect to HTTPS (and ACME when a domain is used)
-      - "443:443"      # home page of the box
-      - "8443:8443"    # Paperless (without a domain)
-      - "8444:8444"    # Hearthold, MCP over HTTPS (without a domain)
+      - "0.0.0.0:80:80"        # IPv4 only: over IPv6, Docker's proxy would hide the client address from Caddy (local-only rule). Redirect to HTTPS (and ACME when a domain is used)
+      - "0.0.0.0:443:443"      # home page of the box
+      - "0.0.0.0:8443:8443"    # Paperless (without a domain)
+      - "0.0.0.0:8444:8444"    # Hearthold, MCP over HTTPS (without a domain)
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./home:/srv/home:ro

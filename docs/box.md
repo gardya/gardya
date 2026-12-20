@@ -32,7 +32,8 @@ L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
 6. affiche les adresses.
 
 Si les données sont sur le disque système et qu'il reste moins de 100 Go, l'installation propose les autres disques.
-`--data-dir` choisit le dossier directement.
+`--data-dir` choisit le dossier directement. Si ce dossier contient déjà autre chose, ou si c'est un disque entier, la box
+crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers avec les vôtres.
 
 Relancer `install.sh` ne casse rien : les secrets, les données et la configuration de Hearthold déjà présents sont gardés.
 
@@ -46,25 +47,34 @@ Sans domaine, tout passe par l'adresse de la machine sur le réseau local :
 | Paperless | `https://<adresse>:8443` |
 | Hearthold (MCP, pour l'assistant IA) | `https://<adresse>:8444/mcp` |
 
+**La box ne répond qu'au réseau local** : une connexion venant d'une adresse publique est coupée avant d'atteindre
+Paperless ou Hearthold, même si un port est ouvert sur la box internet. `--public` lève cette limite (avec un
+avertissement) : les mots de passe et les jetons restent alors la seule protection de vos papiers.
+
 Les certificats viennent d'une autorité propre à la box. La page d'accueil propose son certificat racine et explique
 comment l'installer une fois par appareil (Android, iPhone et iPad, Windows, macOS). Sans lui, les navigateurs préviennent
 que la connexion n'est pas privée.
 
 Avec un domaine (`--domain maison.example.org`), les adresses deviennent `https://maison.example.org`,
 `https://paperless.maison.example.org` et `https://hearthold.maison.example.org/mcp`, avec des certificats Let's Encrypt.
-Ces noms doivent pointer vers la box, et le port 80 doit être joignable.
+Ces noms doivent pointer vers la box, et le port 80 doit être joignable depuis Internet : **il sert seulement à obtenir les
+certificats** (et à rediriger vers HTTPS). Les applications restent limitées au réseau local, sauf avec `--public`.
+N'ouvrez pas le port 443 si vous n'avez pas choisi `--public` : il ne servirait à rien.
 
 ## Au quotidien
 
 ```sh
 box status                    # état, adresse et version de chaque application
-box secrets show paperless    # identifiant et mot de passe de l'administrateur
+box secrets show paperless    # identifiant et mot de passe de l'administrateur (celui de départ : le changer dans Paperless est possible, la réinstallation n'y touche pas)
 box secrets show hearthold    # jeton à donner à l'assistant IA
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
 sudo box uninstall            # tout retirer en gardant les données et les secrets
-sudo box uninstall --purge    # tout supprimer, données comprises (confirmation tapée)
+sudo box uninstall --purge    # supprimer aussi les papiers, réglages et secrets de la box (confirmation tapée)
 ```
+
+`--purge` n'efface que ce que la box a créé (les dossiers `paperless`, `caddy` et `hearthold` du dossier de données,
+marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). Elle refuse un dossier sans ce marqueur.
 
 ## Ce qui manque encore
 
