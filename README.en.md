@@ -61,6 +61,8 @@ The demo household has three fictional members, Camille, Dominique and their chi
 3. **Adapt the privacy file to your own Paperless document types.** It is the list of what the AI may see. Check it with `gardya check`.
 4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.md](docs/clients.md).
 
+**Wallos (optional).** Mount the folder holding `wallos.db` read-only (with the official Wallos image: the volume mounted on `/var/www/html/db`) and set the file path in `wallos.db`, e.g. `/wallos/wallos.db`. Gardya copies the database (and its journal) to a temporary folder before reading it: Wallos is never locked or modified, and no account is needed. Only active subscriptions are read.
+
 **Actual Budget (optional).** Mount the `user-files` folder of your Actual server read-only (the one holding `file-….blob` and `group-….sqlite`) and set `actual.files`. Gardya reads the budget as last uploaded, applies the changes synced since, computes the totals and deletes its copy: it never writes to Actual and needs no password. With several budgets, name one in `actual.budget`. End-to-end encrypted budgets are not supported. Tools: `spending_by_category` (spent and budgeted per category, month by month; sensitive categories or whole category groups merged into one masked line) and `account_balances` (only if `finances.balances` is enabled).
 
 **Several people at home (optional).** Each member can have their own token (`GARDYA_TOKEN_<ID>`): they only see their own papers, calendars, accounts, subscriptions and photos, plus what is marked as shared (a "Shared" tag, the family calendar, the joint account). Data assigned to nobody stays hidden from members by default, and the privacy rules still apply on top. The household token keeps seeing everything. When someone leaves, `gardya member report` lists what is theirs and `gardya member remove` prints the exit plan, without changing anything anywhere. See docs/membres.md (French).
@@ -68,6 +70,40 @@ The demo household has three fictional members, Camille, Dominique and their chi
 **Immich (optional).** Create an Immich API key with the `asset.read` permission **only**, put it in `GARDYA_IMMICH_API_KEY` and set `immich.url`. Tool `search_photos`: date, town and a link per photo; never an image, a caption, GPS coordinates or a file name. Immich's default search model only understands English, hence `immich.english_only: true` (the AI translates); set `false` with a multilingual model.
 
 **CalDAV calendars (optional).** Set `caldav.url` (the folder of your calendars, e.g. `https://cal.example.org/camille/`), `caldav.username` and the password in `GARDYA_CALDAV_PASSWORD`. Calendars are discovered; `caldav.calendars` narrows the list; recurring events are expanded by the server. Tool `upcoming_events` (private events only show as "busy", descriptions are never shared). **Read-only by default**: `caldav.write: true` plus `caldav.write_calendar` add `create_reminder`, which only adds one event at a time (never edits or deletes), at most 10 a day (`write_limit_per_day`, reset when Gardya restarts). Beware: a booby-trapped document read by the AI can push it to create reminders (prompt injection); the impact is bounded, see docs/confidentialite.md. Recurring events are expanded by the server: without `<C:expand>` support, only the first occurrence shows.
+
+**AI triage of new papers (optional).** `gardya triage` proposes a generic title, type, correspondent and deadline for the empty fields of new Paperless documents, with any OpenAI-compatible API (`llm.url`, `llm.model`, `GARDYA_LLM_KEY`; a local model works). Proposals only: `--apply` and `--undo` write to Paperless only with `triage.write: true` and a separate write token. Refused types, date-only types and secrets are never sent; daily caps on documents and tokens. Try it with a fake model, no network call: `node src/cli.mjs triage --demo`. See docs/triage.md (French).
+
+Phone calendar: subscribe to `https://your-host/calendar.ics?key=<GARDYA_CALENDAR_TOKEN>` (ICSx⁵ on Android, "Add Subscribed Calendar" on iPhone). Reminders depend on the kind of deadline: 90 days ahead for an ID document, 30 for a contract, 14 for a warranty…
+
+## Tools exposed to the AI
+
+| Tool | Purpose |
+|---|---|
+| `search_documents` | full-text search in allowed papers, with a masked excerpt |
+| `read_document` | text of an allowed document, masked and truncated |
+| `upcoming_deadlines` | deadlines from papers and subscription payments, overdue included |
+| `list_subscriptions` | active subscriptions, monthly cost, next payment, total |
+| `spending_by_category` | per month: spent and budgeted per category, income, remainder; sensitive categories or groups merged into one masked line |
+| `upcoming_events` | upcoming appointments and tasks (overdue first); private events only show as "busy" |
+| `search_photos` | photos and videos by description and dates: date, town, link; never an image, caption, GPS coordinates or file name |
+| `create_reminder` | adds a reminder to the calendar, **only if** `caldav.write` is enabled |
+| `account_balances` | account balances, **only if** `finances.balances` is enabled in the rules |
+| `privacy_rules` | the rules in force, so the AI can explain a refusal |
+
+## Security
+
+- **Zero runtime dependency**: Node.js and this repository, nothing else to audit.
+- HTTP: mandatory *Bearer* token (32 characters minimum, constant-time comparison), `Origin` header check (DNS rebinding protection), 64 KiB body limit, listens on `127.0.0.1` by default.
+- Image: non-root user, read-only filesystem possible, no Linux capability, base image pinned by digest. Every commit goes through gitleaks and Trivy.
+- Pagination links returned by Paperless cannot send requests to another host.
+
+Report a vulnerability: [SECURITY.md](SECURITY.md).
+
+## Roadmap
+
+- **0.1–0.4** (released): Paperless, Wallos, deadlines and privacy rules; Actual Budget, Immich, CalDAV; household members; AI triage of new papers.
+- **0.5**: guided setup (`gardya init`).
+- **Next**: a household box installed in one command (Gardya plus the apps it connects), then packages for existing platforms.
 
 ## License
 
