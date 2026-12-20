@@ -66,6 +66,8 @@ async function main(argv) {
     }
     if (cfg.household.members.length) for (const w of await ambiguities(sources)) console.log(`WARNING: ${w}`);
     console.log(`privacy: ${cfg.policy.sensitive.length} sensitive-content patterns active (misfiled payslips, bank statements, medical papers…)`);
+    if (cfg.policy.trusted.size) console.log(`WARNING: trusted_types ${[...cfg.policy.trusted].join(', ')}: sensitive content shared with the model on purpose; a local model is recommended`);
+    for (const t of cfg.policy.rules.documents.trusted_types.filter((x) => !cfg.policy.allowed.has(x))) console.log(`WARNING: trusted type "${t}" is not in allowed_types: it stays withheld`);
     console.log(cfg.triage.enabled ? `triage: on, model "${cfg.llm?.model ?? 'demo'}", documents without a type ${cfg.triage.untyped === 'send' ? 'SENT' : 'not sent'}, ${cfg.triage.max_docs_per_day} documents / ${cfg.triage.max_tokens_per_day} tokens a day` : 'triage: off');
     if (sources.finances) { // open the budget now, so that a wrong folder or budget name shows up before serving
       const s = await sources.finances.snapshot();

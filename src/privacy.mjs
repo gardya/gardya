@@ -37,6 +37,9 @@ export const DEFAULT_POLICY = {
     deadline_label_field: null,
     // Safety net for misfiled papers: a document of an allowed (or date-only) type whose title or text matches one of
     // these is withheld as if its type were confidential. Accents and case are ignored. Not a replacement for types.
+    // Types the household chose to share although sensitive (e.g. payslips): when also in allowed_types, sensitive_patterns
+    // do not apply to them. The net only catches misfiled papers, never an explicit choice.
+    trusted_types: [],
     sensitive_patterns: ["bulletin de (salaire|paie)", "fiche de paie", "releve (de compte|bancaire|de carte)", "releve d.identite bancaire", "ordonnance", "arret de travail", "compte[- ]rendu (medical|de consultation|operatoire|d.hospitalisation)", "resultats? d.analyses?", "certificat medical", "payslip", "pay ?stub", "salary statement", "bank statement", "account statement", "sick note", "medical (report|record|certificate)", "lab results?", "discharge summary"],
   },
   block_patterns: [
@@ -74,6 +77,9 @@ export class Policy {
     this.rules = p;
     this.allowed = new Set(p.documents.allowed_types);
     this.dateOnly = new Set(p.documents.date_only_types);
+    const tt = p.documents.trusted_types;
+    if (!Array.isArray(tt) || tt.some((s) => typeof s !== 'string')) throw new Error('privacy.documents.trusted_types: list of document type names');
+    this.trusted = new Set(tt.filter((t) => this.allowed.has(t))); // a trusted type that is not allowed changes nothing
     const sp = p.documents.sensitive_patterns;
     if (!Array.isArray(sp) || sp.some((s) => typeof s !== 'string' || s.length > 300)) throw new Error('privacy.documents.sensitive_patterns: list of patterns (300 characters max)');
     try { this.sensitive = sp.map((s) => new RegExp(foldName(s), 'i')); } catch (e) { throw new Error(`privacy.documents.sensitive_patterns: ${e.message}`); }
@@ -122,7 +128,7 @@ export class Policy {
     const base = type === null ? (this.rules.documents.untyped === 'allow' ? { show: true } : { show: false, reason: 'untyped' })
       : this.allowed.has(type) ? { show: true } : this.dateOnly.has(type) ? { show: false, dateOnly: true, reason: 'date-only type' } : { show: false, reason: 'type not allowed' };
     // A misfiled payslip or bank statement: tested on what we have of it (title, text or search excerpt).
-    if ((base.show || base.dateOnly) && this.isSensitive(`${text}\n${doc.highlight || ''}`)) return { show: false, sensitive: true, reason: 'sensitive content' };
+    if ((base.show || base.dateOnly) && !(base.show && this.trusted.has(type)) && this.isSensitive(`${text}\n${doc.highlight || ''}`)) return { show: false, sensitive: true, reason: 'sensitive content' };
     return base;
   }
 
@@ -160,7 +166,8 @@ export class Policy {
       untyped_documents: d.untyped === 'allow' ? 'shown' : 'withheld',
       date_only_types: [...this.dateOnly].map((t) => `${t}: only its title and deadline date, never its content`),
       blocked_whatever_the_type: 'documents whose title or text looks like recovery codes, backup codes or seed phrases',
-      withheld_by_content: `${this.sensitive.length} patterns (payslip, bank statement, medical papers…): a misfiled document that matches is withheld whatever its type`,
+      withheld_by_content: `${this.sensitive.length} patterns (payslip, bank statement, medical papers…): a misfiled document that matches is withheld whatever its type`
+        + (this.trusted.size ? `, except for the types shared on purpose: ${[...this.trusted].join(', ')}` : ''),
       masked_in_text: REDACTION_ORDER.filter((k) => this.rules.redact[k]),
       max_characters_per_document: this.rules.max_chars,
       budget: {

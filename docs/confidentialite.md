@@ -36,6 +36,17 @@ Limites :
 
 Le triage IA utilise la même liste avant tout envoi au modèle ; `triage.never_send` ne contient que ses ajouts (mots de passe, identifiants de connexion).
 
+## Poser des questions sur ses revenus
+
+« Je gagne combien ? » reste possible, de deux façons :
+
+1. **D'abord, sans aucun papier** : si Actual Budget est branché, `spending_by_category` donne déjà les revenus du mois (`income`, `income_by_category`), en totaux, sans fiche de paie, sans employeur, sans numéro de sécurité sociale.
+2. **Avec les fiches de paie**, si vous le décidez : mettez leur type dans `allowed_types` **et** dans `trusted_types`.
+   ```json
+   "documents": { "allowed_types": ["Facture", "Fiche de paie"], "trusted_types": ["Fiche de paie"] }
+   ```
+   Les documents de ce type ne passent plus par le filet `sensitive_patterns` (sinon le mot « bulletin de salaire » les refuserait). Les autres restent filtrés : une fiche de paie rangée en « Courrier » est toujours refusée. `gardya check` le signale : c'est du contenu sensible confié au modèle, un modèle local est préférable. Le masquage (IBAN, numéro de sécurité sociale…) et `block_patterns` s'appliquent toujours.
+
 ## Masquage
 
 ```json

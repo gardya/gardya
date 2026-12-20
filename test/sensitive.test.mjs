@@ -63,3 +63,18 @@ test('patterns: accents and case ignored, on the title, the text or the search e
   assert.throws(() => new Policy({ documents: { sensitive_patterns: ['('] } }), /sensitive_patterns/);
   assert.match(p.describe().withheld_by_content, /patterns/);
 });
+
+test('trusted_types: payslips shared on purpose are readable, a misfiled one stays withheld', async () => {
+  const cfg = loadConfig({ demo: true });
+  cfg.policy = new Policy({ ...cfg.privacy, documents: { ...cfg.privacy.documents, allowed_types: [...cfg.privacy.documents.allowed_types, 'Fiche de paie'], trusted_types: ['Fiche de paie'] } });
+  const app = buildApp(cfg, { log: () => {} });
+  const call = async (name, args) => app.tools.find((t) => t.name === name).run(args);
+  const read = await call('read_document', { id: 201 });
+  assert.match(read.text, /Net à payer/);
+  assert.match(read.text, /\[NIR\]/, 'still masked');
+  assert.match((await call('read_document', { id: 112 })).refused, /confidential/, 'the Courrier one is still caught');
+  const only = new Policy({ documents: { allowed_types: ['Courrier'], trusted_types: ['Fiche de paie'] } });
+  assert.equal(only.classify({ type: 'Fiche de paie', title: 'x', content: '' }).show, false, 'trusted but not allowed: still withheld');
+  assert.equal(only.trusted.size, 0);
+  assert.equal(new Policy({ documents: { allowed_types: ['Fiche de paie'], trusted_types: ['Fiche de paie'] } }).classify({ type: 'Fiche de paie', title: 'Codes de récupération', content: '' }).reason, 'secret', 'block_patterns still apply');
+});
