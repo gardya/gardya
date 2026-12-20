@@ -50,7 +50,12 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
   const cfg = { ...DEFAULTS, ...raw, http: { ...DEFAULTS.http, ...raw.http }, audit: { ...DEFAULTS.audit, ...raw.audit },
     calendar: { ...DEFAULTS.calendar, ...raw.calendar }, demo };
   if (typeof cfg.privacy === 'string') cfg.privacy = readJson(path.resolve(base, cfg.privacy));
-  if (demo && !file) cfg.privacy = readJson(new URL('../config/privacy.fr.json', import.meta.url));
+  if (demo && !file) {
+    cfg.privacy = readJson(new URL('../config/privacy.fr.json', import.meta.url));
+    const h = readJson(new URL('../demo/household.json', import.meta.url)); // the Martin family, to try the member features
+    cfg.members = h.members;
+    cfg.shared = h.shared;
+  }
   cfg.policy = new Policy(cfg.privacy);
   cfg.household = parseMembers(cfg.members, cfg.shared, cfg.members_unassigned);
 

@@ -124,3 +124,14 @@ test('demo budget: a hidden group masks all its categories, names included', asy
   assert.match(out.masked, /2 categories/);
   assert.ok(out.months[1].expenses_by_category.some((c) => c.category === 'Courses'));
 });
+
+test('demo: the Martin family members are defined, each with their own scope', async () => {
+  const cfg = loadConfig({ demo: true });
+  assert.deepEqual(cfg.household.members.map((m) => m.id), ['camille', 'dominique', 'sacha']);
+  const { principals } = buildApp(cfg, { log: () => {} });
+  const sacha = principals.find((p) => p.id === 'sacha');
+  const r = await call(sacha.server, 'search_documents', { query: 'billets train' });
+  assert.ok(JSON.parse(r.content[0].text).documents.some((d) => d.id === 105));
+  const c = await call(principals.find((p) => p.id === 'camille').server, 'search_documents', { query: 'billets train' });
+  assert.ok(!JSON.parse(c.content[0].text).documents.some((d) => d.id === 105));
+});

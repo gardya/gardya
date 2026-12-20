@@ -52,6 +52,8 @@ docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/gardya/gardya:0.2.0-alpha.1 serve
 
 The demo household deliberately contains a payslip, a bank statement, a medical letter, an ID card and recovery codes. Ask your AI for them: it will not get them. An English privacy profile is in `config/privacy.en.json`.
 
+The demo household has three fictional members, Camille, Dominique and their child Sacha: the demo also prints one token per member, which only sees their own data and what is shared. To see what is in someone's name, and the plan if they leave: `node src/cli.mjs member report sacha --demo`, then `member remove sacha --demo`.
+
 ## Install
 
 1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, tags, custom fields) and its API token.
