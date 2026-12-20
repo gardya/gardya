@@ -60,3 +60,19 @@ export class DemoSubscriptions {
       notes: s.notes || null, link: 'https://wallos.example.org/' }));
   }
 }
+
+/** Events and tasks of the fictional household, read-only (the demo never writes). */
+export class DemoCalendar {
+  constructor() { this.link = 'https://cal.example.org/'; this.write = false; }
+
+  async events(from, to) {
+    return load().calendar.events.map((e) => ({ calendar: e.calendar, title: e.title, date: rel(e.in_days), time: e.time || null,
+      end_date: e.end_in_days ? rel(e.end_in_days) : null, end_time: e.end_time || null, location: e.location || null, class: e.class || 'PUBLIC' }))
+      .filter((e) => (e.end_date ?? e.date) >= from && e.date < to);
+  }
+
+  async tasks() {
+    return load().calendar.tasks.map((t) => ({ calendar: t.calendar, title: t.title, due: rel(t.due_in_days), time: null, class: t.class || 'PUBLIC' }))
+      .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
+  }
+}

@@ -45,6 +45,8 @@ export const DEFAULT_POLICY = {
   reminders: { default_days: 7, by_type: {}, subscription_days: 3, monthly_subscriptions: false },
   // Budget figures (Actual): monthly totals per category only, never a transaction, a payee or a note.
   finances: { balances: false, hidden_categories: [], max_months: 12 },
+  // Calendars (CalDAV): titles and times; descriptions never. Private events and calendars show as « busy » only.
+  calendar: { private_calendars: [], show_location: false, max_days: 90 },
 };
 
 const MAX_SCAN = 200000; // never run the patterns on more text than this
@@ -78,9 +80,25 @@ export class Policy {
     if (!Array.isArray(f.hidden_categories) || f.hidden_categories.some((c) => typeof c !== 'string')) throw new Error('privacy.finances.hidden_categories must be a list of category names');
     if (!(Number.isInteger(f.max_months) && f.max_months >= 1 && f.max_months <= 24)) throw new Error('privacy.finances.max_months must be an integer in 1..24');
     this.hiddenCats = new Set(f.hidden_categories.map(foldName));
+    const c = p.calendar;
+    if (!Array.isArray(c.private_calendars) || c.private_calendars.some((x) => typeof x !== 'string')) throw new Error('privacy.calendar.private_calendars must be a list of calendar names');
+    if (typeof c.show_location !== 'boolean') throw new Error('privacy.calendar.show_location must be true or false');
+    if (!(Number.isInteger(c.max_days) && c.max_days >= 1 && c.max_days <= 400)) throw new Error('privacy.calendar.max_days must be an integer in 1..400');
+    this.privateCals = new Set(c.private_calendars.map(foldName));
   }
 
   /** Budget categories never shown on their own (merged into one masked line): listed by name, or by the name of their group. */
+  /**
+   * What may be shown of a calendar event or task: everything allowed, or only that the time is taken
+   * (private calendar, CLASS:PRIVATE or CONFIDENTIAL, or a title that looks like a secret).
+   */
+  classifyEvent(e) {
+    if (this.privateCals.has(foldName(e.calendar ?? ''))) return { busy: true, reason: 'private calendar' };
+    if (e.class === 'PRIVATE' || e.class === 'CONFIDENTIAL') return { busy: true, reason: 'private event' };
+    if (this.blockers.some((re) => re.test(e.title || ''))) return { busy: true, reason: 'secret' };
+    return { busy: false };
+  }
+
   hiddenCategory(name, group = null) {
     return [name, group].some((n) => n != null && this.hiddenCats.has(foldName(n)));
   }
@@ -132,6 +150,11 @@ export class Policy {
           ? `${this.rules.finances.hidden_categories.join(', ')} (categories or whole groups): merged into one masked line` : 'none',
         account_balances: this.rules.finances.balances ? 'shown' : 'withheld',
         max_months: this.rules.finances.max_months,
+      },
+      calendar: {
+        shown: 'date, time, title' + (this.rules.calendar.show_location ? ' and place' : '') + ' of events and tasks; descriptions and attendees never',
+        busy_only: ['events marked private or confidential', ...this.rules.calendar.private_calendars.map((c) => `calendar ${c}`)],
+        max_days_ahead: this.rules.calendar.max_days,
       },
     };
   }

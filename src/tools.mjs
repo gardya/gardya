@@ -1,13 +1,14 @@
 // The MCP tools. Each tool returns only what the privacy policy allows, and records an audit entry.
 import { clean } from './privacy.mjs';
-import { addDays, addMonths, today, nextOccurrence, monthlyCost } from './dates.mjs';
+import { addDays, addMonths, today, isDate, nextOccurrence, monthlyCost } from './dates.mjs';
 
 const MAX_RESULTS = 8;
 const MASKED = '(masked)';
 const UNCATEGORIZED = '(uncategorized)';
+const BUSY = 'Busy';
 const euros = (cents) => Math.round(cents) / 100;
 
-export function buildTools({ documents, subscriptions, finances, policy, audit }) {
+export function buildTools({ documents, subscriptions, finances, calendar, policy, audit }) {
   const tools = [];
 
   const doc = (d) => ({ id: d.id, title: d.title, type: d.type ?? 'untyped', correspondent: d.correspondent, date: d.created,
@@ -146,6 +147,70 @@ export function buildTools({ documents, subscriptions, finances, policy, audit }
           audit.record({ tool: 'account_balances', args: {}, shown: [`${accounts.length} accounts`] });
           return { budget: snap.budget, currency: snap.currency, data_as_of: snap.updated, accounts,
             total_on_budget: euros(snap.accounts.filter((a) => !a.closed && !a.offbudget).reduce((s, a) => s + a.balance, 0)) };
+        },
+      });
+    }
+  }
+
+  if (calendar) {
+    const cal = policy.rules.calendar;
+    const show = (e) => {
+      const c = policy.classifyEvent(e);
+      if (c.busy) return { busy: true, title: BUSY };
+      return { title: policy.redact(e.title, 200), location: cal.show_location && e.location ? policy.redact(e.location, 200) : undefined };
+    };
+    tools.push({
+      name: 'upcoming_events',
+      title: 'Upcoming events and tasks',
+      description: 'Household calendars (CalDAV): appointments and events in the coming days, with date, time and title, plus open tasks '
+        + '(overdue ones first). Descriptions and attendees are never shared; private events only show as "busy".',
+      inputSchema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: cal.max_days, description: `How many days ahead, today included (default 14, at most ${cal.max_days})` } }, additionalProperties: false },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      async run({ days = 14 } = {}) {
+        const n = Math.min(Math.max(Number.isInteger(days) ? days : 14, 1), cal.max_days);
+        const from = today(), to = addDays(from, n);
+        const [events, tasks] = await Promise.all([calendar.events(from, to), calendar.tasks()]);
+        let busy = 0;
+        const ev = events.map((e) => { const v = show(e); if (v.busy) busy++; return { date: e.date, time: e.time ?? undefined, end_date: e.end_date ?? undefined, end_time: e.end_time ?? undefined, ...v, calendar: e.calendar }; });
+        const tk = tasks.filter((t) => !t.due || t.due < to).map((t) => { const v = show(t); if (v.busy) busy++; return { due: t.due, time: t.time ?? undefined, overdue: t.due && t.due < from ? true : undefined, ...v, calendar: t.calendar }; });
+        audit.record({ tool: 'upcoming_events', args: { days: n }, shown: [`${ev.length} events`, `${tk.length} tasks`], withheld: busy ? [`${busy} busy only`] : [] });
+        return { from, to, events: ev, tasks: tk, link: calendar.link || undefined };
+      },
+    });
+
+    if (calendar.write) {
+      tools.push({
+        name: 'create_reminder',
+        title: 'Add a reminder to the calendar',
+        description: 'Add ONE event with an alarm to the household calendar, e.g. "renew the passport" on a given date. Only when the user asks for it. '
+          + 'All-day unless a time is given. It never changes or deletes existing events; the number of reminders per day is limited.',
+        inputSchema: { type: 'object', properties: {
+          title: { type: 'string', minLength: 1, maxLength: 200, description: 'What to remember, short' },
+          date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Day of the event, YYYY-MM-DD' },
+          time: { type: 'string', pattern: '^\\d{2}:\\d{2}$', description: 'Start time HH:MM (local); omit for an all-day reminder' },
+          duration_minutes: { type: 'integer', minimum: 5, maximum: 720, description: 'For a timed event (default 30)' },
+          remind_days_before: { type: 'integer', minimum: 0, maximum: 365, description: 'Alarm this many days before (default: the same day)' },
+          note: { type: 'string', maxLength: 500, description: 'Optional details' },
+        }, required: ['title', 'date'], additionalProperties: false },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        async run({ title, date, time, duration_minutes = 30, remind_days_before = 0, note } = {}) {
+          const t = clean(title, 200);
+          if (!t) throw new UserError('title is empty');
+          if (!isDate(date)) throw new UserError('date must look like 2027-03-15');
+          if (date < today() || date > addDays(today(), 730)) throw new UserError('date must be between today and two years from now');
+          if (time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(time))) throw new UserError('time must look like 14:30');
+          if (!Number.isInteger(duration_minutes) || duration_minutes < 5 || duration_minutes > 720) throw new UserError('duration_minutes must be 5..720');
+          if (!Number.isInteger(remind_days_before) || remind_days_before < 0 || remind_days_before > 365) throw new UserError('remind_days_before must be 0..365');
+          const n = note === undefined ? undefined : clean(note, 500);
+          try {
+            const r = await calendar.createReminder({ title: t, date, time, minutes: duration_minutes, remindDays: remind_days_before, note: n });
+            audit.record({ tool: 'create_reminder', args: { title: t, date, time }, shown: [r.uid] });
+            return { created: true, calendar: r.calendar, title: t, date, time: time ?? null, remind_days_before, link: calendar.link || undefined };
+          } catch (e) {
+            audit.record({ tool: 'create_reminder', args: { title: t, date, time }, error: e.message });
+            if (/per day|write_calendar|disabled/.test(e.message)) throw new UserError(e.message.replace(/^CalDAV: /, ''));
+            throw e;
+          }
         },
       });
     }

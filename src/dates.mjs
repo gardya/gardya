@@ -1,7 +1,7 @@
 // Calendar dates as YYYY-MM-DD strings, computed in UTC so that no time zone shifts a day.
 export const iso = (d) => d.toISOString().slice(0, 10);
 export const today = () => iso(new Date());
-export const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z'));
+export const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z')) && iso(new Date(s + 'T00:00:00Z')) === s;
 export const addDays = (s, n) => iso(new Date(Date.parse(s + 'T00:00:00Z') + n * 864e5));
 
 /** Add months, clamping to the end of the month (31 Jan + 1 month = 28/29 Feb). */

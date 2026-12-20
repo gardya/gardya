@@ -60,5 +60,20 @@
       {"name": "Loisirs", "group": "Plaisir", "monthly": -143.0, "budget": 150.0},
       {"name": null, "monthly": -23.5}
     ]
+  },
+  "calendar": {
+    "events": [
+      {"title": "Réunion parents-profs", "in_days": 2, "time": "18:30", "end_time": "19:30", "calendar": "Famille", "location": "École Jean Moulin"},
+      {"title": "Dentiste Sacha", "in_days": 5, "time": "09:15", "end_time": "09:45", "calendar": "Famille", "location": "Cabinet du Parc"},
+      {"title": "Séance chez la psychologue", "in_days": 6, "time": "17:00", "end_time": "18:00", "calendar": "Camille", "class": "PRIVATE", "location": "8 rue Sully"},
+      {"title": "Week-end à Annecy", "in_days": 9, "end_in_days": 11, "calendar": "Famille"},
+      {"title": "Passage du chauffagiste", "in_days": 13, "time": "08:00", "end_time": "10:00", "calendar": "Maison"},
+      {"title": "Anniversaire de mamie", "in_days": 24, "calendar": "Famille"}
+    ],
+    "tasks": [
+      {"title": "Renvoyer le formulaire de la CAF", "due_in_days": -3, "calendar": "Maison"},
+      {"title": "Résilier l'ancienne assurance auto", "due_in_days": 8, "calendar": "Maison"},
+      {"title": "Trier les factures de l'année", "calendar": "Maison"}
+    ]
   }
 }
