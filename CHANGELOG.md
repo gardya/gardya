@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+- Membres du foyer : un jeton par membre (`GARDYA_TOKEN_<ID>`), chaque source réduite à son périmètre (tags ou propriétaire Paperless, agendas, comptes Actual, payeur Wallos, propriétaire Immich) **avant** les règles de confidentialité. Les données attribuées à personne sont masquées par défaut (`members_unassigned`), le commun est explicite (`shared`). Flux `calendar.ics` par membre (`GARDYA_CALENDAR_TOKEN_<ID>`), facultatif. Le jeton du foyer voit tout, comme avant. Identifiants validés, jetons de 32 caractères au moins, tous différents. Auteur de chaque appel dans l'audit. `serve --stdio --member <id>`. Famille Martin fictive dans la démo.
+
 ## [0.2.0-alpha.1] - 2026-12-20
 
 Trois nouvelles sources : le budget, les agendas et les photos, avec les mêmes garanties : lecture seule par défaut, confidentialité appliquée dans le code, zéro dépendance.

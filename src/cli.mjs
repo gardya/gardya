@@ -5,13 +5,14 @@ import { parseArgs } from 'node:util';
 import { loadConfig, secret } from './config.mjs';
 import { buildApp } from './app.mjs';
 import { createHttpServer } from './http.mjs';
+import { envSuffix, ambiguities } from './members.mjs';
 import { serveStdio } from './stdio.mjs';
 import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
 
 const HELP = `${NAME} ${VERSION} — household data for your AI assistant, with privacy rules enforced in code.
 
 Usage:
-  ${NAME} serve --stdio [--config FILE | --demo]   MCP over stdin/stdout (Claude Desktop, local clients)
+  ${NAME} serve --stdio [--config FILE | --demo] [--member ID]   MCP over stdin/stdout (Claude Desktop, local clients)
   ${NAME} serve --http  [--config FILE | --demo]   MCP over HTTP on /mcp, plus /calendar.ics and /health
   ${NAME} check --config FILE                      validate the configuration and the privacy rules
   ${NAME} audit [N] --config FILE                  show the last N audit entries (default 20)
@@ -21,6 +22,8 @@ Secrets (environment, or NAME_FILE pointing to a file):
   ${ENV_PREFIX}TOKEN             bearer token for /mcp (32+ characters)
   ${ENV_PREFIX}CALENDAR_TOKEN    key for /calendar.ics?key=… (optional, enables the feed)
   ${ENV_PREFIX}PAPERLESS_TOKEN   Paperless API token of a read-only user
+  ${ENV_PREFIX}TOKEN_<ID>        bearer token of a household member (see docs/membres.md)
+  ${ENV_PREFIX}CALENDAR_TOKEN_<ID>  calendar key of a member (optional; their own deadlines only)
 
 Docs: ${HOMEPAGE}`;
 
@@ -28,7 +31,7 @@ const log = (m) => process.stderr.write(`[${NAME}] ${m}\n`);
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -43,6 +46,12 @@ async function main(argv) {
   if (cmd === 'check') {
     const { tools, sources } = buildApp(cfg, { log });
     console.log(`configuration OK — tools: ${tools.map((t) => t.name).join(', ')}`);
+    for (const m of cfg.household.members) {
+      const t = secret('TOKEN' + envSuffix(m.id));
+      console.log(`member ${m.id} (${m.name}): token ${!t ? `missing (${ENV_PREFIX}TOKEN${envSuffix(m.id)}): not served over HTTP` : t.length < 32 ? 'TOO SHORT (32 characters minimum)' : 'set'}`
+        + `, calendar ${secret('CALENDAR_TOKEN' + envSuffix(m.id)) ? 'set' : 'off'}; data assigned to nobody: ${cfg.household.unassigned}`);
+    }
+    if (cfg.household.members.length) for (const w of await ambiguities(sources)) console.log(`WARNING: ${w}`);
     if (sources.finances) { // open the budget now, so that a wrong folder or budget name shows up before serving
       const s = await sources.finances.snapshot();
       console.log(`budget OK — "${s.budget}", data as of ${s.updated || 'unknown'}, ${new Set(s.rows.map((r) => r.month)).size} months`);
@@ -58,16 +67,26 @@ async function main(argv) {
   }
   if (cmd !== 'serve') { console.error(HELP); process.exit(2); }
 
-  const { server, sources } = buildApp(cfg, { log });
+  const { server, sources, principals } = buildApp(cfg, { log });
   if (values.stdio || !values.http) {
-    serveStdio(server);
-    log(`${VERSION} ready on stdio${demo ? ' (demo household)' : ''}`);
+    const who = values.member ? principals.find((p) => p.id === values.member) : principals[0];
+    if (!who) throw new Error(`unknown member: ${values.member}`);
+    serveStdio(who.server);
+    log(`${VERSION} ready on stdio${demo ? ' (demo household)' : ''}${who.id ? ` for member ${who.id}` : ''}`);
     return;
   }
+  if (values.member) throw new Error('--member is for --stdio; over HTTP each member uses their own token');
   let token = secret('TOKEN');
   if (!token && demo) { token = crypto.randomBytes(32).toString('base64url'); log(`demo access token: ${token}`); }
-  const calendarToken = secret('CALENDAR_TOKEN') || (demo ? token : '');
-  const srv = createHttpServer({ server, token, calendarToken, sources, cfg, log });
+  let calendarToken = secret('CALENDAR_TOKEN');
+  if (!calendarToken && demo) { calendarToken = crypto.randomBytes(32).toString('base64url'); log(`demo calendar key: /calendar.ics?key=${calendarToken}`); }
+  const members = [];
+  for (const p of principals.slice(1)) {
+    const t = secret('TOKEN' + envSuffix(p.id));
+    if (!t) { log(`member ${p.id}: no ${ENV_PREFIX}TOKEN${envSuffix(p.id)}, not served over HTTP`); continue; }
+    members.push({ id: p.id, server: p.server, sources: p.sources, token: t, calendarToken: secret('CALENDAR_TOKEN' + envSuffix(p.id)) || null });
+  }
+  const srv = createHttpServer({ server, token, calendarToken, sources, members, cfg, log });
   srv.listen(cfg.http.port, cfg.http.host, () => log(`${VERSION} ready on http://${cfg.http.host}:${cfg.http.port}/mcp${demo ? ' (demo household)' : ''}`));
   const stop = () => srv.close(() => process.exit(0));
   process.on('SIGTERM', stop);

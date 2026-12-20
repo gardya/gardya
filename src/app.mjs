@@ -2,6 +2,7 @@
 import { Audit } from './audit.mjs';
 import { buildTools } from './tools.mjs';
 import { McpServer } from './mcp.mjs';
+import { scopeSources } from './members.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { Wallos } from './connectors/wallos.mjs';
 import { Actual } from './connectors/actual.mjs';
@@ -18,7 +19,14 @@ export function buildApp(cfg, { log = (m) => process.stderr.write(m + '\n'), fet
   const photos = cfg.demo ? new DemoPhotos() : cfg.immich ? new Immich(cfg.immich, fetchImpl) : null;
   const englishOnly = cfg.demo ? false : cfg.immich?.english_only ?? true;
   const audit = new Audit(cfg.audit.file, policy);
-  const tools = buildTools({ documents, subscriptions, finances, calendar, photos, englishOnly, policy, audit });
-  const server = new McpServer(tools, { log });
-  return { server, audit, tools, sources: { documents, subscriptions, finances, calendar, photos, policy } };
+  const all = { documents, subscriptions, finances, calendar, photos, policy };
+  // One MCP server per caller: the household (everything) and each member (their scope, then the privacy rules).
+  const principal = (id) => {
+    const sources = id ? scopeSources(all, cfg.household, id, { log }) : all;
+    const tools = buildTools({ ...sources, englishOnly, policy, audit: audit.forClient(id || 'household') });
+    return { id, sources, tools, server: new McpServer(tools, { log }) };
+  };
+  const household = principal(null);
+  const members = (cfg.household?.members || []).map((m) => principal(m.id));
+  return { server: household.server, audit, tools: household.tools, sources: household.sources, principals: [household, ...members] };
 }

@@ -22,6 +22,11 @@ export class Audit {
     return entry;
   }
 
+  /** The same log, with every entry marked with who called (a member id, or « household »). */
+  forClient(client) {
+    return { record: (e) => this.record({ ...e, client }), tail: (n) => this.tail(n) };
+  }
+
   /** Last n entries, newest last. */
   tail(n = 20) {
     if (!this.file || !fs.existsSync(this.file)) return [];

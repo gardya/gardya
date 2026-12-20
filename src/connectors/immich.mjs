@@ -22,6 +22,7 @@ export class Immich {
     const j = await r.json();
     return (j.assets?.items || []).map((a) => ({
       id: String(a.id),
+      owner: a.ownerId ? String(a.ownerId) : null, // Immich user id, used to scope members, never shown
       type: a.type === 'VIDEO' ? 'video' : 'photo',
       // localDateTime is the wall-clock time where the picture was taken, written as if it were UTC
       taken: String(a.localDateTime || a.fileCreatedAt || '').slice(0, 16).replace('T', ' ') || null,

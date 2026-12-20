@@ -54,12 +54,14 @@ The demo household deliberately contains a payslip, a bank statement, a medical 
 
 ## Install
 
-1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, custom fields) and its API token.
+1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, tags, custom fields) and its API token.
 2. Copy `config/gardya.example.json` to `config/gardya.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/gardya/gardya:0.2.0-alpha.1 token` makes tokens).
 3. **Adapt the privacy file to your own Paperless document types.** It is the list of what the AI may see. Check it with `gardya check`.
 4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.md](docs/clients.md).
 
 **Actual Budget (optional).** Mount the `user-files` folder of your Actual server read-only (the one holding `file-….blob` and `group-….sqlite`) and set `actual.files`. Gardya reads the budget as last uploaded, applies the changes synced since, computes the totals and deletes its copy: it never writes to Actual and needs no password. With several budgets, name one in `actual.budget`. End-to-end encrypted budgets are not supported. Tools: `spending_by_category` (spent and budgeted per category, month by month; sensitive categories or whole category groups merged into one masked line) and `account_balances` (only if `finances.balances` is enabled).
+
+**Several people at home (optional).** Each member can have their own token (`GARDYA_TOKEN_<ID>`): they only see their own papers, calendars, accounts, subscriptions and photos, plus what is marked as shared (a "Shared" tag, the family calendar, the joint account). Data assigned to nobody stays hidden from members by default, and the privacy rules still apply on top. The household token keeps seeing everything. See docs/membres.md (French).
 
 **Immich (optional).** Create an Immich API key with the `asset.read` permission **only**, put it in `GARDYA_IMMICH_API_KEY` and set `immich.url`. Tool `search_photos`: date, town and a link per photo; never an image, a caption, GPS coordinates or a file name. Immich's default search model only understands English, hence `immich.english_only: true` (the AI translates); set `false` with a multilingual model.
 
