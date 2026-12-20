@@ -12,12 +12,17 @@ usage() {
 box status                     health, address and version of each application
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
-box secrets show APP           show a password or token (paperless, hearthold), on this terminal only
+box secrets show APP           show a password or token (paperless, hearthold, agenda, budget), on this terminal only
 box uninstall [--purge]        remove the box; keeps the data and secrets unless --purge
 EOF
 }
 
-url_of() { case "$1" in caddy) echo "$URL_HOME" ;; paperless) echo "$URL_PAPERLESS" ;; hearthold) echo "$URL_HEARTHOLD" ;; *) echo "" ;; esac; }
+url_of() {
+  case "$1" in
+    caddy) echo "$URL_HOME" ;; paperless) echo "$URL_PAPERLESS" ;; hearthold) echo "$URL_HEARTHOLD" ;;
+    radicale) echo "${URL_RADICALE:-}" ;; actual) echo "${URL_ACTUAL:-}" ;; wallos) echo "${URL_WALLOS:-}" ;; *) echo "" ;;
+  esac
+}
 
 status() {
   printf '%-22s %-10s %-34s %s\n' SERVICE STATE ADDRESS VERSION
@@ -31,7 +36,9 @@ secrets_show() {
   case "${1:-}" in
     paperless) printf 'Paperless %s\n  user: admin\n  password: %s\n' "$URL_PAPERLESS" "$(cat "$BOX_DIR/secrets/paperless_admin_password")" ;;
     hearthold) printf 'Hearthold %s\n  token (Authorization: Bearer …): %s\n' "$URL_HEARTHOLD" "$(cat "$BOX_DIR/secrets/hearthold_token")" ;;
-    *) echo "box secrets show paperless|hearthold" >&2; exit 2 ;;
+    agenda) printf 'Calendars %s (DAVx5 on Android: « Login with URL and user name »)\n  user: %s\n  password: %s\n' "${URL_RADICALE:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/radicale_family_password")" ;;
+    budget) printf 'Budget (Actual) %s\n  server password: %s\n' "${URL_ACTUAL:-}" "$(cat "$BOX_DIR/secrets/actual_password")" ;;
+    *) echo "box secrets show paperless|hearthold|agenda|budget" >&2; exit 2 ;;
   esac
 }
 
@@ -44,14 +51,14 @@ uninstall() {
     [ -e "$DATA_DIR/.hearthold-box" ] || { echo "refused: $DATA_DIR has no .hearthold-box mark, nothing deleted (delete it yourself if you are sure)" >&2; exit 1; }
     if command -v mountpoint >/dev/null && mountpoint -q "$DATA_DIR"; then echo "refused: $DATA_DIR is a mount point" >&2; exit 1; fi
     if [ ! -e "$BOX_DIR/state.env" ] || [ "$BOX_DIR" = / ]; then echo "refused: $BOX_DIR is not a box folder" >&2; exit 1; fi
-    printf 'This DELETES the papers, settings and secrets of the box (%s/paperless, caddy, hearthold and %s). Type « supprimer » to confirm: ' "$DATA_DIR" "$BOX_DIR"
+    printf 'This DELETES the papers, calendars, budget, subscriptions, settings and secrets of the box (in %s and %s). Type « supprimer » to confirm: ' "$DATA_DIR" "$BOX_DIR"
     local a; read -r a || a=""
     [ "$a" = supprimer ] || { echo "nothing deleted"; exit 1; }
     compose down --remove-orphans
     rm -f /usr/local/bin/box
-    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/.hearthold-box"
+    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
-    rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold"
+    rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale"
     rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log"
     rmdir -- "$BOX_DIR" 2>/dev/null || echo "kept $BOX_DIR: it holds other files"
     echo "box and data deleted"

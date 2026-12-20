@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { wirePaperless, seedFor, waitFor } from '../src/box-wire.mjs';
+import { wirePaperless, wireRadicale, wireActual, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
 import { classifyType, deepMerge, runInit } from '../src/init.mjs';
 import { Readable, Writable } from 'node:stream';
 
@@ -87,4 +87,51 @@ test('init --extra merges the box blocks, --no-env writes no environment file', 
   assert.ok(privacy.documents.allowed_types.includes('Quittance') && !privacy.documents.allowed_types.includes('Fiche de paie'));
   assert.equal(privacy.documents.deadline_field, 'Échéance');
   fs.rmSync(out, { recursive: true, force: true });
+});
+
+test('radicale: a calendar for the household account, only if it has none', async () => {
+  const calls = [];
+  let hasCal = false;
+  const fetchImpl = async (url, o = {}) => {
+    calls.push(`${o.method || 'GET'} ${new URL(url).pathname}`);
+    if (o.method === 'PROPFIND') {
+      if (o.headers.Authorization !== 'Basic ' + Buffer.from('famille:pw-cal').toString('base64')) return { status: 401, text: async () => '' };
+      return { status: 207, text: async () => `<multistatus><response><href>/famille/</href><resourcetype><collection/></resourcetype></response>${hasCal ? '<response><resourcetype><collection/><C:calendar/></resourcetype></response>' : ''}</multistatus>` };
+    }
+    if (o.method === 'MKCALENDAR') { hasCal = true; assert.match(o.body, /<D:displayname>Famille<\/D:displayname>/); return { status: 201 }; }
+    return { status: 200 };
+  };
+  const args = { url: 'http://radicale:5232', user: 'famille', passwordFile: secretFile('pw-cal'), lang: 'fr', fetchImpl, wait: { delayMs: 0 } };
+  assert.equal((await wireRadicale(args)).created, 1);
+  assert.ok(calls.includes('MKCALENDAR /famille/famille/'));
+  assert.equal((await wireRadicale(args)).created, 0, 'idempotent');
+  await assert.rejects(wireRadicale({ ...args, passwordFile: secretFile('wrong') }), /refused the household account \(HTTP 401\)/);
+});
+
+test('actual: the server password is set once, by the box', async () => {
+  let boot = false, sent = null;
+  const fetchImpl = async (url, o = {}) => {
+    const p = new URL(url).pathname;
+    if (p === '/account/needs-bootstrap') return { ok: true, json: async () => ({ status: 'ok', data: { bootstrapped: boot } }) };
+    if (p === '/account/bootstrap') { sent = JSON.parse(o.body).password; boot = true; return { ok: true, status: 200, json: async () => ({ status: 'ok', data: {} }) }; }
+    return { status: 200 };
+  };
+  const args = { url: 'http://actual:5006', passwordFile: secretFile('pw-actual'), fetchImpl, wait: { delayMs: 0 } };
+  assert.equal((await wireActual(args)).created, 1);
+  assert.equal(sent, 'pw-actual');
+  assert.equal((await wireActual(args)).created, 0, 'never changed afterwards');
+});
+
+test('config: blocks of applications installed later are added, the rest is left as it is', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bxc-'));
+  const cfg = path.join(d, 'hearthold.json'), extra = path.join(d, 'extra.json');
+  fs.writeFileSync(cfg, JSON.stringify({ paperless: { url: 'http://paperless:8000', public_url: 'https://mine.example.org' }, triage: { enabled: true } }));
+  fs.writeFileSync(extra, JSON.stringify({ paperless: { public_url: 'https://other' }, caldav: { url: 'http://radicale:5232/famille/' }, __proto__: { x: 1 } }));
+  assert.deepEqual(mergeMissing({ configFile: cfg, extraFile: extra }).added, ['caldav']);
+  const out = JSON.parse(fs.readFileSync(cfg, 'utf8'));
+  assert.equal(out.paperless.public_url, 'https://mine.example.org', 'existing blocks untouched');
+  assert.equal(out.triage.enabled, true);
+  assert.equal(out.caldav.url, 'http://radicale:5232/famille/');
+  assert.deepEqual(mergeMissing({ configFile: cfg, extraFile: extra }).added, []);
+  fs.rmSync(d, { recursive: true, force: true });
 });

@@ -56,6 +56,43 @@ code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H 'Content-Type: appli
 [ "$code" = 401 ] || fail "MCP without token answered $code"
 ok "Hearthold MCP over HTTPS, payslips withheld"
 
+# Calendars, budget and subscriptions, as a family would use them, then read by Hearthold.
+mcp() { curl -fsS "${CA[@]}" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" "https://$IP:8444/mcp"; }
+CALPW=$(cat "$BOX/secrets/radicale_family_password")
+DAY=$(date -u -d tomorrow +%Y%m%d)
+EVENT="BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//e2e//EN
+BEGIN:VEVENT
+UID:e2e-rdv@hearthold
+DTSTAMP:${DAY}T080000Z
+DTSTART:${DAY}T090000Z
+DTEND:${DAY}T100000Z
+SUMMARY:Rendez-vous e2e
+END:VEVENT
+END:VCALENDAR"
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -u "famille:$CALPW" -X PUT -H 'Content-Type: text/calendar' --data-binary "$EVENT" "https://$IP:8445/famille/famille/e2e.ics")
+[ "$code" = 201 ] || fail "the household account cannot add an event ($code)"
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -u "hearthold:$(cat "$BOX/secrets/radicale_hearthold_password")" -X PUT -H 'Content-Type: text/calendar' --data-binary "$EVENT" "https://$IP:8445/famille/famille/e2e2.ics")
+[ "$code" = 403 ] || fail "the Hearthold calendar account can write ($code)"
+events=$(mcp upcoming_events '{"days":7}')
+echo "$events" | grep -q 'Rendez-vous e2e' || fail "Hearthold does not see the event: $events"
+ok "calendars: the family adds, Hearthold reads (and cannot write)"
+
+ACTPW=$(cat "$BOX/secrets/actual_password")
+curl -fsS "${CA[@]}" -H 'Content-Type: application/json' -d "{\"loginMethod\":\"password\",\"password\":\"$ACTPW\"}" "https://$IP:8446/account/login" | grep -q '"token"' \
+  || fail "Actual does not accept the server password set by the box"
+spend=$(mcp spending_by_category '{}' || true)
+echo "$spend" | grep -q 'no budget file' || fail "Hearthold on an empty Actual: $spend"
+ok "budget: server password set by the box, Hearthold waits for a first budget"
+
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "https://$IP:8447/")
+case "$code" in 200|302) ;; *) fail "Wallos answered $code" ;; esac
+subs=$(mcp list_subscriptions '{}')
+echo "$subs" | grep -q 'total_per_month_eur' || fail "Hearthold cannot read the Wallos database: $subs"
+ok "subscriptions: Wallos up, Hearthold reads its database (read-only)"
+
 box status | grep -q '^paperless .*healthy' || fail "box status"
 ok "box status"
 

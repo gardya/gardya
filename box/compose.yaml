@@ -17,6 +17,9 @@ services:
       - "0.0.0.0:443:443"      # home page of the box
       - "0.0.0.0:8443:8443"    # Paperless (without a domain)
       - "0.0.0.0:8444:8444"    # Hearthold, MCP over HTTPS (without a domain)
+      - "0.0.0.0:8445:8445"    # Radicale, calendars (without a domain)
+      - "0.0.0.0:8446:8446"    # Actual, budget (without a domain)
+      - "0.0.0.0:8447:8447"    # Wallos, subscriptions (without a domain)
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./home:/srv/home:ro
@@ -99,6 +102,38 @@ services:
       retries: 20
       start_period: 60s
 
+  radicale:
+    <<: *common
+    image: ${IMG_RADICALE}
+    profiles: [radicale]
+    volumes:
+      - ./radicale:/config:ro
+      - ${DATA_DIR}/radicale:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -o /dev/null http://localhost:5232/.web/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  actual:
+    <<: *common
+    image: ${IMG_ACTUAL}
+    profiles: [actual]
+    environment:
+      ACTUAL_PORT: "5006"
+    volumes:
+      - ${DATA_DIR}/actual:/data
+
+  wallos:
+    <<: *common
+    image: ${IMG_WALLOS}
+    profiles: [wallos]
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ${DATA_DIR}/wallos/db:/var/www/html/db
+      - ${DATA_DIR}/wallos/logos:/var/www/html/images/uploads/logos
+
   hearthold:
     <<: *common
     image: ${IMG_HEARTHOLD}
@@ -108,13 +143,18 @@ services:
     command: ["serve", "--http", "--config", "/config/hearthold.json"]
     depends_on:
       paperless: { condition: service_healthy, required: false }
+      radicale: { condition: service_healthy, required: false }
     environment:
       HEARTHOLD_TOKEN_FILE: /run/secrets/hearthold_token
       HEARTHOLD_PAPERLESS_TOKEN_FILE: /run/secrets/paperless_chat_ro
-    secrets: [hearthold_token, paperless_chat_ro]
+      HEARTHOLD_CALDAV_PASSWORD_FILE: /run/secrets/radicale_hearthold_password
+    secrets: [hearthold_token, paperless_chat_ro, radicale_hearthold_password]
     volumes:
       - ./hearthold/config:/config:ro
       - ${DATA_DIR}/hearthold:/data
+      # Read-only: Hearthold reads the budget files and the subscriptions database, never writes them
+      - ${DATA_DIR}/actual:/actual:ro
+      - ${DATA_DIR}/wallos/db:/wallos:ro
 
 secrets:
   paperless_db_password: { file: ./secrets/paperless_db_password }
@@ -122,3 +162,4 @@ secrets:
   paperless_admin_password: { file: ./secrets/paperless_admin_password }
   paperless_chat_ro: { file: ./secrets/paperless_chat_ro }
   hearthold_token: { file: ./secrets/hearthold_token }
+  radicale_hearthold_password: { file: ./secrets/radicale_hearthold_password }
