@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.6.0-alpha.1] - 2026-12-20
+
+Les notifications, et une première préversion de la box (installation en une commande).
+
 ### Ajouté
 - **La box (préversion)** : `box/install.sh` installe Paperless et Hearthold derrière Caddy en une commande, sur Debian 12+ ou Ubuntu 22.04+ (amd64, arm64). Contrôles de la machine avant tout changement ; Docker proposé depuis son dépôt officiel s'il manque ; secrets générés dans des fichiers en mode 600 ; compte Paperless en lecture seule pour Hearthold, avec un workflow qui lui montre les nouveaux documents ; types de départ FR/EN et champs d'échéance ; configuration écrite par `hearthold init` ; HTTPS par une autorité locale (certificat racine et guide d'installation sur la page d'accueil) ou Let's Encrypt avec `--domain` ; images figées par empreinte dans `box/versions.lock`. Commande `box` : `status`, `secrets show`, `logs`, `up`/`down`, `uninstall [--purge]`. Réinstallation idempotente. Testée en CI par une vraie installation. Pas encore de sauvegarde automatique. Voir docs/box.md.
 - Box : **réseau local seulement par défaut**, y compris avec `--domain` (une connexion depuis une adresse publique est coupée par Caddy, ports publiés en IPv4 pour que l'adresse du client reste visible) ; `--public` pour ouvrir, avec un avertissement. `box uninstall --purge` n'efface que les dossiers créés par la box (marqueur `.hearthold-box`, refus de `/` et d'un point de montage, confirmation demandée avant tout arrêt) ; un `--data-dir` qui contient déjà autre chose reçoit un sous-dossier `hearthold-box`. `--ip` et `--domain` contrôlés. Le mot de passe administrateur de Paperless n'est posé qu'à la création (un changement fait dans Paperless survit à la réinstallation) : le câblage utilise un jeton administrateur temporaire, effacé aussitôt.

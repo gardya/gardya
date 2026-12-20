@@ -50,7 +50,7 @@ node src/cli.mjs serve --http --demo
 ou avec Docker :
 
 ```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.5.0-alpha.1 serve --http --demo
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.6.0-alpha.1 serve --http --demo
 ```
 
 Le foyer a trois membres fictifs, Camille, Dominique et leur enfant Sacha : la démo affiche aussi un jeton par membre, qui ne voit que ses données et le commun. Pour voir ce qui est au nom de quelqu'un, et le plan si cette personne quitte le foyer :
@@ -67,7 +67,7 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 ## Installer chez soi
 
 1. Créez dans Paperless un **utilisateur dédié en lecture seule** (droit « voir » sur les documents, les types, les correspondants, les tags et les champs personnalisés), puis son jeton d'API.
-2. **Le plus simple : `hearthold init`**, qui interroge votre Paperless (noms des types et droits du jeton, jamais un document), propose les règles de confidentialité et écrit `config/hearthold.json`, `config/privacy.json` et `.env` sans aucun secret. Avec Docker, depuis le dossier d'installation : `docker run --rm -it --user "$(id -u):$(id -g)" --network <réseau de Paperless> -e HEARTHOLD_PAPERLESS_TOKEN -v "$PWD:/out" ghcr.io/hearthold-app/hearthold:0.5.0-alpha.1 init --out /out`. Essai à blanc : `hearthold init --demo`. Détails : [docs/installation.md](docs/installation.md). Sinon, à la main : copiez `config/hearthold.example.json` vers `config/hearthold.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/hearthold-app/hearthold:0.5.0-alpha.1 token`.
+2. **Le plus simple : `hearthold init`**, qui interroge votre Paperless (noms des types et droits du jeton, jamais un document), propose les règles de confidentialité et écrit `config/hearthold.json`, `config/privacy.json` et `.env` sans aucun secret. Avec Docker, depuis le dossier d'installation : `docker run --rm -it --user "$(id -u):$(id -g)" --network <réseau de Paperless> -e HEARTHOLD_PAPERLESS_TOKEN -v "$PWD:/out" ghcr.io/hearthold-app/hearthold:0.6.0-alpha.1 init --out /out`. Essai à blanc : `hearthold init --demo`. Détails : [docs/installation.md](docs/installation.md). Sinon, à la main : copiez `config/hearthold.example.json` vers `config/hearthold.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/hearthold-app/hearthold:0.6.0-alpha.1 token`.
 3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `hearthold check`.
 4. `docker compose up -d` (voir [compose.yaml](compose.yaml)).
 
@@ -119,7 +119,8 @@ Signaler une faille : [SECURITY.md](SECURITY.md).
 - **0.2** : Actual Budget (dépenses par catégorie, sans libellés bruts), Immich (recherche de photos, sans jamais envoyer d'image), CalDAV et rappels
 - **0.3** : membres du foyer (un jeton et un périmètre par personne, inventaire et plan de sortie quand quelqu'un s'en va)
 - **0.4** : triage IA des nouveaux papiers dans Paperless (titre, type, correspondant, échéance) : propositions d'abord, application et annulation explicites, mêmes règles de confidentialité, coût plafonné, fournisseur au choix (modèle local possible)
-- **0.5** : assistant d'installation (`hearthold init` : lit les types de Paperless, propose les règles de confidentialité, écrit la configuration) *(vous êtes ici)*
+- **0.5** : assistant d'installation (`hearthold init` : lit les types de Paperless, propose les règles de confidentialité, écrit la configuration)
+- **0.6** : notifications des échéances (ntfy, Discord, webhook) ; préversion de la box *(vous êtes ici)*
 - **Ensuite** : paquets Umbrel, CasaOS et YunoHost, tableau de bord sécurité et vie privée du foyer
 
 ## Licence
