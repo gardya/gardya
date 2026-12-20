@@ -22,7 +22,7 @@ Gardya n'a besoin que de **lire**. Dans Paperless (Paramètres → Utilisateurs 
 3. connectez-vous avec lui et créez son jeton d'API (Mon profil → Jeton d'API) ;
 4. mettez-le dans `GARDYA_PAPERLESS_TOKEN` (ou dans un fichier désigné par `GARDYA_PAPERLESS_TOKEN_FILE`).
 
-`gardya init` vérifie les droits du jeton (Paperless 2.x) et **s'arrête** si le jeton peut ajouter, modifier ou supprimer des documents, ou s'il est superutilisateur (`--accept-write-token` pour passer outre, à vos risques). Sur une version qui ne publie pas les droits, il le dit : vérifiez alors à la main les points 1 et 2.
+Un utilisateur réduit à ces droits ne peut pas lire ses réglages d'interface : `gardya init` affiche alors « permissions unknown », c'est normal. Pour qu'il vérifie lui-même les droits, ajoutez le droit « voir » sur les réglages d'interface (UI settings). Quand il les voit, `gardya init` **s'arrête** si le jeton peut ajouter, modifier ou supprimer des documents, ou s'il est superutilisateur (`--accept-write-token` pour passer outre, à vos risques). Sinon, vérifiez à la main les points 1 et 2. `gardya init` n'appelle jamais `/api/profile/` (qui renvoie le jeton) ni `/api/documents/`.
 
 Sans le droit « voir » sur les tags, tout fonctionne, sauf les membres du foyer définis par tag ([membres.md](membres.md)).
 

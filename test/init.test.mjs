@@ -10,21 +10,28 @@ import { loadConfig } from '../src/config.mjs';
 const TYPES = ['Facture', 'Santé', "Pièce d'identité", 'Relevé de compte', 'Divers', 'Contrat'];
 const SECRET = 'S3CRET-paperless-token-0123456789abcdef';
 
-/** A fake Paperless: names and rights only. Any call to /documents/ or any method other than GET throws. */
-function paperless({ permissions = ['view_document', 'view_correspondent', 'view_customfield', 'view_tag'], superuser = false, uiStatus = 200, tokenOk = true, calls = [] } = {}) {
+/**
+ * A fake Paperless that behaves like 3.6 (API 10): 406 when Accept asks for an old version, 302 on /api/, 403 on UI settings
+ * for a minimal read-only user. Any call to /documents/ or /profile/ (which returns the API token), or any method other
+ * than GET, throws.
+ */
+function paperless({ permissions = null, superuser = false, tokenOk = true, tags = true, calls = [] } = {}) {
   return async (url, opts = {}) => {
     const u = new URL(url);
     calls.push(u.pathname);
     if ((opts.method || 'GET') !== 'GET') throw new Error(`write attempted: ${opts.method}`);
     if (u.pathname.includes('/documents/')) throw new Error('init must never read documents');
-    if (!tokenOk) return { ok: false, status: 401, headers: new Map() };
-    const ok = (body) => ({ ok: true, status: 200, headers: new Map([['x-version', '2.20.0']]), json: async () => body });
-    if (u.pathname === '/api/') return ok({});
-    if (u.pathname === '/api/ui_settings/') return uiStatus === 200 ? ok({ user: { is_superuser: superuser }, ...(permissions ? { permissions } : {}) }) : { ok: false, status: uiStatus, headers: new Map() };
+    if (u.pathname.includes('/profile/')) throw new Error('init must never call /api/profile/');
+    const h = (extra = []) => new Map([['x-version', '3.6.2'], ['x-api-version', '10'], ...extra]);
+    if (/version=/.test(opts.headers?.Accept || '')) return { ok: false, status: 406, headers: h() };
+    if (u.pathname === '/api/') return { ok: false, status: 302, headers: h([['location', '/api/schema/view/']]) };
+    if (!tokenOk) return { ok: false, status: 401, headers: h() };
+    const ok = (body) => ({ ok: true, status: 200, headers: h(), json: async () => body });
+    if (u.pathname === '/api/ui_settings/') return permissions || superuser ? ok({ user: { is_superuser: superuser }, permissions: permissions || [] }) : { ok: false, status: 403, headers: h() };
     if (u.pathname === '/api/document_types/') return ok({ results: TYPES.map((name, i) => ({ id: i + 1, name })) });
     if (u.pathname === '/api/custom_fields/') return ok({ results: [{ name: 'Notes', data_type: 'string' }, { name: 'Échéance', data_type: 'date' }, { name: 'Objet de l\'échéance', data_type: 'string' }, { name: 'Achat', data_type: 'date' }] });
-    if (u.pathname === '/api/tags/') return permissions?.includes('view_tag') || superuser ? ok({ count: 3, results: [] }) : { ok: false, status: 403, headers: new Map() };
-    return { ok: false, status: 404, headers: new Map() };
+    if (u.pathname === '/api/tags/') return tags ? ok({ count: 3, results: [] }) : { ok: false, status: 403, headers: h() };
+    return { ok: false, status: 404, headers: h() };
   };
 }
 
@@ -48,21 +55,25 @@ test('types: refused words win, accents and case ignored, unknown names refused 
 test('probe: names and rights only, never a document; warnings on a token that can write', async () => {
   const calls = [];
   const p = await probePaperless('http://paperless:8000/', SECRET, paperless({ calls }));
-  assert.equal(p.version, '2.20.0');
+  assert.equal(p.version, '3.6.2');
+  assert.equal(p.permissions, null, 'minimal read-only user: UI settings refused, permissions unknown');
+  assert.match(tokenWarnings(p)[0], /permissions unknown.*« view » on UI settings.*docs\/installation\.md#jeton-paperless/);
+  assert.ok(!calls.includes('/api/'), 'never /api/ (it redirects)');
   assert.deepEqual(p.types, [...TYPES].sort((a, b) => a.localeCompare(b)));
   assert.deepEqual(p.dateFields, ['Échéance', 'Achat']);
   assert.ok(calls.every((c) => !c.includes('/documents/')));
-  assert.deepEqual(tokenWarnings(p), []);
+  const full = await probePaperless('http://paperless:8000', SECRET, paperless({ permissions: ['view_document', 'view_correspondent', 'view_customfield', 'view_tag', 'view_uisettings'] }));
+  assert.deepEqual(tokenWarnings(full), []);
   const admin = await probePaperless('http://paperless:8000', SECRET, paperless({ superuser: true }));
   assert.match(tokenWarnings(admin)[0], /NOT read-only \(superuser\)/);
-  const writer = await probePaperless('http://paperless:8000', SECRET, paperless({ permissions: ['view_document', 'change_document', 'view_correspondent', 'view_customfield'] }));
+  const writer = await probePaperless('http://paperless:8000', SECRET, paperless({ tags: false, permissions: ['view_document', 'change_document', 'view_correspondent', 'view_customfield'] }));
   const w = tokenWarnings(writer);
   assert.match(w[0], /NOT read-only \(change_document\)/);
   assert.ok(w.some((x) => /tags/.test(x)));
   const labelled = await probePaperless('http://paperless:8000', SECRET, paperless({ permissions: ['documents.view_document', 'documents.delete_document', 'documents.view_correspondent', 'documents.view_customfield', 'documents.view_tag'] }));
   assert.match(tokenWarnings(labelled)[0], /NOT read-only \(delete_document\)/, 'app-label form understood');
-  const old = await probePaperless('http://paperless:8000', SECRET, paperless({ uiStatus: 404 }));
-  assert.match(tokenWarnings(old)[0], /permissions unknown.*check by hand.*docs\/installation\.md#jeton-paperless/);
+  const noTags = await probePaperless('http://paperless:8000', SECRET, paperless({ tags: false }));
+  assert.ok(tokenWarnings(noTags).some((x) => /tags/.test(x)));
   await assert.rejects(probePaperless('http://paperless:8000', SECRET, paperless({ tokenOk: false })), /refused the token \(HTTP 401\)/);
 });
 

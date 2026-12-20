@@ -33,22 +33,24 @@ const DEADLINE = /(echeance|deadline|due|expir|limite|renouvel|renewal)/;
 const DOCS_PERMISSIONS = `${HOMEPAGE}/blob/main/docs/installation.md#jeton-paperless`;
 
 /** What Paperless tells about itself and about the token. Never calls /documents/. */
+/**
+ * What Paperless tells about itself and about the token. Endpoints called: document types (also gives the version),
+ * custom fields, tags, UI settings. Never /documents/, never /profile/ (it returns the user's API token).
+ */
 export async function probePaperless(url, token, fetchImpl = fetch) {
   const base = url.replace(/\/+$/, '') + '/api';
-  const get = async (p) => {
-    const r = await fetchImpl(new URL(base + p), { headers: { Authorization: 'Token ' + token, Accept: 'application/json; version=5' }, redirect: 'error' });
-    return r;
-  };
+  // Same headers as the connector: no « version= » in Accept (Paperless 3.x answers 406 to an old API version).
+  const get = (p) => fetchImpl(new URL(base + p), { headers: { Authorization: 'Token ' + token, Accept: 'application/json' }, redirect: 'error' });
   let r;
-  try { r = await get('/'); } catch (e) { throw new Error(`Paperless unreachable at ${url}: ${e.message}`); }
+  try { r = await get('/document_types/?page_size=1000'); } catch (e) { throw new Error(`Paperless unreachable at ${url}: ${e.cause?.message || e.message}`); }
   if (r.status === 401 || r.status === 403) throw new Error(`Paperless refused the token (HTTP ${r.status})`);
-  if (!r.ok) throw new Error(`Paperless at ${url}: HTTP ${r.status} on /api/`);
+  if (r.status >= 300 && r.status < 400) throw new Error(`Paperless at ${url} redirects (HTTP ${r.status}): give the address Gardya will use, e.g. http://paperless:8000`);
+  if (!r.ok) throw new Error(`Paperless at ${url}: HTTP ${r.status} on /api/document_types/`);
   const version = r.headers?.get?.('x-version') || null;
-  const json = async (p) => { const x = await get(p); return x.ok ? x.json() : null; };
-  const all = async (p) => { const j = await json(p); return j ? j.results : null; };
-  const ui = await json('/ui_settings/');
-  const [types, fields, tags] = await Promise.all([all('/document_types/?page_size=1000'), all('/custom_fields/?page_size=1000'), json('/tags/?page_size=1')]);
-  if (!types) throw new Error('the token cannot read document types: give its user the « view » permission on document types');
+  const types = (await r.json()).results;
+  const json = async (p) => { try { const x = await get(p); return x.ok ? x.json() : null; } catch { return null; } };
+  const [fields, tags, ui] = await Promise.all([json('/custom_fields/?page_size=1000'), json('/tags/?page_size=1'),
+    json('/ui_settings/')]); // 403 for a minimal read-only user (no view_uisettings): permissions unknown, which is fine
   // Paperless lists Django permissions, « documents.view_document » (app label first) or bare.
   const perms = Array.isArray(ui?.permissions) ? ui.permissions.map((x) => String(x).replace(/^[a-z_]+\./, '')) : null;
   return {
@@ -56,8 +58,8 @@ export async function probePaperless(url, token, fetchImpl = fetch) {
     permissions: perms,
     superuser: !!ui?.user?.is_superuser,
     types: types.map((t) => t.name).sort((a, b) => a.localeCompare(b)),
-    dateFields: (fields || []).filter((f) => f.data_type === 'date').map((f) => f.name),
-    textFields: (fields || []).filter((f) => f.data_type === 'string').map((f) => f.name),
+    dateFields: (fields?.results || []).filter((f) => f.data_type === 'date').map((f) => f.name),
+    textFields: (fields?.results || []).filter((f) => f.data_type === 'string').map((f) => f.name),
     tagsReadable: !!tags,
   };
 }
@@ -65,7 +67,11 @@ export async function probePaperless(url, token, fetchImpl = fetch) {
 /** Warnings about the token: it should only be able to view. */
 export function tokenWarnings(p) {
   const w = [];
-  if (!p.permissions) { w.push(`permissions unknown (Paperless ${p.version || 'version unknown'} does not tell them): check by hand that the user can only VIEW, see ${DOCS_PERMISSIONS}`); return w; }
+  if (!p.permissions) {
+    w.push(`permissions unknown (the user cannot read its UI settings, usual for a minimal read-only user): check by hand that it can only VIEW, or give it « view » on UI settings so that init checks; see ${DOCS_PERMISSIONS}`);
+    if (!p.tagsReadable) w.push('the token cannot view tags: household members scoped by tag will see no tagged document');
+    return w;
+  }
   const write = p.permissions.filter((x) => /^(add|change|delete)_document$/.test(x));
   if (p.superuser || write.length) w.push(`this token is NOT read-only (${p.superuser ? 'superuser' : write.join(', ')}): create a dedicated user that can only view, see ${DOCS_PERMISSIONS}`);
   for (const [perm, what] of [['view_document', 'documents'], ['view_correspondent', 'correspondents'], ['view_customfield', 'custom fields']]) {
