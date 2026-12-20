@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Modifié
+- Box : image Hearthold 0.7.0-alpha.1 figée dans `box/versions.lock` (agendas, budget et abonnements fonctionnent avec l'image publiée).
+
 ## [0.7.0-alpha.1] - 2026-12-20
 
 La box installe aussi les agendas, le budget et les abonnements, reliés à Hearthold.
