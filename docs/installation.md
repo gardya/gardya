@@ -26,6 +26,13 @@ Un utilisateur réduit à ces droits ne peut pas lire ses réglages d'interface 
 
 Sans le droit « voir » sur les tags, tout fonctionne, sauf les membres du foyer définis par tag ([membres.md](membres.md)).
 
+**Que l'utilisateur `hearthold` voie vraiment les documents.** Paperless donne chaque document au compte qui l'ajoute, et seulement à lui : avec le seul droit « voir », l'utilisateur `hearthold` ne trouve rien. Deux façons de régler ça :
+
+- **pour les nouveaux documents** : un workflow (Paramètres → Workflows → Créer) avec le déclencheur « Document ajouté », sans filtre, et l'action « Affectation » → Autorisations → *Afficher* : utilisateur `hearthold`. C'est ce que fait la box ;
+- **pour les documents déjà là** : dans la liste des documents, tout sélectionner → Autorisations → ajouter `hearthold` en lecture, sans retirer le propriétaire.
+
+Les règles de confidentialité de Hearthold décident ensuite de ce que l'IA a le droit de voir : donner la lecture de tout à ce compte ne donne rien de plus à l'IA.
+
 ## Ce qu'il propose
 
 **Ce que l'IA peut lire**, type par type, d'après le nom (français ou anglais, accents ignorés) :
