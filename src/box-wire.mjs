@@ -5,10 +5,12 @@ import fs from 'node:fs';
 
 const SEED = {
   fr: {
+    calendar: 'Famille',
     types: ['Facture', 'Contrat', 'Courrier', 'Attestation', 'Impôts', 'Quittance', 'Garantie', 'Fiche de paie', 'Relevé bancaire', 'Santé', "Pièce d'identité"],
     deadline: 'Échéance', label: 'Échéance – objet',
   },
   en: {
+    calendar: 'Family',
     types: ['Invoice', 'Contract', 'Letter', 'Certificate', 'Tax', 'Receipt', 'Warranty', 'Payslip', 'Bank statement', 'Health', 'Identity document'],
     deadline: 'Deadline', label: 'Deadline label',
   },
@@ -67,10 +69,66 @@ export async function wirePaperless({ url, adminTokenFile, lang, reader = 'chat-
   return { created };
 }
 
+/**
+ * Radicale: make sure the household account has a calendar, so that phones and Hearthold find one at once.
+ * PROPFIND on the account creates its home; a calendar is added only if there is none.
+ */
+export async function wireRadicale({ url, user, passwordFile, lang, fetchImpl = fetch, log = () => {}, wait = {} }) {
+  const base = url.replace(/\/+$/, '');
+  await waitFor(base + '/.web/', { fetchImpl, ...wait });
+  const auth = 'Basic ' + Buffer.from(`${user}:${readSecret(passwordFile, 'Radicale password')}`).toString('base64');
+  const home = `${base}/${encodeURIComponent(user)}/`;
+  const r = await fetchImpl(home, { method: 'PROPFIND', headers: { Authorization: auth, Depth: '1', 'Content-Type': 'application/xml' },
+    body: '<?xml version="1.0"?><D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/></D:prop></D:propfind>' });
+  if (r.status !== 207) throw new Error(`Radicale refused the household account (HTTP ${r.status})`);
+  if (/<[^>]*:?calendar\s*\/>/i.test(await r.text())) { log('radicale: calendar already there'); return { created: 0 }; }
+  const name = seedFor(lang).calendar;
+  const m = await fetchImpl(`${home}${encodeURIComponent(name.toLowerCase())}/`, { method: 'MKCALENDAR', headers: { Authorization: auth, 'Content-Type': 'application/xml' },
+    body: `<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop><D:displayname>${name}</D:displayname>`
+      + '<C:supported-calendar-component-set><C:comp name="VEVENT"/><C:comp name="VTODO"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>' });
+  if (m.status !== 201) throw new Error(`Radicale: could not create the calendar (HTTP ${m.status})`);
+  log(`radicale: calendar « ${name} » created`);
+  return { created: 1 };
+}
+
+/** Actual: set the server password the first time (otherwise the first visitor would choose it). */
+export async function wireActual({ url, passwordFile, fetchImpl = fetch, log = () => {}, wait = {} }) {
+  const base = url.replace(/\/+$/, '');
+  await waitFor(base + '/', { fetchImpl, ...wait });
+  const r = await fetchImpl(base + '/account/needs-bootstrap', { headers: { Accept: 'application/json' } });
+  if (!r.ok) throw new Error(`Actual HTTP ${r.status} on /account/needs-bootstrap`);
+  if ((await r.json())?.data?.bootstrapped) { log('actual: server password already set'); return { created: 0 }; }
+  const b = await fetchImpl(base + '/account/bootstrap', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ password: readSecret(passwordFile, 'Actual password') }) });
+  const body = await b.json().catch(() => ({}));
+  if (!b.ok || body.status !== 'ok') throw new Error(`Actual refused the server password (HTTP ${b.status})`);
+  log('actual: server password set');
+  return { created: 1 };
+}
+
+/** Add to an existing Hearthold configuration the blocks of applications installed since; nothing else changes. */
+export function mergeMissing({ configFile, extraFile, log = () => {} }) {
+  const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  const extra = JSON.parse(fs.readFileSync(extraFile, 'utf8'));
+  const added = Object.keys(extra).filter((k) => !(k in cfg) && !['__proto__', 'constructor', 'prototype'].includes(k));
+  if (!added.length) { log('hearthold: configuration already there, kept'); return { added }; }
+  for (const k of added) cfg[k] = extra[k];
+  fs.writeFileSync(configFile + '.tmp', JSON.stringify(cfg, null, 2) + '\n', { mode: 0o644 });
+  fs.renameSync(configFile + '.tmp', configFile);
+  log(`hearthold: configuration kept, added: ${added.join(', ')}`);
+  return { added };
+}
+
 export async function boxWire(app, { env = process.env, fetchImpl = fetch, log = (m) => process.stderr.write(m + '\n') } = {}) {
   switch (app) {
     case 'paperless':
       return wirePaperless({ url: env.BOX_PAPERLESS_URL || 'http://paperless:8000', adminTokenFile: env.BOX_PAPERLESS_ADMIN_TOKEN_FILE, lang: env.BOX_LANG, fetchImpl, log });
+    case 'radicale':
+      return wireRadicale({ url: env.BOX_RADICALE_URL || 'http://radicale:5232', user: env.BOX_RADICALE_USER, passwordFile: env.BOX_RADICALE_PASSWORD_FILE, lang: env.BOX_LANG, fetchImpl, log });
+    case 'actual':
+      return wireActual({ url: env.BOX_ACTUAL_URL || 'http://actual:5006', passwordFile: env.BOX_ACTUAL_PASSWORD_FILE, fetchImpl, log });
+    case 'config':
+      return mergeMissing({ configFile: env.BOX_CONFIG, extraFile: env.BOX_EXTRA, log });
     default:
       throw new Error(`box-wire: unknown application "${app}"`);
   }

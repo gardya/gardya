@@ -19,8 +19,16 @@ YES=0
 DRY=0
 INSTALL_DOCKER=ask
 HEARTHOLD_IMAGE=""
-APPS="paperless"          # Paperless is the first source of Hearthold; other applications come in later versions
-HEARTHOLD_UID=1000           # user « node » of the Hearthold image
+APPS="paperless radicale actual wallos"   # Paperless is always there; --apps chooses among the others
+HEARTHOLD_UID=1000        # user « node » of the Hearthold image
+RADICALE_UID=2999         # user « radicale » of the Radicale image
+# Applications behind Caddy: name, port without a domain, sub-domain with one, upstream.
+APP_TABLE="paperless 8443 paperless paperless:8000
+hearthold 8444 hearthold hearthold:8765
+radicale 8445 cal radicale:5232
+actual 8446 budget actual:5006
+wallos 8447 subs wallos:80"
+PORTS="80 443 8443 8444 8445 8446 8447"
 
 usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; cat <<'EOF'
 Options:
@@ -29,6 +37,7 @@ Options:
   --domain NAME          your own domain (HTTPS certificates from Let's Encrypt); without it: local certificates
   --public               also answer outside the local network (default: local network only, even with a domain)
   --lang fr|en           language of the starter document types (default: from the system locale)
+  --apps LIST            applications besides Paperless, among radicale,actual,wallos (default: all; « none » for none)
   --no-install-docker    never install Docker (stop if it is missing)
   --dry-run              write the files only (no root, no Docker); with --install-dir and --ip
   --install-dir DIR      where the box files go (default /opt/hearthold-box)
@@ -46,6 +55,7 @@ while [ $# -gt 0 ]; do
     --domain) DOMAIN=${2:?}; shift ;;
     --public) PUBLIC=1 ;;
     --lang) BOX_LANG=${2:?}; shift ;;
+    --apps) APPS_OPT=${2:?}; shift ;;
     --ip) BOX_IP=${2:?}; shift ;;
     --no-install-docker) INSTALL_DOCKER=no ;;
     --hearthold-image) HEARTHOLD_IMAGE=${2:?}; shift ;;
@@ -59,6 +69,15 @@ say()  { printf '%s\n' "$*"; }
 # shellcheck disable=SC2086  # splitting on dots is the point
 valid_ipv4() { local IFS=. o; set -- $1; [ $# = 4 ] || return 1; for o; do case "$o" in ''|*[!0-9]*) return 1 ;; esac; [ "$o" -le 255 ] || return 1; done; }
 valid_domain() { printf '%s' "$1" | grep -Eq '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'; }
+enabled() { [ "$1" = hearthold ] || case " $APPS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+choose_apps() {
+  [ -z "${APPS_OPT:-}" ] && return 0
+  APPS=paperless
+  local a
+  for a in $(printf '%s' "$APPS_OPT" | tr ',' ' '); do
+    case "$a" in none|paperless) ;; radicale|actual|wallos) APPS="$APPS $a" ;; *) die "--apps: unknown application « $a » (radicale, actual, wallos)" ;; esac
+  done
+}
 absolute_dir() { case "$1" in /*) [ "$1" != / ] ;; *) return 1 ;; esac; }
 step() { printf '\n== %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
@@ -158,13 +177,14 @@ check_disk() {
 
 check_ports() {
   local p line
-  for p in 80 443 8443 8444; do
-    line=$(ss -Hltnp "sport = :$p" 2>/dev/null | head -1)
+  for p in $PORTS; do
+    # Only a listener on the box's address or on all addresses gets in the way (Caddy listens on $BOX_IP only).
+    line=$(ss -Hltnp "sport = :$p" 2>/dev/null | awk -v ip="$BOX_IP" '{a=$4; sub(/:[0-9]+$/, "", a)} a=="0.0.0.0" || a=="*" || a=="[::]" || a==ip' | head -1)
     [ -z "$line" ] && continue
     case "$line" in *docker-proxy*) [ -f "$INSTALL_DIR/.env" ] && continue ;; esac   # our own Caddy, on a re-run
-    die "port $p is already used ($(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)): the box needs 80, 443, 8443 and 8444"
+    die "port $p is already used ($(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)): the box needs $PORTS"
   done
-  say "ports 80, 443, 8443, 8444: free"
+  say "ports $PORTS: free"
 }
 
 check_docker() {
@@ -210,11 +230,11 @@ settings() {
     warn "--public: Paperless and Hearthold will answer anyone who reaches this machine, from the Internet too if a port is open."
     warn "Their passwords and tokens are then all that protects your papers."
   fi
-  if [ -n "$DOMAIN" ]; then
-    URL_HOME="https://$DOMAIN"; URL_PAPERLESS="https://paperless.$DOMAIN"; URL_HEARTHOLD="https://hearthold.$DOMAIN/mcp"
-  else
-    URL_HOME="https://$BOX_IP"; URL_PAPERLESS="https://$BOX_IP:8443"; URL_HEARTHOLD="https://$BOX_IP:8444/mcp"
-  fi
+  choose_apps
+  if [ -n "$DOMAIN" ]; then URL_HOME="https://$DOMAIN"; else URL_HOME="https://$BOX_IP"; fi
+  URL_PAPERLESS=$(app_url paperless); URL_HEARTHOLD="$(app_url hearthold)/mcp"
+  URL_RADICALE=$(app_url radicale); URL_ACTUAL=$(app_url actual); URL_WALLOS=$(app_url wallos)
+  if [ "$BOX_LANG" = fr ]; then CAL_USER=famille; else CAL_USER=family; fi
   while read -r name image _; do
     case "$name" in ''|'#'*) continue ;; esac
     printf -v "IMG_$name" '%s' "$image"
@@ -222,6 +242,9 @@ settings() {
   [ -n "$HEARTHOLD_IMAGE" ] && IMG_HEARTHOLD=$HEARTHOLD_IMAGE
   return 0
 }
+
+app_field() { printf '%s\n' "$APP_TABLE" | awk -v n="$1" -v f="$2" '$1==n {print $f}'; }
+app_url() { if [ -n "$DOMAIN" ]; then printf 'https://%s.%s' "$(app_field "$1" 3)" "$DOMAIN"; else printf 'https://%s:%s' "$BOX_IP" "$(app_field "$1" 2)"; fi; }
 
 # ---------------------------------------------------------------- 3. secrets: generated once, files in mode 600, never shown
 gen_secret() { # name [bytes]
@@ -238,10 +261,13 @@ secrets() {
   gen_secret paperless_secret_key 48
   gen_secret paperless_admin_password 18
   gen_secret hearthold_token
+  gen_secret radicale_family_password 18
+  gen_secret radicale_hearthold_password
+  gen_secret actual_password 18
   [ -e "$INSTALL_DIR/secrets/paperless_chat_ro" ] || : > "$INSTALL_DIR/secrets/paperless_chat_ro"
   chmod 600 "$INSTALL_DIR/secrets/"*
-  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro"
-  say "in $INSTALL_DIR/secrets (mode 600); « box secrets show paperless » shows the administrator password"
+  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/radicale_hearthold_password"
+  say "in $INSTALL_DIR/secrets (mode 600); « box secrets show APP » shows a password"
 }
 
 owned_by_hearthold() { [ "$DRY" = 1 ] || chown "$HEARTHOLD_UID:$HEARTHOLD_UID" "$@"; }
@@ -249,7 +275,7 @@ owned_by_hearthold() { [ "$DRY" = 1 ] || chown "$HEARTHOLD_UID:$HEARTHOLD_UID" "
 # ---------------------------------------------------------------- 4. files
 render() {
   step "Files"
-  mkdir -p "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold/config"
+  mkdir -p "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold/config" "$INSTALL_DIR/radicale"
   cp "$HERE/compose.yaml" "$INSTALL_DIR/compose.yaml"
   cp "$HERE/versions.lock" "$INSTALL_DIR/versions.lock"
   cp "$HERE/lib/paperless-chat-ro.py" "$INSTALL_DIR/lib/"
@@ -257,7 +283,7 @@ render() {
 
   cat > "$INSTALL_DIR/.env" <<EOF
 # Written by install.sh: no secret here (they are in secrets/). Re-run install.sh rather than editing.
-COMPOSE_PROFILES=$APPS
+COMPOSE_PROFILES=$(printf '%s' "$APPS" | tr ' ' ',')
 DATA_DIR=$DATA_DIR
 TZ=$TZ_NAME
 BOX_LANG=$BOX_LANG
@@ -272,6 +298,9 @@ IMG_REDIS=$IMG_REDIS
 IMG_PAPERLESS=$IMG_PAPERLESS
 IMG_TIKA=$IMG_TIKA
 IMG_GOTENBERG=$IMG_GOTENBERG
+IMG_RADICALE=$IMG_RADICALE
+IMG_ACTUAL=$IMG_ACTUAL
+IMG_WALLOS=$IMG_WALLOS
 IMG_HEARTHOLD=$IMG_HEARTHOLD
 EOF
 
@@ -282,6 +311,10 @@ DATA_DIR=$DATA_DIR
 URL_HOME=$URL_HOME
 URL_PAPERLESS=$URL_PAPERLESS
 URL_HEARTHOLD=$URL_HEARTHOLD
+URL_RADICALE=$URL_RADICALE
+URL_ACTUAL=$URL_ACTUAL
+URL_WALLOS=$URL_WALLOS
+CAL_USER=$CAL_USER
 INSTALLED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 EOF
 
@@ -295,14 +328,7 @@ $(local_only_import)
 	root * /srv/home
 	file_server
 }
-paperless.$DOMAIN {
-$(local_only_import)
-	reverse_proxy paperless:8000
-}
-hearthold.$DOMAIN {
-$(local_only_import)
-	reverse_proxy hearthold:8765
-}
+$(app_sites)
 EOF
   else
     cat > "$INSTALL_DIR/caddy/Caddyfile" <<EOF
@@ -319,26 +345,84 @@ $(local_only_import)
 	root * /srv/home
 	file_server
 }
-https://$BOX_IP:8443 {
-$(local_only_import)
-	tls internal
-	reverse_proxy paperless:8000
-}
-https://$BOX_IP:8444 {
-$(local_only_import)
-	tls internal
-	reverse_proxy hearthold:8765
-}
+$(app_sites)
 EOF
   fi
   render_home
 
   # Blocks of the Hearthold configuration that only the box knows; merged by « hearthold init --extra ».
-  printf '{\n  "paperless": { "public_url": "%s" }\n}\n' "$URL_PAPERLESS" > "$INSTALL_DIR/hearthold/extra.json"
+  render_extra > "$INSTALL_DIR/hearthold/extra.json"
+  render_radicale
   chmod 644 "$INSTALL_DIR/compose.yaml" "$INSTALL_DIR/.env" "$INSTALL_DIR/state.env" "$INSTALL_DIR/caddy/Caddyfile" "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/lib/"*
   chmod 755 "$INSTALL_DIR" "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
   owned_by_hearthold "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
   say "in $INSTALL_DIR"
+}
+
+# One Caddy site per application installed.
+app_sites() {
+  local name port sub upstream
+  while read -r name port sub upstream; do
+    enabled "$name" || continue
+    if [ -n "$DOMAIN" ]; then printf '%s.%s {\n' "$sub" "$DOMAIN"; else printf 'https://%s:%s {\n' "$BOX_IP" "$port"; fi
+    local_only_import; [ "$PUBLIC" = 1 ] || printf '\n'
+    [ -z "$DOMAIN" ] && printf '\ttls internal\n'
+    printf '\treverse_proxy %s\n}\n' "$upstream"
+  done <<< "$APP_TABLE"
+}
+
+# Blocks of the Hearthold configuration that only the box knows (merged by « hearthold init --extra », and added to an
+# existing configuration when an application is installed later). No secret: those come from files.
+render_extra() {
+  printf '{\n  "paperless": { "public_url": "%s" }' "$URL_PAPERLESS"
+  enabled radicale && printf ',\n  "caldav": { "url": "http://radicale:5232/%s/", "username": "hearthold", "calendars": [], "timezone": "%s", "write": false, "public_url": "%s" }' "$CAL_USER" "$TZ_NAME" "$URL_RADICALE"
+  enabled actual && printf ',\n  "actual": { "files": "/actual/user-files", "budget": null, "currency": "%s", "public_url": "%s" }' "$([ "$BOX_LANG" = fr ] && echo EUR || echo USD)" "$URL_ACTUAL"
+  enabled wallos && printf ',\n  "wallos": { "db": "/wallos/wallos.db", "public_url": "%s" }' "$URL_WALLOS"
+  printf '\n}\n'
+}
+
+# Radicale: the household account (read and write, for the phones) and « hearthold » (read only, everything).
+render_radicale() {
+  cat > "$INSTALL_DIR/radicale/config" <<EOF
+# Written by install.sh.
+[server]
+hosts = 0.0.0.0:5232
+[auth]
+type = htpasswd
+htpasswd_filename = /config/users
+# The passwords are long random secrets kept in secrets/ anyway: a hash would add nothing here.
+htpasswd_encryption = plain
+[rights]
+type = from_file
+file = /config/rights
+[storage]
+filesystem_folder = /data/collections
+EOF
+  cat > "$INSTALL_DIR/radicale/rights" <<'EOF'
+# Written by install.sh. First matching section wins.
+[hearthold]
+user: hearthold
+collection: .*
+permissions: Rr
+[root]
+user: .+
+collection:
+permissions: R
+[principal]
+user: .+
+collection: {user}
+permissions: RW
+[calendars]
+user: .+
+collection: {user}/[^/]+
+permissions: rw
+EOF
+  { printf '%s:%s\n' "$CAL_USER" "$(cat "$INSTALL_DIR/secrets/radicale_family_password")"
+    printf 'hearthold:%s\n' "$(cat "$INSTALL_DIR/secrets/radicale_hearthold_password")"; } > "$INSTALL_DIR/radicale/users"
+  chmod 644 "$INSTALL_DIR/radicale/config" "$INSTALL_DIR/radicale/rights"
+  chmod 640 "$INSTALL_DIR/radicale/users"
+  [ "$DRY" = 1 ] || chown "root:$RADICALE_UID" "$INSTALL_DIR/radicale/users"
+  chmod 755 "$INSTALL_DIR/radicale"
 }
 
 # Local network only, unless --public: anything from outside the private ranges is cut before reaching an application.
@@ -373,6 +457,9 @@ a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}</style></head>
 <body>
 <h1>Hearthold box</h1>
 <a class="app" href="$URL_PAPERLESS"><b>Paperless</b><small>Household papers: scan, search, deadlines</small></a>
+$(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
+$(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: box secrets show budget</small></a>' "$URL_ACTUAL")
+$(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. Create the household account on the first visit</small></a>' "$URL_WALLOS")
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
 $cert
 <p><small>No automatic backup yet (version 0.7): copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.</small></p>
@@ -384,8 +471,11 @@ EOF
 # ---------------------------------------------------------------- 5. start and wire
 start() {
   step "Starting (the first time takes a few minutes: images to download)"
-  mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold"
-  [ -e "$DATA_DIR/$MARKER" ] || printf 'Data of the Hearthold box. « box uninstall --purge » deletes paperless/, caddy/ and hearthold/ here.\n' > "$DATA_DIR/$MARKER"
+  mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold" \
+    "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos"
+  chown "$RADICALE_UID:$RADICALE_UID" "$DATA_DIR/radicale"
+  chown -R "$HEARTHOLD_UID:$HEARTHOLD_UID" "$DATA_DIR/actual"
+  [ -e "$DATA_DIR/$MARKER" ] || printf 'Data of the Hearthold box. « box uninstall --purge » deletes the folders of its applications here.\n' > "$DATA_DIR/$MARKER"
   chmod 755 "$DATA_DIR"
   owned_by_hearthold "$DATA_DIR/hearthold"
   compose pull -q --policy missing   # an image already there (a local test build) is not pulled again
@@ -422,8 +512,11 @@ wire() {
     printf 'from rest_framework.authtoken.models import Token\nToken.objects.filter(user__username="admin").delete()\n' \
       | compose exec -T paperless bash -c "$PAPERLESS_SHELL" >/dev/null 2>&1 || warn "could not delete the temporary Paperless administrator token"
   fi
+  wire_others
   if [ -s "$INSTALL_DIR/hearthold/config/hearthold.json" ]; then
-    say "hearthold: configuration already there, kept (delete $INSTALL_DIR/hearthold/config to regenerate it)"
+    # Kept as it is; only the blocks of applications installed since are added.
+    compose run --rm --no-deps -T -v "$INSTALL_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
+      hearthold box-wire config
   else
     compose run --rm --no-deps -T -v "$INSTALL_DIR/hearthold:/out" hearthold \
       init --yes --paperless-url http://paperless:8000 --out /out --extra /out/extra.json --no-env
@@ -440,6 +533,23 @@ wire() {
   compose run --rm --no-deps -T hearthold check --config /config/hearthold.json | sed -n '1,3p;/WARNING/p'
 }
 
+# Calendars and budget: started, then prepared through their API (box-wire), secrets read from files.
+wire_others() {
+  local apps=() a
+  for a in radicale actual wallos; do enabled "$a" && apps+=("$a"); done
+  [ ${#apps[@]} = 0 ] && return 0
+  compose up -d --wait "${apps[@]}"
+  if enabled radicale; then
+    compose run --rm --no-deps -T --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_RADICALE_USER="$CAL_USER" -e BOX_RADICALE_PASSWORD_FILE=/run/box/pw \
+      -v "$INSTALL_DIR/secrets/radicale_family_password:/run/box/pw:ro" hearthold box-wire radicale
+  fi
+  if enabled actual; then
+    compose run --rm --no-deps -T --user 0:0 -e BOX_ACTUAL_PASSWORD_FILE=/run/box/pw \
+      -v "$INSTALL_DIR/secrets/actual_password:/run/box/pw:ro" hearthold box-wire actual
+  fi
+  say "applications: ${apps[*]}"
+}
+
 summary() {
   install -m 755 "$INSTALL_DIR/box" /usr/local/bin/box
   cat <<EOF
@@ -448,6 +558,9 @@ The box is ready.
   Home page      $URL_HOME   (links to everything$([ -z "$DOMAIN" ] && echo ", and the certificate to install on your devices"))
   Paperless      $URL_PAPERLESS   user « admin », password: box secrets show paperless
   Hearthold (MCP)   $URL_HEARTHOLD   token: box secrets show hearthold
+$(enabled radicale && printf '  Calendars      %s   user « %s », password: box secrets show agenda\n' "$URL_RADICALE" "$CAL_USER")
+$(enabled actual && printf '  Budget         %s   server password: box secrets show budget\n' "$URL_ACTUAL")
+$(enabled wallos && printf '  Subscriptions  %s   create the household account on the first visit\n' "$URL_WALLOS")
   State          box status
 
 No automatic backup yet (version 0.7): copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.
@@ -462,8 +575,8 @@ main() {
     say "dry run: files written in $INSTALL_DIR, nothing started"
     return
   fi
-  check_host
   settings
+  check_host
   secrets
   render
   start

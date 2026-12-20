@@ -22,13 +22,13 @@ function dryRun(...args) {
 test('dry run: every file of the box, images pinned by digest, no secret outside secrets/', { skip }, () => {
   const { dir, read } = dryRun();
   const env = read('.env');
-  for (const name of ['CADDY', 'POSTGRES', 'REDIS', 'PAPERLESS', 'TIKA', 'GOTENBERG', 'HEARTHOLD']) assert.match(env, new RegExp(`^IMG_${name}=\\S+@sha256:[0-9a-f]{64}$`, 'm'), name);
-  assert.match(env, /^COMPOSE_PROFILES=paperless$/m);
+  for (const name of ['CADDY', 'POSTGRES', 'REDIS', 'PAPERLESS', 'TIKA', 'GOTENBERG', 'RADICALE', 'ACTUAL', 'WALLOS', 'HEARTHOLD']) assert.match(env, new RegExp(`^IMG_${name}=\\S+@sha256:[0-9a-f]{64}$`, 'm'), name);
   assert.match(env, /^PAPERLESS_URL=https:\/\/192\.168\.1\.10:8443$/m);
   assert.match(env, /^PAPERLESS_OCR_LANGUAGE=fra\+eng$/m);
   assert.match(env, /^PAPERLESS_ALLOWED_HOSTS=192\.168\.1\.10,paperless,localhost$/m);
   const secrets = fs.readdirSync(path.join(dir, 'secrets'));
-  assert.deepEqual(secrets.sort(), ['hearthold_token', 'paperless_admin_password', 'paperless_chat_ro', 'paperless_db_password', 'paperless_secret_key']);
+  assert.deepEqual(secrets.sort(), ['actual_password', 'hearthold_token', 'paperless_admin_password', 'paperless_chat_ro', 'paperless_db_password', 'paperless_secret_key', 'radicale_family_password', 'radicale_hearthold_password']);
+  assert.match(env, /^COMPOSE_PROFILES=paperless,radicale,actual,wallos$/m);
   const values = secrets.map((s) => read(`secrets/${s}`)).filter(Boolean);
   assert.ok(values.every((v) => v.length >= 24), 'long random secrets');
   for (const f of ['.env', 'state.env', 'caddy/Caddyfile', 'home/index.html', 'hearthold/extra.json', 'compose.yaml']) for (const v of values) assert.ok(!read(f).includes(v), `no secret in ${f}`);
@@ -37,13 +37,26 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(caddy, /^\(local_only\) \{\n\t@outside not remote_ip private_ranges\n\tabort @outside\n\}/m);
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8443 \{\n\timport local_only\n\ttls internal\n\treverse_proxy paperless:8000/);
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8444 \{\n\timport local_only\n\ttls internal\n\treverse_proxy hearthold:8765/);
-  assert.equal(caddy.match(/import local_only/g).length, 3, 'every site is local only');
+  assert.equal(caddy.match(/import local_only/g).length, 6, 'every site is local only');
+  assert.match(caddy, /https:\/\/192\.168\.1\.10:8445 \{\n\timport local_only\n\ttls internal\n\treverse_proxy radicale:5232/);
+  assert.match(caddy, /https:\/\/192\.168\.1\.10:8446 \{[^}]*reverse_proxy actual:5006/);
+  assert.match(caddy, /https:\/\/192\.168\.1\.10:8447 \{[^}]*reverse_proxy wallos:80/);
+  const extra = JSON.parse(read('hearthold/extra.json'));
+  assert.deepEqual(Object.keys(extra), ['paperless', 'caldav', 'actual', 'wallos']);
+  assert.equal(extra.caldav.url, 'http://radicale:5232/famille/');
+  assert.equal(extra.caldav.username, 'hearthold');
+  assert.equal(extra.caldav.write, false);
+  assert.equal(extra.actual.files, '/actual/user-files');
+  assert.equal(extra.wallos.db, '/wallos/wallos.db');
+  const users = read('radicale/users');
+  assert.match(users, /^famille:\S{20,}\nhearthold:\S{40,}\n$/, 'household account and read-only account');
+  assert.match(read('radicale/rights'), /^\[hearthold\]\nuser: hearthold\ncollection: \.\*\npermissions: Rr$/m, 'Hearthold only reads');
   const home = read('home/index.html');
+  assert.match(home, /box secrets show agenda/);
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8443"/);
   assert.match(home, /hearthold-box-root\.crt/);
   assert.match(home, /Android.*iPhone.*Windows.*macOS/s);
   assert.match(home, /No automatic backup yet \(version 0\.7\)/);
-  assert.deepEqual(JSON.parse(read('hearthold/extra.json')), { paperless: { public_url: 'https://192.168.1.10:8443' } });
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -55,7 +68,8 @@ test('dry run again: secrets kept; with a domain: Let\'s Encrypt names, no certi
   assert.equal(first.read('secrets/hearthold_token'), token, 'same secret on a re-run');
   const caddy = first.read('caddy/Caddyfile');
   assert.match(caddy, /^paperless\.maison\.example\.org \{\n\timport local_only\n/m);
-  assert.equal(caddy.match(/import local_only/g).length, 3, 'local network only, even with a domain');
+  assert.equal(caddy.match(/import local_only/g).length, 6, 'local network only, even with a domain');
+  assert.match(caddy, /^cal\.maison\.example\.org \{\n\timport local_only\n\treverse_proxy radicale:5232/m);
   assert.doesNotMatch(caddy, /tls internal/);
   assert.doesNotMatch(first.read('home/index.html'), /hearthold-box-root\.crt/);
   assert.match(first.read('.env'), /^PAPERLESS_OCR_LANGUAGE=eng$/m);
@@ -96,4 +110,21 @@ test('--public opens every site to all, with a warning; malformed --ip, --domain
   assert.match(r.stderr, /absolute path/);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.rmSync(other, { recursive: true, force: true });
+});
+
+test('--apps: only the chosen applications, Paperless always', { skip }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'box-'));
+  let r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', '--apps', 'actual'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  assert.match(read('.env'), /^COMPOSE_PROFILES=paperless,actual$/m);
+  assert.deepEqual(Object.keys(JSON.parse(read('hearthold/extra.json'))), ['paperless', 'actual']);
+  assert.doesNotMatch(read('caddy/Caddyfile'), /radicale|wallos/);
+  assert.doesNotMatch(read('home/index.html'), /Calendars|Subscriptions/);
+  r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', '--apps', 'none'], { encoding: 'utf8' });
+  assert.match(read('.env'), /^COMPOSE_PROFILES=paperless$/m);
+  r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', '--apps', 'immich'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /unknown application « immich »/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

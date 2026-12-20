@@ -252,7 +252,9 @@ export async function runInit({ opts = {}, env = process.env, input = process.st
     }
     if (opts.noEnv) delete files['.env']; // the box keeps its secrets in files of its own
     const w = writeFiles(out, files, { force: opts.force });
-    loadConfig({ file: path.join(out, 'config/hearthold.json'), env: { [ENV_PREFIX + 'PAPERLESS_TOKEN']: 'checked-by-init' } }); // and the whole configuration
+    // and the whole configuration; secrets are not checked here (init never sees them), only their place
+    const placeholders = Object.fromEntries(['PAPERLESS_TOKEN', 'CALDAV_PASSWORD', 'IMMICH_API_KEY'].map((k) => [ENV_PREFIX + k, 'checked-by-init']));
+    loadConfig({ file: path.join(out, 'config/hearthold.json'), env: placeholders });
     say('', `Configuration valid. Written: ${w.written.join(', ')}${w.backups.length ? ` (backups: ${w.backups.join(', ')})` : ''}.`);
     say('Next: fill in .env (hearthold token gives a token), read config/privacy.json once more, run hearthold check, then docker compose up -d.',
       'Optional, later: household members (docs/membres.md), AI triage of new papers (docs/triage.md), other sources (README).');
