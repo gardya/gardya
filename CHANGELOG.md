@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.4.1-alpha.1] - 2026-12-20
+
+Correctif de confidentialité : un papier sensible rangé dans un mauvais type (par exemple une fiche de paie classée « Courrier ») pouvait apparaître dans les recherches et les lectures. Mettez à jour.
+
 ### Sécurité
 - Un document mal classé (une fiche de paie rangée en « Courrier », par exemple) pouvait être renvoyé par la recherche et lu, puisque les règles reposaient sur le type. Nouveau réglage `privacy.documents.sensitive_patterns`, prérempli en français et en anglais (bulletin de salaire, fiche de paie, relevé de compte, relevé d'identité bancaire, ordonnance, arrêt de travail, compte rendu médical, résultats d'analyses, payslip, bank statement…). Testé sur le titre et le texte, sans tenir compte des accents ni de la casse, pour les types autorisés et « date seule » : un document qui correspond est refusé comme un type confidentiel en recherche (compté dans « withheld ») et en lecture, et son échéance ne montre que la date. En recherche, le test porte sur le texte renvoyé par Paperless (titre, début, extrait) ; en lecture, sur le texte complet. Le triage réutilise cette liste ; `triage.never_send` ne garde que ses ajouts. `gardya check` affiche le nombre de motifs actifs. Voir docs/confidentialite.md, « Papiers mal classés ».
 - `privacy.documents.trusted_types` (vide par défaut) : les types partagés exprès malgré leur contenu sensible (par exemple « Fiche de paie »). Un document dont le type est à la fois dans `allowed_types` et `trusted_types` n'est pas soumis à `sensitive_patterns` ; les autres le sont toujours. `gardya check` les signale. Voir « Poser des questions sur ses revenus ».

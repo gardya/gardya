@@ -2,7 +2,7 @@
 # to ./config/gardya.json, then: docker compose up -d
 services:
   gardya:
-    image: ghcr.io/gardya/gardya:0.4.0-alpha.1
+    image: ghcr.io/gardya/gardya:0.4.1-alpha.1
     container_name: gardya
     restart: unless-stopped
     env_file: .env
