@@ -178,7 +178,8 @@ check_disk() {
 check_ports() {
   local p line
   for p in $PORTS; do
-    line=$(ss -Hltnp "sport = :$p" 2>/dev/null | head -1)
+    # Only a listener on the box's address or on all addresses gets in the way (Caddy listens on $BOX_IP only).
+    line=$(ss -Hltnp "sport = :$p" 2>/dev/null | awk -v ip="$BOX_IP" '{a=$4; sub(/:[0-9]+$/, "", a)} a=="0.0.0.0" || a=="*" || a=="[::]" || a==ip' | head -1)
     [ -z "$line" ] && continue
     case "$line" in *docker-proxy*) [ -f "$INSTALL_DIR/.env" ] && continue ;; esac   # our own Caddy, on a re-run
     die "port $p is already used ($(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)): the box needs $PORTS"
@@ -573,8 +574,8 @@ main() {
     say "dry run: files written in $INSTALL_DIR, nothing started"
     return
   fi
-  check_host
   settings
+  check_host
   secrets
   render
   start

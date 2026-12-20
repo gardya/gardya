@@ -13,13 +13,15 @@ services:
     <<: *common
     image: ${IMG_CADDY}
     ports:
-      - "0.0.0.0:80:80"        # IPv4 only: over IPv6, Docker's proxy would hide the client address from Caddy (local-only rule). Redirect to HTTPS (and ACME when a domain is used)
-      - "0.0.0.0:443:443"      # home page of the box
-      - "0.0.0.0:8443:8443"    # Paperless (without a domain)
-      - "0.0.0.0:8444:8444"    # Hearthold, MCP over HTTPS (without a domain)
-      - "0.0.0.0:8445:8445"    # Radicale, calendars (without a domain)
-      - "0.0.0.0:8446:8446"    # Actual, budget (without a domain)
-      - "0.0.0.0:8447:8447"    # Wallos, subscriptions (without a domain)
+      # On the box's own IPv4 address only: not on other interfaces (VPN, Docker), not over IPv6 (where Docker's proxy
+      # would hide the client address from Caddy and its local-only rule).
+      - "${BOX_IP}:80:80"        # redirect to HTTPS (and ACME when a domain is used)
+      - "${BOX_IP}:443:443"      # home page of the box
+      - "${BOX_IP}:8443:8443"    # Paperless (without a domain)
+      - "${BOX_IP}:8444:8444"    # Hearthold, MCP over HTTPS (without a domain)
+      - "${BOX_IP}:8445:8445"    # Radicale, calendars (without a domain)
+      - "${BOX_IP}:8446:8446"    # Actual, budget (without a domain)
+      - "${BOX_IP}:8447:8447"    # Wallos, subscriptions (without a domain)
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./home:/srv/home:ro
