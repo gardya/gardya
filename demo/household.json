@@ -55,7 +55,8 @@
       {"name": "Restaurants", "group": "Quotidien", "monthly": -118.0, "budget": 100.0},
       {"name": "Transports", "group": "Quotidien", "monthly": -164.0, "budget": 180.0},
       {"name": "Abonnements", "group": "Quotidien", "monthly": -78.4, "budget": 80.0, "fixed": true},
-      {"name": "Santé", "group": "Quotidien", "monthly": -61.0, "budget": 60.0},
+      {"name": "Pharmacie", "group": "Santé", "monthly": -38.0, "budget": 40.0},
+      {"name": "Médecin", "group": "Santé", "monthly": -26.5, "budget": 30.0},
       {"name": "Loisirs", "group": "Plaisir", "monthly": -143.0, "budget": 150.0},
       {"name": null, "monthly": -23.5}
     ]

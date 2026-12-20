@@ -74,7 +74,7 @@ Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics
 | `read_document` | texte d'un document autorisé, masqué et tronqué |
 | `upcoming_deadlines` | échéances des papiers et prélèvements des abonnements, en retard compris |
 | `list_subscriptions` | abonnements actifs, coût mensuel, prochain paiement, total |
-| `spending_by_category` | par mois : dépensé et budgété par catégorie, revenus, reste ; catégories sensibles regroupées en une ligne masquée |
+| `spending_by_category` | par mois : dépensé et budgété par catégorie, revenus, reste ; catégories ou groupes sensibles regroupés en une ligne masquée |
 | `account_balances` | soldes des comptes, **seulement si** `finances.balances` est activé dans les règles |
 | `privacy_rules` | les règles en vigueur, pour que l'IA puisse expliquer un refus |
 

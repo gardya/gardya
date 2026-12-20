@@ -111,3 +111,16 @@ test('every call is audited, masked and without content', async () => {
   assert.doesNotMatch(JSON.stringify(seen), /FR76 3000|2 431/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('demo budget: a hidden group masks all its categories, names included', async () => {
+  const { server } = app();
+  const r = await call(server, 'spending_by_category', { months: 2 });
+  const text = r.content[0].text;
+  for (const name of ['Santé', 'Pharmacie', 'Médecin']) assert.ok(!text.includes(name), `${name} never shown`);
+  const out = JSON.parse(text);
+  const masked = out.months[1].expenses_by_category.find((c) => c.category === '(masked)');
+  assert.equal(masked.group, null);
+  assert.equal(masked.budgeted, 70);
+  assert.match(out.masked, /2 categories/);
+  assert.ok(out.months[1].expenses_by_category.some((c) => c.category === 'Courses'));
+});

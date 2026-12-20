@@ -1,7 +1,7 @@
 // Minimal ZIP reader (stored and deflate entries, no ZIP64): enough to open an Actual budget file without a dependency.
 import zlib from 'node:zlib';
 
-const MAX_ENTRY = 1 << 30; // 1 GiB uncompressed: refuse anything larger (zip bombs)
+const MAX_ENTRY = 256 << 20; // 256 MiB uncompressed: refuse anything larger (zip bombs, small containers)
 
 /** Names of the entries of a ZIP buffer. */
 export function zipEntries(buf) {
@@ -24,6 +24,7 @@ export function zipRead(buf, name, max = MAX_ENTRY) {
 
 function centralDirectory(buf) {
   // End of central directory record: in the last 22 + 65535 bytes (archive comment)
+  if (buf.length < 22) throw new Error('zip: not a ZIP file');
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) {
     if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }

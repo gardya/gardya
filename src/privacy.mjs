@@ -80,8 +80,10 @@ export class Policy {
     this.hiddenCats = new Set(f.hidden_categories.map(foldName));
   }
 
-  /** Budget categories whose amounts are never shown on their own (merged into one masked line). */
-  hiddenCategory(name) { return name != null && this.hiddenCats.has(foldName(name)); }
+  /** Budget categories never shown on their own (merged into one masked line): listed by name, or by the name of their group. */
+  hiddenCategory(name, group = null) {
+    return [name, group].some((n) => n != null && this.hiddenCats.has(foldName(n)));
+  }
 
   /** Decide whether a document (title, type, content) may be shown to the model. */
   classify(doc) {
@@ -127,7 +129,7 @@ export class Policy {
       budget: {
         shown: 'monthly totals per category and budgeted amounts only; never a transaction, a payee or a note',
         hidden_categories: this.rules.finances.hidden_categories.length
-          ? `${this.rules.finances.hidden_categories.join(', ')}: merged into one masked line` : 'none',
+          ? `${this.rules.finances.hidden_categories.join(', ')} (categories or whole groups): merged into one masked line` : 'none',
         account_balances: this.rules.finances.balances ? 'shown' : 'withheld',
         max_months: this.rules.finances.max_months,
       },

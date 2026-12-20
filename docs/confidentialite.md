@@ -38,7 +38,7 @@ Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes insc
 ```
 
 - L'IA ne reçoit que des **totaux par mois et par catégorie** (dépensé, budgété, reste) et les revenus. Jamais une opération, un bénéficiaire, un libellé bancaire ni une note : ce n'est pas un réglage, le code ne sait pas les envoyer.
-- `hidden_categories` : catégories dont le montant n'apparaît jamais seul. Elles sont additionnées dans une seule ligne « (masked) », et leur nom n'est pas montré. Comparaison sans accents ni majuscules. Par défaut : santé, qui révèle beaucoup.
+- `hidden_categories` : catégories dont le montant n'apparaît jamais seul. Un nom peut désigner une catégorie **ou un groupe de catégories** : « Santé » masque aussi bien une catégorie Santé que toutes les catégories du groupe Santé (Pharmacie, Médecin…). Elles sont additionnées dans une seule ligne « (masked) », sans leur nom ni celui de leur groupe. Comparaison sans accents ni majuscules. Par défaut : santé, qui révèle beaucoup.
 - `balances` : `true` ajoute l'outil `account_balances` (solde de chaque compte ouvert, au jour près). Désactivé par défaut.
 - `max_months` : profondeur d'historique accessible, de 1 à 24 mois.
 

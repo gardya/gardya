@@ -105,7 +105,7 @@ export function buildTools({ documents, subscriptions, finances, policy, audit }
           const lines = new Map();
           for (const r of snap.rows) {
             if (r.month !== m || (!r.amount && r.budgeted == null)) continue;
-            const hide = policy.hiddenCategory(r.category);
+            const hide = policy.hiddenCategory(r.category, r.group);
             if (hide) masked.add(r.category);
             const income = r.category == null ? r.amount > 0 : r.income;
             const key = `${income}|${hide ? '\u0000' : r.category ?? ''}`;

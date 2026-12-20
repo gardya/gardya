@@ -134,6 +134,7 @@ test('zip: stored and deflated entries, errors on other files', () => {
   assert.equal(zipRead(z, 'missing'), null);
   assert.throws(() => zipRead(z, 'b.bin', 100), /too large/);
   assert.throws(() => zipEntries(Buffer.alloc(100)), /not a ZIP/);
+  assert.throws(() => zipEntries(Buffer.alloc(5)), /not a ZIP/);
 });
 
 test('actual: message and value decoding', () => {
@@ -234,5 +235,7 @@ test('privacy: finance rules are validated', () => {
   assert.throws(() => new Policy({ finances: { max_months: 99 } }), /max_months/);
   const p = new Policy({ finances: { hidden_categories: ['Santé'] } });
   assert.ok(p.hiddenCategory('SANTE ') && !p.hiddenCategory('Courses') && !p.hiddenCategory(null));
+  assert.ok(p.hiddenCategory('Pharmacie', 'Santé'), 'a whole group can be hidden');
+  assert.ok(!p.hiddenCategory('Pharmacie', 'Quotidien'));
   assert.equal(p.describe().budget.account_balances, 'withheld');
 });
