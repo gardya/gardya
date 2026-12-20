@@ -56,6 +56,7 @@ while [ $# -gt 0 ]; do
 done
 
 say()  { printf '%s\n' "$*"; }
+# shellcheck disable=SC2086  # splitting on dots is the point
 valid_ipv4() { local IFS=. o; set -- $1; [ $# = 4 ] || return 1; for o; do case "$o" in ''|*[!0-9]*) return 1 ;; esac; [ "$o" -le 255 ] || return 1; done; }
 valid_domain() { printf '%s' "$1" | grep -Eq '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'; }
 absolute_dir() { case "$1" in /*) [ "$1" != / ] ;; *) return 1 ;; esac; }
@@ -202,7 +203,7 @@ settings() {
   [ -n "$BOX_IP" ] || die "cannot find the address of this machine on the local network: give it with --ip"
   valid_ipv4 "$BOX_IP" || die "--ip: an IPv4 address is expected, not « $BOX_IP »"
   if [ -n "$DOMAIN" ]; then
-    DOMAIN=$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z')
+    DOMAIN=$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]')
     valid_domain "$DOMAIN" || die "--domain: a domain name is expected (like maison.example.org), not « $DOMAIN »"
   fi
   if [ "$PUBLIC" = 1 ]; then

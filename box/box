@@ -43,7 +43,7 @@ uninstall() {
     case "$DATA_DIR" in /|'') echo "refused: data folder « $DATA_DIR »" >&2; exit 1 ;; esac
     [ -e "$DATA_DIR/.hearthold-box" ] || { echo "refused: $DATA_DIR has no .hearthold-box mark, nothing deleted (delete it yourself if you are sure)" >&2; exit 1; }
     if command -v mountpoint >/dev/null && mountpoint -q "$DATA_DIR"; then echo "refused: $DATA_DIR is a mount point" >&2; exit 1; fi
-    [ -e "$BOX_DIR/state.env" ] && [ "$BOX_DIR" != / ] || { echo "refused: $BOX_DIR is not a box folder" >&2; exit 1; }
+    if [ ! -e "$BOX_DIR/state.env" ] || [ "$BOX_DIR" = / ]; then echo "refused: $BOX_DIR is not a box folder" >&2; exit 1; fi
     printf 'This DELETES the papers, settings and secrets of the box (%s/paperless, caddy, hearthold and %s). Type « supprimer » to confirm: ' "$DATA_DIR" "$BOX_DIR"
     local a; read -r a || a=""
     [ "$a" = supprimer ] || { echo "nothing deleted"; exit 1; }

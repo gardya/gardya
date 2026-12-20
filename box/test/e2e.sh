@@ -104,7 +104,7 @@ echo nope | box uninstall --purge >/dev/null 2>&1 && fail "purge without the typ
 [ -d "$DATA_DIR/paperless" ] || fail "purge without confirmation deleted data"
 [ -n "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box)" ] || fail "purge without confirmation stopped the box"
 echo supprimer | box uninstall --purge
-[ ! -e "$DATA_DIR/paperless" ] && [ ! -e "$DATA_DIR/.hearthold-box" ] || fail "purge left the box data"
+if [ -e "$DATA_DIR/paperless" ] || [ -e "$DATA_DIR/.hearthold-box" ]; then fail "purge left the box data"; fi
 [ -f "$DATA_DIR/someone-elses-file.txt" ] || fail "purge deleted a file the box did not make"
 [ ! -e "$BOX" ] || fail "purge left $BOX"
 ok "purge deletes the box's folders only"
@@ -114,6 +114,6 @@ mkdir -p /srv/nas && echo family > /srv/nas/photos.txt
 "$HERE/install.sh" --yes --lang fr --hearthold-image "$IMAGE" --data-dir /srv/nas >/dev/null
 grep -qx 'DATA_DIR=/srv/nas/hearthold-box' "$BOX/state.env" || fail "box files mixed with others in /srv/nas"
 echo supprimer | box uninstall --purge >/dev/null
-[ -f /srv/nas/photos.txt ] && [ ! -e /srv/nas/hearthold-box ] || fail "purge of a subfolder box"
+if [ ! -f /srv/nas/photos.txt ] || [ -e /srv/nas/hearthold-box ]; then fail "purge of a subfolder box"; fi
 ok "a non-empty --data-dir gets a subfolder, left clean by purge"
 echo "all good"
