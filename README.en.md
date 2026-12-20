@@ -73,6 +73,8 @@ The demo household has three fictional members, Camille, Dominique and their chi
 
 **AI triage of new papers (optional).** `hearthold triage` proposes a generic title, type, correspondent and deadline for the empty fields of new Paperless documents, with any OpenAI-compatible API (`llm.url`, `llm.model`, `HEARTHOLD_LLM_KEY`; a local model works). Proposals only: `--apply` and `--undo` write to Paperless only with `triage.write: true` and a separate write token. Refused types, date-only types and secrets are never sent; daily caps on documents and tokens. Try it with a fake model, no network call: `node src/cli.mjs triage --demo`. See docs/triage.md (French).
 
+**Notifications (optional).** `hearthold notify`, run once a day, sends the deadlines that reach their reminder date to ntfy, Discord or any webhook, each one once, with the same privacy rules; `titles: false` only sends the dates. See docs/notifications.md (French).
+
 Phone calendar: subscribe to `https://your-host/calendar.ics?key=<HEARTHOLD_CALENDAR_TOKEN>` (ICSx⁵ on Android, "Add Subscribed Calendar" on iPhone). Reminders depend on the kind of deadline: 90 days ahead for an ID document, 30 for a contract, 14 for a warranty…
 
 ## Tools exposed to the AI

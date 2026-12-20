@@ -79,6 +79,13 @@
     "exclude_correspondents": [],
     "price_per_mtok": null
   },
+  "notify": {
+    "enabled": false,
+    "format": "ntfy",
+    "titles": true,
+    "lang": "fr",
+    "state_file": "/data/notify.json"
+  },
   "llm": {
     "url": "http://ollama:11434/v1",
     "model": "your-model"

@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+- `hearthold notify` : les échéances qui arrivent à leur date de rappel, envoyées en un message vers ntfy, Discord ou un webhook JSON (`notify.format`, adresse dans `HEARTHOLD_NOTIFY_URL`). Mêmes données et mêmes règles que `upcoming_deadlines` et l'agenda ICS ; chaque échéance annoncée au plus deux fois (date de rappel, puis le jour même, retard de 7 jours rattrapé) ; prélèvements mensuels ignorés par défaut ; état retenu seulement après un envoi réussi (fichier en mode 600) ; `titles: false` pour n'envoyer que les dates ; mentions Discord désactivées ; HTTPS obligatoire hors réseau local ; `--dry-run`, `--demo`. Voir docs/notifications.md.
+
 ## [0.5.0-alpha.1] - 2026-12-20
 
 Nouveau nom, et une première configuration guidée.
