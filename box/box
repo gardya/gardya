@@ -38,15 +38,26 @@ secrets_show() {
 uninstall() {
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box uninstall" >&2; exit 1; }
   local purge=0; [ "${1:-}" = --purge ] && purge=1
-  compose down --remove-orphans
-  rm -f /usr/local/bin/box
   if [ "$purge" = 1 ]; then
-    printf 'This DELETES all the data of the box (%s) and its secrets (%s). Type « supprimer » to confirm: ' "$DATA_DIR" "$BOX_DIR/secrets"
+    # Only what the box made: never a folder it did not mark, never / nor a mount point.
+    case "$DATA_DIR" in /|'') echo "refused: data folder « $DATA_DIR »" >&2; exit 1 ;; esac
+    [ -e "$DATA_DIR/.hearthold-box" ] || { echo "refused: $DATA_DIR has no .hearthold-box mark, nothing deleted (delete it yourself if you are sure)" >&2; exit 1; }
+    if command -v mountpoint >/dev/null && mountpoint -q "$DATA_DIR"; then echo "refused: $DATA_DIR is a mount point" >&2; exit 1; fi
+    [ -e "$BOX_DIR/state.env" ] && [ "$BOX_DIR" != / ] || { echo "refused: $BOX_DIR is not a box folder" >&2; exit 1; }
+    printf 'This DELETES the papers, settings and secrets of the box (%s/paperless, caddy, hearthold and %s). Type « supprimer » to confirm: ' "$DATA_DIR" "$BOX_DIR"
     local a; read -r a || a=""
     [ "$a" = supprimer ] || { echo "nothing deleted"; exit 1; }
-    rm -rf -- "$DATA_DIR" "$BOX_DIR"
+    compose down --remove-orphans
+    rm -f /usr/local/bin/box
+    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/.hearthold-box"
+    rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
+    rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold"
+    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log"
+    rmdir -- "$BOX_DIR" 2>/dev/null || echo "kept $BOX_DIR: it holds other files"
     echo "box and data deleted"
   else
+    compose down --remove-orphans
+    rm -f /usr/local/bin/box
     echo "box stopped and removed; data kept in $DATA_DIR, secrets and settings in $BOX_DIR (install.sh again finds them)"
   fi
 }

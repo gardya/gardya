@@ -34,18 +34,15 @@ export async function waitFor(url, { fetchImpl = fetch, tries = 90, delayMs = 20
 export const READER_WORKFLOW = 'Hearthold: the read-only account sees new documents';
 
 /**
- * Paperless: get an admin token, then create what is missing: the starter document types (without owner, so every
+ * Paperless, with an administrator token given by install.sh: create what is missing: the starter document types (without owner, so every
  * account with the view right sees them), the deadline custom fields, and a workflow that gives the read-only account
  * the view right on every new document (Paperless gives a document to the account that adds it, and only to it).
  * Idempotent: existing names are left as they are.
  */
-export async function wirePaperless({ url, user, passwordFile, lang, reader = 'chat-ro', fetchImpl = fetch, log = () => {}, wait = {} }) {
+export async function wirePaperless({ url, adminTokenFile, lang, reader = 'chat-ro', fetchImpl = fetch, log = () => {}, wait = {} }) {
   const api = url.replace(/\/+$/, '') + '/api';
   await waitFor(api + '/', { fetchImpl, ...wait });
-  const password = readSecret(passwordFile, 'Paperless admin password');
-  const t = await fetchImpl(api + '/token/', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ username: user, password }) });
-  if (!t.ok) throw new Error(`Paperless refused the admin account (HTTP ${t.status})`);
-  const { token } = await t.json();
+  const token = readSecret(adminTokenFile, 'Paperless administrator token');
   const h = { Authorization: 'Token ' + token, Accept: 'application/json', 'Content-Type': 'application/json' };
   const list = async (p) => { const r = await fetchImpl(api + p, { headers: h }); if (!r.ok) throw new Error(`Paperless HTTP ${r.status} on ${p}`); return (await r.json()).results; };
   const create = async (p, body) => { const r = await fetchImpl(api + p, { method: 'POST', headers: h, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`Paperless HTTP ${r.status} creating ${body.name}: ${(await r.text()).slice(0, 300)}`); };
@@ -73,8 +70,7 @@ export async function wirePaperless({ url, user, passwordFile, lang, reader = 'c
 export async function boxWire(app, { env = process.env, fetchImpl = fetch, log = (m) => process.stderr.write(m + '\n') } = {}) {
   switch (app) {
     case 'paperless':
-      return wirePaperless({ url: env.BOX_PAPERLESS_URL || 'http://paperless:8000', user: env.BOX_PAPERLESS_ADMIN_USER || 'admin',
-        passwordFile: env.BOX_PAPERLESS_ADMIN_PASSWORD_FILE, lang: env.BOX_LANG, fetchImpl, log });
+      return wirePaperless({ url: env.BOX_PAPERLESS_URL || 'http://paperless:8000', adminTokenFile: env.BOX_PAPERLESS_ADMIN_TOKEN_FILE, lang: env.BOX_LANG, fetchImpl, log });
     default:
       throw new Error(`box-wire: unknown application "${app}"`);
   }

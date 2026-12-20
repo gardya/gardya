@@ -11,6 +11,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 INSTALL_DIR=/opt/hearthold-box
 DATA_DIR=/srv/hearthold-box
 DOMAIN=""
+PUBLIC=0
+MARKER=.hearthold-box     # marks a data folder made by the box: uninstall --purge deletes nothing elsewhere
 BOX_LANG=""
 BOX_IP=""
 YES=0
@@ -25,6 +27,7 @@ Options:
   --yes                  default answers, no questions
   --data-dir DIR         where the data goes (default /srv/hearthold-box)
   --domain NAME          your own domain (HTTPS certificates from Let's Encrypt); without it: local certificates
+  --public               also answer outside the local network (default: local network only, even with a domain)
   --lang fr|en           language of the starter document types (default: from the system locale)
   --no-install-docker    never install Docker (stop if it is missing)
   --dry-run              write the files only (no root, no Docker); with --install-dir and --ip
@@ -41,6 +44,7 @@ while [ $# -gt 0 ]; do
     --data-dir) DATA_DIR=${2:?}; shift ;;
     --install-dir) INSTALL_DIR=${2:?}; shift ;;
     --domain) DOMAIN=${2:?}; shift ;;
+    --public) PUBLIC=1 ;;
     --lang) BOX_LANG=${2:?}; shift ;;
     --ip) BOX_IP=${2:?}; shift ;;
     --no-install-docker) INSTALL_DOCKER=no ;;
@@ -52,6 +56,9 @@ while [ $# -gt 0 ]; do
 done
 
 say()  { printf '%s\n' "$*"; }
+valid_ipv4() { local IFS=. o; set -- $1; [ $# = 4 ] || return 1; for o; do case "$o" in ''|*[!0-9]*) return 1 ;; esac; [ "$o" -le 255 ] || return 1; done; }
+valid_domain() { printf '%s' "$1" | grep -Eq '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'; }
+absolute_dir() { case "$1" in /*) [ "$1" != / ] ;; *) return 1 ;; esac; }
 step() { printf '\n== %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -97,7 +104,30 @@ check_host() {
 
 existing_parent() { local d=$1; while [ ! -e "$d" ]; do d=$(dirname "$d"); done; printf '%s' "$d"; }
 
+# A data folder that already holds something not made by the box gets a « hearthold-box » subfolder: the box
+# never mixes its files with others, and « box uninstall --purge » only ever deletes inside a folder it marked.
+own_data_dir() {
+  absolute_dir "$DATA_DIR" || die "--data-dir must be an absolute path other than /"
+  DATA_DIR=${DATA_DIR%/}
+  if [ -d "$DATA_DIR" ] && [ ! -e "$DATA_DIR/$MARKER" ] && { [ -n "$(ls -A "$DATA_DIR" 2>/dev/null)" ] || mountpoint -q "$DATA_DIR" 2>/dev/null; }; then
+    DATA_DIR="$DATA_DIR/hearthold-box"
+    say "the data folder already holds other files or is a whole disk: the box uses $DATA_DIR"
+    if [ -d "$DATA_DIR" ] && [ ! -e "$DATA_DIR/$MARKER" ] && [ -n "$(ls -A "$DATA_DIR" 2>/dev/null)" ]; then
+      die "$DATA_DIR already exists and was not made by the box: choose another --data-dir"
+    fi
+  fi
+}
+
+own_install_dir() {
+  absolute_dir "$INSTALL_DIR" || die "--install-dir must be an absolute path other than /"
+  INSTALL_DIR=${INSTALL_DIR%/}
+  if [ -d "$INSTALL_DIR" ] && [ ! -e "$INSTALL_DIR/state.env" ] && [ -n "$(ls -A "$INSTALL_DIR" 2>/dev/null)" ]; then
+    die "$INSTALL_DIR already holds files not made by the box: choose another --install-dir"
+  fi
+}
+
 check_disk() {
+  own_data_dir
   local p avail_gb fs root_fs
   p=$(existing_parent "$DATA_DIR")
   avail_gb=$(df -P -BG "$p" | awk 'NR==2 {gsub("G","",$4); print $4}')
@@ -115,7 +145,7 @@ check_disk() {
         if [ -n "$n" ]; then
           mount=$(printf '%s\n' "$others" | sed -n "${n}p" | awk '{print $1}')
           [ -n "$mount" ] || die "no disk number $n"
-          DATA_DIR="$mount/hearthold-box"; say "data: $DATA_DIR"
+          DATA_DIR="$mount/hearthold-box"; own_data_dir; say "data: $DATA_DIR"
           p=$(existing_parent "$DATA_DIR"); avail_gb=$(df -P -BG "$p" | awk 'NR==2 {gsub("G","",$4); print $4}')
         fi
       fi
@@ -170,6 +200,15 @@ settings() {
   TZ_NAME=${TZ_NAME:-UTC}
   if [ -z "$BOX_IP" ]; then BOX_IP=$( { ip -4 route get 1.1.1.1 2>/dev/null || true; } | awk '{for (i=1;i<NF;i++) if ($i=="src") print $(i+1)}' | head -1); fi
   [ -n "$BOX_IP" ] || die "cannot find the address of this machine on the local network: give it with --ip"
+  valid_ipv4 "$BOX_IP" || die "--ip: an IPv4 address is expected, not « $BOX_IP »"
+  if [ -n "$DOMAIN" ]; then
+    DOMAIN=$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z')
+    valid_domain "$DOMAIN" || die "--domain: a domain name is expected (like maison.example.org), not « $DOMAIN »"
+  fi
+  if [ "$PUBLIC" = 1 ]; then
+    warn "--public: Paperless and Hearthold will answer anyone who reaches this machine, from the Internet too if a port is open."
+    warn "Their passwords and tokens are then all that protects your papers."
+  fi
   if [ -n "$DOMAIN" ]; then
     URL_HOME="https://$DOMAIN"; URL_PAPERLESS="https://paperless.$DOMAIN"; URL_HEARTHOLD="https://hearthold.$DOMAIN/mcp"
   else
@@ -247,15 +286,20 @@ EOF
 
   if [ -n "$DOMAIN" ]; then
     cat > "$INSTALL_DIR/caddy/Caddyfile" <<EOF
-# Written by install.sh. Certificates from Let's Encrypt: the names must point to this box and port 80 be reachable.
+# Written by install.sh. Certificates from Let's Encrypt: the names must point to this box and port 80 be reachable
+# (it only serves the certificate challenge and the redirect to HTTPS).
+$(local_only_snippet)
 $DOMAIN {
+$(local_only_import)
 	root * /srv/home
 	file_server
 }
 paperless.$DOMAIN {
+$(local_only_import)
 	reverse_proxy paperless:8000
 }
 hearthold.$DOMAIN {
+$(local_only_import)
 	reverse_proxy hearthold:8765
 }
 EOF
@@ -267,16 +311,20 @@ EOF
 	skip_install_trust
 	default_sni $BOX_IP
 }
+$(local_only_snippet)
 https://$BOX_IP:443, https://localhost:443 {
+$(local_only_import)
 	tls internal
 	root * /srv/home
 	file_server
 }
 https://$BOX_IP:8443 {
+$(local_only_import)
 	tls internal
 	reverse_proxy paperless:8000
 }
 https://$BOX_IP:8444 {
+$(local_only_import)
 	tls internal
 	reverse_proxy hearthold:8765
 }
@@ -291,6 +339,13 @@ EOF
   owned_by_hearthold "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
   say "in $INSTALL_DIR"
 }
+
+# Local network only, unless --public: anything from outside the private ranges is cut before reaching an application.
+local_only_snippet() {
+  [ "$PUBLIC" = 1 ] && return 0
+  printf '(local_only) {\n\t@outside not remote_ip private_ranges\n\tabort @outside\n}\n'
+}
+local_only_import() { [ "$PUBLIC" = 1 ] || printf '\timport local_only'; }  # its own line in the template
 
 render_home() {
   local cert=""
@@ -329,6 +384,7 @@ EOF
 start() {
   step "Starting (the first time takes a few minutes: images to download)"
   mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold"
+  [ -e "$DATA_DIR/$MARKER" ] || printf 'Data of the Hearthold box. « box uninstall --purge » deletes paperless/, caddy/ and hearthold/ here.\n' > "$DATA_DIR/$MARKER"
   chmod 755 "$DATA_DIR"
   owned_by_hearthold "$DATA_DIR/hearthold"
   compose pull -q --policy missing   # an image already there (a local test build) is not pulled again
@@ -339,23 +395,27 @@ start() {
 wire() {
   step "Wiring Hearthold"
   # Read-only account « chat-ro » and its token: written straight into the secret file, never shown.
-  local tmp="$INSTALL_DIR/secrets/.paperless_chat_ro.tmp"
+  local tmp="$INSTALL_DIR/secrets/.wire.tmp" admin_token="$INSTALL_DIR/secrets/.paperless_admin_token"
   local errlog="$INSTALL_DIR/wire-paperless.log"
   # « docker exec » skips the image's entrypoint, which turns the *_FILE variables into values: do it here, in the container,
   # as root (the secret files are root's, mode 600), then run Django as the « paperless » user so no file becomes root's.
   # shellcheck disable=SC2016
   local PAPERLESS_SHELL='export PAPERLESS_SECRET_KEY="$(cat "$PAPERLESS_SECRET_KEY_FILE")" PAPERLESS_DBPASS="$(cat "$PAPERLESS_DBPASS_FILE")" BOX_ADMIN_PASSWORD="$(cat /run/secrets/paperless_admin_password)"; if command -v s6-setuidgid >/dev/null; then exec s6-setuidgid paperless python3 manage.py shell; else exec setpriv --reuid=paperless --regid=paperless --init-groups python3 manage.py shell; fi'
-  { compose exec -T paperless bash -c "$PAPERLESS_SHELL" < "$INSTALL_DIR/lib/paperless-chat-ro.py" 2> "$errlog" || true; } \
-    | sed -n 's/^HEARTHOLD_BOX_TOKEN //p' > "$tmp"
-  if [ ! -s "$tmp" ]; then rm -f "$tmp"; tail -20 "$errlog" >&2; die "could not create the read-only Paperless account"; fi
+  # Two marked lines come back: the read-only token (kept) and an administrator token (used just below, then deleted).
+  compose exec -T paperless bash -c "$PAPERLESS_SHELL" < "$INSTALL_DIR/lib/paperless-chat-ro.py" > "$tmp" 2> "$errlog" || true
+  sed -n 's/^HEARTHOLD_BOX_ADMIN_TOKEN //p' "$tmp" > "$admin_token"
+  sed -n 's/^HEARTHOLD_BOX_TOKEN //p' "$tmp" > "$tmp.ro"
+  rm -f "$tmp"
+  if [ ! -s "$tmp.ro" ] || [ ! -s "$admin_token" ]; then rm -f "$tmp.ro" "$admin_token"; tail -20 "$errlog" >&2; die "could not create the read-only Paperless account"; fi
   rm -f "$errlog"
-  mv "$tmp" "$INSTALL_DIR/secrets/paperless_chat_ro"; chmod 600 "$INSTALL_DIR/secrets/paperless_chat_ro"
+  mv "$tmp.ro" "$INSTALL_DIR/secrets/paperless_chat_ro"; chmod 600 "$INSTALL_DIR/secrets/paperless_chat_ro"
   owned_by_hearthold "$INSTALL_DIR/secrets/paperless_chat_ro"
   say "paperless: administrator « admin » and read-only account « chat-ro »"
 
   # Starter document types and deadline fields, then the Hearthold configuration from what Paperless now says.
-  compose run --rm --no-deps -T --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_PAPERLESS_ADMIN_PASSWORD_FILE=/run/box/admin_password \
-    -v "$INSTALL_DIR/secrets/paperless_admin_password:/run/box/admin_password:ro" hearthold box-wire paperless
+  compose run --rm --no-deps -T --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_PAPERLESS_ADMIN_TOKEN_FILE=/run/box/admin_token \
+    -v "$admin_token:/run/box/admin_token:ro" hearthold box-wire paperless || { rm -f "$admin_token"; die "could not prepare Paperless"; }
+  rm -f "$admin_token"
   if [ -s "$INSTALL_DIR/hearthold/config/hearthold.json" ]; then
     say "hearthold: configuration already there, kept (delete $INSTALL_DIR/hearthold/config to regenerate it)"
   else
@@ -390,6 +450,7 @@ EOF
 }
 
 main() {
+  own_install_dir
   if [ "$DRY" = 1 ]; then
     settings; secrets; render
     say "dry run: files written in $INSTALL_DIR, nothing started"
