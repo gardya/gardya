@@ -72,26 +72,35 @@ export async function applyRun({ paperless, stateDir, run, write = false, audit 
   recap(`${nf} field(s) on ${proposals.length} document(s) to write from run ${run}; a field is written only if still empty and the document unchanged since the proposal.`);
   const m = await paperless.names(true);
   const applied = [], skipped = [];
-  for (const p of proposals) {
-    const doc = await paperless.raw(p.id);
-    if (!doc) { skipped.push({ id: p.id, reason: 'document not found' }); continue; }
-    if (!p.modified || doc.modified !== p.modified) { skipped.push({ id: p.id, reason: 'changed since the proposal' }); continue; }
-    const body = {}, fields = [];
-    for (const [field, c] of Object.entries(p.changes)) {
-      const now = current(m, doc, field);
-      if (field === 'title' ? now !== c.before : !empty(now)) { skipped.push({ id: p.id, field, reason: 'no longer empty' }); continue; }
-      const why = setField(m, doc, body, field, c.after);
-      if (why) { skipped.push({ id: p.id, field, reason: why }); continue; }
-      fields.push({ id: p.id, field, before: field === 'title' ? doc.title : null, after: c.after });
+  let failed = null;
+  data.applied ||= [];
+  try {
+    for (const p of proposals) {
+      const doc = await paperless.raw(p.id);
+      if (!doc) { skipped.push({ id: p.id, reason: 'document not found' }); continue; }
+      if (!p.modified || doc.modified !== p.modified) { skipped.push({ id: p.id, reason: 'changed since the proposal' }); continue; }
+      const body = {}, fields = [];
+      for (const [field, c] of Object.entries(p.changes)) {
+        const now = current(m, doc, field);
+        if (field === 'title' ? now !== c.before : !empty(now)) { skipped.push({ id: p.id, field, reason: 'no longer empty' }); continue; }
+        const why = setField(m, doc, body, field, c.after);
+        if (why) { skipped.push({ id: p.id, field, reason: why }); continue; }
+        fields.push({ id: p.id, field, before: field === 'title' ? doc.title : null, after: c.after });
+      }
+      if (!fields.length) continue;
+      await paperless.patch(p.id, body); // re-checked `modified` just above: Paperless has no conditional write
+      const done = fields.map((f) => ({ ...f, at: new Date().toISOString().slice(0, 19) }));
+      applied.push(...done);
+      data.applied.push(...done);
+      saveRun(file, data); // after EACH write: if a later one fails, --undo still knows about this one
     }
-    if (!fields.length) continue;
-    await paperless.patch(p.id, body); // re-checked `modified` just above: Paperless has no conditional write
-    applied.push(...fields.map((f) => ({ ...f, at: new Date().toISOString().slice(0, 19) })));
+  } catch (e) {
+    failed = e.message;
+    throw new Error(`${e.message} — ${applied.length} field(s) written before the error are recorded: gardya triage --undo ${run} can put them back`);
+  } finally {
+    audit?.record({ tool: 'triage.apply', args: { run, written: applied.map((a) => `${a.id}:${a.field}`).join(' ') }, shown: [...new Set(applied.map((a) => a.id))],
+      withheld: [...new Set(skipped.map((s) => s.id))], client: 'triage', ...(failed ? { error: failed } : {}) });
   }
-  data.applied = [...(data.applied || []), ...applied];
-  saveRun(file, data);
-  audit?.record({ tool: 'triage.apply', args: { run, written: applied.map((a) => `${a.id}:${a.field}`).join(' ') }, shown: [...new Set(applied.map((a) => a.id))],
-    withheld: [...new Set(skipped.map((s) => s.id))], client: 'triage' });
   return { run, written: applied.length, documents: new Set(applied.map((a) => a.id)).size, applied, skipped };
 }
 
@@ -103,23 +112,30 @@ export async function undoRun({ paperless, stateDir, run, write = false, audit =
   if (!todo.length) throw new Error(`run ${run}: nothing to undo`);
   const m = await paperless.names(true);
   const restored = [], skipped = [];
-  for (const id of [...new Set(todo.map((a) => a.id))]) {
-    const doc = await paperless.raw(id);
-    if (!doc) { skipped.push({ id, reason: 'document not found' }); continue; }
-    const body = {}, done = [];
-    for (const a of todo.filter((x) => x.id === id)) {
-      if (current(m, doc, a.field) !== a.after) { skipped.push({ id, field: a.field, reason: 'changed since the triage: left as it is' }); continue; }
-      const why = setField(m, doc, body, a.field, a.field === 'title' ? a.before : null);
-      if (why) { skipped.push({ id, field: a.field, reason: why }); continue; }
-      done.push(a);
+  let failed = null;
+  try {
+    for (const id of [...new Set(todo.map((a) => a.id))]) {
+      const doc = await paperless.raw(id);
+      if (!doc) { skipped.push({ id, reason: 'document not found' }); continue; }
+      const body = {}, done = [];
+      for (const a of todo.filter((x) => x.id === id)) {
+        if (current(m, doc, a.field) !== a.after) { skipped.push({ id, field: a.field, reason: 'changed since the triage: left as it is' }); continue; }
+        const why = setField(m, doc, body, a.field, a.field === 'title' ? a.before : null);
+        if (why) { skipped.push({ id, field: a.field, reason: why }); continue; }
+        done.push(a);
+      }
+      if (!done.length) continue;
+      await paperless.patch(id, body);
+      for (const a of done) { a.undone = new Date().toISOString().slice(0, 19); restored.push({ id, field: a.field }); }
+      saveRun(file, data); // after each write, as for --apply
     }
-    if (!done.length) continue;
-    await paperless.patch(id, body);
-    for (const a of done) { a.undone = new Date().toISOString().slice(0, 19); restored.push({ id, field: a.field }); }
+  } catch (e) {
+    failed = e.message;
+    throw new Error(`${e.message} — ${restored.length} field(s) put back before the error are recorded; run --undo again for the rest`);
+  } finally {
+    audit?.record({ tool: 'triage.undo', args: { run, restored: restored.map((a) => `${a.id}:${a.field}`).join(' ') }, shown: [...new Set(restored.map((a) => a.id))],
+      withheld: [...new Set(skipped.map((s) => s.id))], client: 'triage', ...(failed ? { error: failed } : {}) });
   }
-  saveRun(file, data);
-  audit?.record({ tool: 'triage.undo', args: { run, restored: restored.map((a) => `${a.id}:${a.field}`).join(' ') }, shown: [...new Set(restored.map((a) => a.id))],
-    withheld: [...new Set(skipped.map((s) => s.id))], client: 'triage' });
   return { run, restored, skipped };
 }
 

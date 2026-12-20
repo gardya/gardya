@@ -117,3 +117,25 @@ test('undo puts back exactly what was there, and leaves alone a field changed si
   await assert.rejects(applyRun({ paperless: pl(), stateDir: dir, run, write: true }), /already applied/, 'not re-applied while a field is still Gardya\'s');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('a write that fails half-way: what was written is recorded, audited, and can be undone', async () => {
+  const { docs, pl, dir, audit, run } = await proposed();
+  const original = structuredClone(docs.get(1));
+  const p = pl();
+  let n = 0;
+  const patch = p.patch.bind(p);
+  p.patch = async (id, body) => { if (++n === 2) throw new Error('Paperless HTTP 502 on write'); return patch(id, body); };
+  await assert.rejects(applyRun({ paperless: p, stateDir: dir, run, write: true, audit }), /502.*5 field\(s\) written before the error are recorded/);
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'triage', run + '.json'), 'utf8'));
+  assert.deepEqual([...new Set(saved.applied.map((a) => a.id))], [1], 'the first document is recorded');
+  const entry = JSON.parse(fs.readFileSync(path.join(dir, 'audit.jsonl'), 'utf8').trim().split('\n').at(-1));
+  assert.equal(entry.tool, 'triage.apply');
+  assert.deepEqual(entry.shown, [1]);
+  assert.match(entry.error, /502/);
+  const u = await undoRun({ paperless: pl(), stateDir: dir, run, write: true });
+  assert.equal(u.restored.length, 5);
+  const { modified, ...now } = docs.get(1);
+  const { modified: m0, ...was } = original;
+  assert.deepEqual(now, was, 'document 1 back to its original state');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
