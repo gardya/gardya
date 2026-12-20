@@ -50,7 +50,7 @@ node src/cli.mjs serve --http --demo
 ou avec Docker :
 
 ```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/gardya/gardya:0.3.0-alpha.1 serve --http --demo
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/gardya/gardya:0.4.0-alpha.1 serve --http --demo
 ```
 
 Le foyer a trois membres fictifs, Camille, Dominique et leur enfant Sacha : la démo affiche aussi un jeton par membre, qui ne voit que ses données et le commun. Pour voir ce qui est au nom de quelqu'un, et le plan si cette personne quitte le foyer :
@@ -67,7 +67,7 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 ## Installer chez soi
 
 1. Créez dans Paperless un **utilisateur dédié en lecture seule** (droit « voir » sur les documents, les types, les correspondants, les tags et les champs personnalisés), puis son jeton d'API.
-2. Copiez `config/gardya.example.json` vers `config/gardya.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/gardya/gardya:0.3.0-alpha.1 token`.
+2. Copiez `config/gardya.example.json` vers `config/gardya.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/gardya/gardya:0.4.0-alpha.1 token`.
 3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `gardya check`.
 4. `docker compose up -d` (voir [compose.yaml](compose.yaml)).
 
@@ -113,9 +113,10 @@ Signaler une faille : [SECURITY.md](SECURITY.md).
 
 - **0.1** : Paperless + Wallos + échéancier + règles de confidentialité
 - **0.2** : Actual Budget (dépenses par catégorie, sans libellés bruts), Immich (recherche de photos, sans jamais envoyer d'image), CalDAV et rappels
-- **0.3** : membres du foyer (un jeton et un périmètre par personne, inventaire et plan de sortie quand quelqu'un s'en va) *(vous êtes ici)*
-- **0.4** : triage IA des nouveaux papiers dans Paperless (titre, type, correspondant, échéance) : propositions d'abord, application et annulation explicites, mêmes règles de confidentialité, coût plafonné, fournisseur au choix (modèle local possible)
-- **Ensuite** : tableau de bord sécurité et vie privée du foyer, assistant d'installation, paquets Umbrel, CasaOS et YunoHost
+- **0.3** : membres du foyer (un jeton et un périmètre par personne, inventaire et plan de sortie quand quelqu'un s'en va)
+- **0.4** : triage IA des nouveaux papiers dans Paperless (titre, type, correspondant, échéance) : propositions d'abord, application et annulation explicites, mêmes règles de confidentialité, coût plafonné, fournisseur au choix (modèle local possible) *(vous êtes ici)*
+- **0.5** : assistant d'installation (`gardya init` : lit les types de Paperless, propose les règles de confidentialité, écrit la configuration)
+- **Ensuite** : paquets Umbrel, CasaOS et YunoHost, tableau de bord sécurité et vie privée du foyer
 
 ## Licence
 

@@ -4,14 +4,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
-### Ajouté
-- `gardya triage --apply <run>` / `--undo <run>` : écrit les propositions d'un passage dans Paperless, ou remet les valeurs d'origine. Seulement avec `triage.write: true` et un jeton d'écriture séparé (`GARDYA_PAPERLESS_WRITE_TOKEN`), lu par ces deux commandes seulement. Récapitulatif avant écriture ; document ignoré s'il a changé depuis la proposition ; seulement les champs encore vides ; rien de créé ni de supprimé ; annulation champ par champ, seulement si la valeur est encore celle écrite par Gardya. Audit : numéros et noms de champs seulement.
+## [0.4.0-alpha.1] - 2026-12-20
 
-### Corrigé
-- Triage : un correspondant de `triage.exclude_correspondents` n'est plus envoyé comme correspondant du document ; son nom est masqué dans le titre et l'extrait.
+Le triage IA des nouveaux papiers : des propositions d'abord, puis une application et une annulation explicites.
 
 ### Ajouté
 - `gardya triage` : triage IA des nouveaux papiers Paperless, **en proposition seulement** (rien n'est écrit). Titre générique, type, correspondant et échéance proposés pour les champs vides. N'importe quelle API compatible OpenAI (`llm.url`, `llm.model`, `GARDYA_LLM_KEY`), sans modèle imposé. Types refusés, « date seule », `block_patterns` et `triage.never_send` jamais envoyés ; documents sans type non envoyés par défaut ; texte masqué et tronqué ; correspondants proposés limités à ceux des types autorisés. Réponse validée (listes existantes, dates plausibles, titres propres). Plafonds par jour en documents et en jetons, estimation et coût affichés. Aucun appel réseau en démo. Voir docs/triage.md.
+- `gardya triage --apply <run>` / `--undo <run>` : écrit les propositions d'un passage dans Paperless, ou remet les valeurs d'origine. Seulement avec `triage.write: true` et un jeton d'écriture séparé (`GARDYA_PAPERLESS_WRITE_TOKEN`), lu par ces deux commandes seulement. Récapitulatif avant écriture ; document ignoré s'il a changé depuis la proposition ; seulement les champs encore vides ; rien de créé ni de supprimé ; annulation champ par champ, seulement si la valeur est encore celle écrite par Gardya. Audit : numéros et noms de champs seulement.
+- Triage : un correspondant de `triage.exclude_correspondents` n'est plus envoyé comme correspondant du document ; son nom est masqué dans le titre et l'extrait.
 
 ## [0.3.0-alpha.1] - 2026-12-20
 
