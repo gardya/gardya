@@ -13,7 +13,7 @@ Dans `claude_desktop_config.json` (Réglages → Développeur → Modifier la co
                "-v", "/chemin/vers/config:/config:ro",
                "-v", "/chemin/vers/data:/data",
                "--env-file", "/chemin/vers/.env",
-               "ghcr.io/gardya/gardya:0.1.0-alpha.1", "serve", "--stdio", "--config", "/config/gardya.json"]
+               "ghcr.io/gardya/gardya:0.2.0-alpha.1", "serve", "--stdio", "--config", "/config/gardya.json"]
     }
   }
 }

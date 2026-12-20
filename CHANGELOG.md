@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.2.0-alpha.1] - 2026-12-20
+
+Trois nouvelles sources : le budget, les agendas et les photos, avec les mêmes garanties : lecture seule par défaut, confidentialité appliquée dans le code, zéro dépendance.
+
 ### Ajouté
 - Connecteur Actual Budget en lecture seule, sans dépendance : lit les fichiers du serveur Actual (montés en lecture seule) et applique les modifications synchronisées depuis le dernier envoi. Outils `spending_by_category` (dépensé, budgété et reste par catégorie, mois par mois ; jamais d'opération ni de libellé) et `account_balances` (désactivé par défaut). Règles `finances` : catégories ou groupes masqués (santé par défaut), soldes, profondeur d'historique. Budget fictif dans la démo.
 - Connecteur CalDAV (Radicale, Nextcloud, Baïkal…), sans dépendance : agendas découverts par PROPFIND, événements récurrents dépliés par le serveur, fuseaux horaires convertis. Outil `upcoming_events` (rendez-vous et tâches ouvertes, en retard d'abord ; descriptions et participants jamais transmis ; événements privés, agendas privés et titres ressemblant à des secrets réduits à « Busy »). Outil `create_reminder` désactivé par défaut (`caldav.write`) : ajoute un seul événement avec alarme, sans jamais écraser (`If-None-Match`), plafonné par jour. Règles `calendar` : agendas privés, lieu, horizon. Agenda fictif dans la démo.
