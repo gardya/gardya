@@ -53,6 +53,13 @@ ou avec Docker :
 docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/gardya/gardya:0.2.0-alpha.1 serve --http --demo
 ```
 
+Le foyer a trois membres fictifs, Camille, Dominique et leur enfant Sacha : la démo affiche aussi un jeton par membre, qui ne voit que ses données et le commun. Pour voir ce qui est au nom de quelqu'un, et le plan si cette personne quitte le foyer :
+
+```sh
+node src/cli.mjs member report sacha --demo
+node src/cli.mjs member remove sacha --demo
+```
+
 Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche de paie, un relevé bancaire, un compte-rendu médical, une carte d'identité et des codes de récupération. Demandez-les à votre IA : elle ne les obtiendra pas.
 
 ## Installer chez soi

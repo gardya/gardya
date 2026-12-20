@@ -7,6 +7,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ### Ajouté
 - Membres du foyer : un jeton par membre (`GARDYA_TOKEN_<ID>`), chaque source réduite à son périmètre (tags ou propriétaire Paperless, agendas, comptes Actual, payeur Wallos, propriétaire Immich) **avant** les règles de confidentialité. Les données attribuées à personne sont masquées par défaut (`members_unassigned`), le commun est explicite (`shared`). Flux `calendar.ics` par membre (`GARDYA_CALENDAR_TOKEN_<ID>`), facultatif. Le jeton du foyer voit tout, comme avant. Identifiants validés, jetons de 32 caractères au moins, tous différents. Auteur de chaque appel dans l'audit. `serve --stdio --member <id>`. Famille Martin fictive dans la démo.
 - `gardya member report <id>` : inventaire de ce qui est attribué à un membre (papiers, agendas, comptes, abonnements, utilisateurs Immich, activité de son jeton), commun exclu, attribution conjointe signalée ; titres seulement si les règles les autorisent, jamais de contenu. `gardya member remove <id>` : plan de sortie (configuration et secrets à retirer, actions par source, check-list générique). Aucune écriture nulle part. `--json`.
+- Démo : les membres de la famille Martin (Camille, Dominique, Sacha, tag « Commun » partagé) sont définis, avec un jeton par membre généré et affiché au démarrage ; `gardya member report sacha --demo` fonctionne sans configuration.
 
 ## [0.2.0-alpha.1] - 2026-12-20
 

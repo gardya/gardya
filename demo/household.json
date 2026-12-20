@@ -1,5 +1,11 @@
 {
   "_about": "Fictional household for the demo and the tests: Camille, Dominique and their child Sacha Martin. Every name, number and company here is made up. Dates are offsets in days from today (in_days), so the demo always has upcoming deadlines.",
+  "members": [
+    {"id": "camille", "name": "Camille", "paperless_tags": ["Camille"], "calendars": ["Camille"], "subscription_payers": ["Camille"], "photo_owners": ["u-camille"]},
+    {"id": "dominique", "name": "Dominique", "paperless_tags": ["Dominique"], "accounts": ["Compte Dominique"], "subscription_payers": ["Dominique"], "photo_owners": ["u-dominique"]},
+    {"id": "sacha", "name": "Sacha", "paperless_tags": ["Sacha"]}
+  ],
+  "shared": {"paperless_tags": ["Commun"], "calendars": ["Famille"], "accounts": ["Compte joint Banque Pivoine"]},
   "documents": [
     {"id": 101, "tags": ["Commun"], "title": "Contrat assurance habitation 2026", "type": "Contrat", "correspondent": "Assurances Hirondelle", "created_in_days": -330, "deadline_in_days": 35, "deadline_label": "Résiliation possible avant l'échéance annuelle",
      "content": "Contrat multirisque habitation n° 4471 2209 8813. Assuré : Camille Martin, 12 rue des Tilleuls, 69003 Lyon. Échéance annuelle le 24 janvier. Préavis de résiliation : un mois avant l'échéance (loi Hamon applicable après un an). Prime annuelle : 312,40 €. Prélèvement sur le compte FR76 3000 6000 0112 3456 7890 189."},

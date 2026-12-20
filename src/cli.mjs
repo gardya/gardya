@@ -94,7 +94,8 @@ async function main(argv) {
   if (!calendarToken && demo) { calendarToken = crypto.randomBytes(32).toString('base64url'); log(`demo calendar key: /calendar.ics?key=${calendarToken}`); }
   const members = [];
   for (const p of principals.slice(1)) {
-    const t = secret('TOKEN' + envSuffix(p.id));
+    let t = secret('TOKEN' + envSuffix(p.id));
+    if (!t && demo) { t = crypto.randomBytes(32).toString('base64url'); log(`demo token of member ${p.id}: ${t}`); }
     if (!t) { log(`member ${p.id}: no ${ENV_PREFIX}TOKEN${envSuffix(p.id)}, not served over HTTP`); continue; }
     members.push({ id: p.id, server: p.server, sources: p.sources, token: t, calendarToken: secret('CALENDAR_TOKEN' + envSuffix(p.id)) || null });
   }
