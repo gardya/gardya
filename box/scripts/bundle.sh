@@ -4,7 +4,7 @@
 # The digest of the Hearthold image is known only once the release is built, so versions.lock at a tag still pins the
 # image of the previous version. The archive pins the image of its own version.
 set -euo pipefail
-VERSION=${1:?version without v, e.g. 0.11.0-alpha.1}
+VERSION=${1:?version without v, e.g. 0.12.0-alpha.1}
 IMAGE=${2:?Hearthold image with its digest}
 OUT=${3:?output folder}
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)

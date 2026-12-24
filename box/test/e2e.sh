@@ -300,6 +300,10 @@ wait "$SHARE" || fail "box report --share"
 ok "box report --share: the report on a page, to copy it"
 
 # The papers of a file: a PDF made by the box's Gotenberg goes in Paperless, comes back stamped on a page of the box, then is gone.
+# « release »: the image published before this command existed cannot make it. Skipped by itself only then.
+if [ "$IMAGE" = release ] && ! docker compose --project-directory "$BOX" exec -T hearthold grep -q recipient /app/src/cli.mjs </dev/null; then
+  echo "skipped - box dossier: not in the published image yet"
+else
 box dossier </dev/null | grep '^logement' >/dev/null || fail "box dossier does not list the known files"
 docker compose --project-directory "$BOX" exec -T hearthold node -e 'const f = new FormData(); f.append("files", new Blob(["<h1>Quittance e2e</h1>"]), "index.html");
   fetch("http://paperless-gotenberg:3000/forms/chromium/convert/html", { method: "POST", body: f }).then(async (r) => process.stdout.write(Buffer.from(await r.arrayBuffer())))' > /tmp/e2e-quittance.pdf </dev/null || fail "Hearthold does not reach Gotenberg"
@@ -316,6 +320,7 @@ wait "$SHARE" || fail "box dossier"
 [ "$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "$page$pdf")" = 404 ] || fail "the file of box dossier outlives the command"
 rm -f /tmp/e2e-quittance.pdf
 ok "box dossier: the papers in one PDF, on a page in memory, for the time of the command"
+fi
 
 # The household's screen: a phone is connected with a one-time code, then cut off.
 HOME_URL="https://$IP:8444/home"; JAR=$(mktemp); OUT=$(mktemp)
