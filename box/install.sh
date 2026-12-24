@@ -579,10 +579,21 @@ start() {
   [ -e "$DATA_DIR/$MARKER" ] || printf 'Data of the Hearthold box. « box uninstall --purge » deletes the folders of its applications here.\n' > "$DATA_DIR/$MARKER"
   chmod 755 "$DATA_DIR"
   owned_by_hearthold "$DATA_DIR/hearthold"
-  compose pull -q --policy missing   # an image already there (a local test build) is not pulled again
+  pull_images
   close_box
   compose up -d --wait paperless
   say "paperless: up"
+}
+
+# A registry that limits its traffic, or a short network cut, stops « compose pull » at once: try again, what is already
+# downloaded is kept. An image already there (a local test build) is not pulled again.
+pull_images() {
+  local wait
+  for wait in 10 20 40; do
+    compose pull -q --policy missing && return 0
+    say "download interrupted, trying again in $wait seconds"; sleep "$wait"
+  done
+  compose pull -q --policy missing || die "the images could not be downloaded: see the message above, then run install.sh again"
 }
 
 # On a box already running: « compose up » does not restart a container when only the content of its files changed, so

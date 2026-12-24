@@ -13,6 +13,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : si `install.sh` échoue avant d'avoir appliqué les nouveaux réglages, il dit que la box tourne encore avec les anciens.
 
 ### Modifié
+- Box : le téléchargement des images est retenté si le registre ou le réseau l'interrompt.
 - Box : `install.sh` ne demande 20 Go libres qu'à la première installation (2 Go ensuite), et refuse de tourner en même temps qu'une autre commande de la box.
 - Box : image Hearthold 0.8.0-alpha.1 figée dans `box/versions.lock` (`box pair` fonctionne avec l'image publiée).
 

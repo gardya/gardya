@@ -316,7 +316,11 @@ main() {
   fi
 
   step "Downloading the new images (the box keeps running)"
-  new_compose pull -q --policy missing || die "download failed: nothing was changed"
+  for a in 10 20 40 0; do # a registry that limits its traffic stops the download at once; what is there is kept
+    new_compose pull -q --policy missing && break
+    [ "$a" != 0 ] || die "download failed: nothing was changed"
+    say "download interrupted, trying again in $a seconds"; sleep "$a"
+  done
   step "Backup"
   backup
 
