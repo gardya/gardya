@@ -5,6 +5,7 @@ name: hearthold-box
 x-common: &common
   restart: unless-stopped
   security_opt: [no-new-privileges:true]
+  pids_limit: 1000    # an application gone wrong does not take the whole machine; the most ever measured is 125 (photos, 16 cores)
   logging:
     options: { max-size: 5m, max-file: "2" }
 
