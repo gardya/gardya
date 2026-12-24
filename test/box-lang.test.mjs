@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 const box = path.join(import.meta.dirname, '..', 'box'), read = (f) => fs.readFileSync(path.join(box, f), 'utf8');
 const LITERAL = /^(?:'([^']*)'|"([^"$`\\]*)")(?=$|[\s;)|&}])/;
@@ -66,4 +67,9 @@ test('get.sh, alone when it runs: each text in both languages, with the same val
   assert.ok(pairs.length >= 12); assert.equal(pairs.length, calls.length, 'two texts without any variable at each message');
   for (const [, en, fr] of pairs) { assert.equal(values(en), values(fr), en); assert.notEqual(en, fr); }
   assert.doesNotMatch(src, /\becho "|printf '[^'%]*[A-Z][a-z]+ [a-z]/, 'a text printed directly');
+});
+
+test('in French, an empty line does not stop the script', { skip: process.platform === 'win32' }, () => {
+  const r = spawnSync('bash', ['--norc', '-euc', `unset BOX_MESSAGES; . "${path.join(box, 'lib/i18n.sh')}"; load_lang fr; say ''; say 'Checking'; echo end`], { encoding: 'utf8' });
+  assert.equal(r.stdout, '\nContrôles\nend\n'); assert.doesNotMatch(r.stderr, /subscript/); assert.equal(r.status, 0);
 });
