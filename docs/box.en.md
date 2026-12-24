@@ -242,6 +242,19 @@ and offers two solutions:
 - **move the box to the new address**: run `sudo box setup`. Data, settings, passwords and root
   certificate are kept; what remains is to correct the address on your devices, or the names of your domain.
 
+### Give the box a name (on trial)
+
+`sudo box setup --name hearthold`: the box also answers to `https://hearthold.local`, and that name stays right when its address
+changes. Links, QR codes and applications then use the name; the numeric address goes on working. After this change, connect the
+phones, the calendars and the AI assistant again.
+
+Windows, macOS, iPhone and desktop Linux find that name by themselves, with nothing to set. So does Android, in its recent
+versions; this is still to be checked on real phones. The name works on the home network only, so not through Tailscale. To go
+back: `sudo box setup --name none`.
+
+For this, the box installs `avahi-daemon` and listens on every address of the machine. It still refuses anything that does not
+come from a private network.
+
 ## First steps
 
 The home page of the box starts with "To begin": the certificate, the passwords, a first paper, a phone, the address to reserve, the backup. In detail, application by application:

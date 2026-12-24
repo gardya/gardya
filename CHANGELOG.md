@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+
+- Box : `--name hearthold`, à l'essai. La box répond aussi à `hearthold.local`, qui reste valable quand la box internet change son adresse.
+
 ## [0.10.1-alpha.1] - 2026-12-24
 
 Une version de correction. **Pour l'installer :** `sudo box update`.

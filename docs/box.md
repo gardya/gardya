@@ -251,6 +251,19 @@ signale et propose deux solutions :
 - **passer la box à la nouvelle adresse** : lancez `sudo box setup`. Les données, les réglages,
   les mots de passe et le certificat racine sont gardés ; il reste à corriger l'adresse sur vos appareils, ou les noms de votre domaine.
 
+### Donner un nom à la box (à l'essai)
+
+`sudo box setup --name hearthold` : la box répond aussi à `https://hearthold.local`, et ce nom reste bon quand son adresse
+change. Les liens, les QR codes et les applications utilisent alors ce nom ; l'adresse en chiffres continue de marcher. Après
+ce changement, reliez de nouveau les téléphones, les agendas et l'assistant IA.
+
+Windows, macOS, iPhone et Linux avec un bureau trouvent ce nom tout seuls, sans rien régler. Android aussi, dans ses versions
+récentes ; cela reste à vérifier sur de vrais téléphones. Le nom ne marche que sur le réseau de la maison, donc pas à travers
+Tailscale. Pour revenir en arrière : `sudo box setup --name none`.
+
+Pour cela, la box installe `avahi-daemon` et écoute sur toutes les adresses de la machine. Elle refuse toujours ce qui ne vient
+pas d'un réseau privé.
+
 ## Premiers pas
 
 La page d'accueil de la box commence par « Pour commencer » : le certificat, les mots de passe, un premier papier, un téléphone, l'adresse à réserver, la sauvegarde. Le détail, application par application :
