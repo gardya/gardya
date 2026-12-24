@@ -992,12 +992,16 @@ announce() {
   sed -E '/^#?(host-name|publish-aaaa-on-ipv4|use-ipv6)=/d' "$kept" | sed -e "/^\[server\]/a host-name=$LOCAL_NAME\nuse-ipv6=no" -e '/^\[publish\]/a publish-aaaa-on-ipv4=no' > "$conf"
   { systemctl enable -q avahi-daemon && systemctl restart avahi-daemon; } || die 'avahi-daemon does not start: journalctl -u avahi-daemon'
   # When another device has that name already, avahi takes hearthold-2, which nobody expects.
-  local got=""
-  for _ in $(seq 1 10); do
-    got=$(busctl --system call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetHostName 2>/dev/null | cut -d'"' -f2) || got=""
-    sleep 1; [ "$got" != "$LOCAL_NAME" ] || break
+  # State 2: registered. Before it, avahi still gives the name it was asked for, taken or not.
+  local got="" state=""
+  for _ in $(seq 1 15); do
+    state=$(busctl --system call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState 2>/dev/null) || state=""
+    [ "$state" != "i 2" ] || break
+    sleep 1
   done
-  [ -z "$got" ] || [ "$got" = "$LOCAL_NAME" ] || die 'another device of the home already answers to %s.local: choose another name' "$LOCAL_NAME"
+  [ "$state" = "i 2" ] || die '%s.local could not be announced on the home network: systemctl status avahi-daemon' "$LOCAL_NAME"
+  got=$(busctl --system call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetHostName 2>/dev/null | cut -d'"' -f2) || got=""
+  [ "$got" = "$LOCAL_NAME" ] || die 'another device of the home already answers to %s.local: choose another name' "$LOCAL_NAME"
   say '%s.local → %s' "$LOCAL_NAME" "$BOX_IP"
 }
 
