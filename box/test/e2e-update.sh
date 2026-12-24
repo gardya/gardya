@@ -186,10 +186,18 @@ IDS=$(started); auto || fail "a version undone: reported as an error every night
 grep -q 'alpha.7 was undone on this box' "$T/out" || fail "a version undone: unexpected message"
 [ "$(started)" = "$IDS" ] || fail "a version undone is tried again by itself"
 
-# GitHub out of reach: a failed night, told by box status.
-rm -f "$BOX/.update/auto.last"
+# GitHub out of reach, or limiting the requests: nothing to blame on a version, and told only after a week.
+rm -f "$BOX/.update/auto.last"; : > "$BOX/.update/auto.online"
+rc=0; https_proxy=http://127.0.0.1:1 box update --auto >"$T/out" 2>&1 || rc=$?
+[ "$rc" = 75 ] || fail "GitHub out of reach: code $rc instead of 75"
+status; grep -q WARNING "$T/st" && fail "one night without GitHub is told as a failure"
+mkdir -p "$T/limited"; printf '#!/bin/sh\nprintf "{}\\n403"\n' > "$T/limited/curl"; chmod +x "$T/limited/curl"
+rc=0; PATH="$T/limited:$PATH" box update --auto >"$T/out" 2>&1 || rc=$?
+[ "$rc" = 75 ] || fail "GitHub limits the requests: code $rc instead of 75"
+grep -q 'try again in an hour' "$T/out" || fail "GitHub limits the requests: unexpected message"
+touch -d '8 days ago' "$BOX/.update/auto.online"
 https_proxy=http://127.0.0.1:1 box update --auto >"$T/out" 2>&1 && fail "GitHub out of reach: reported as a success"
-status; grep -q 'the automatic update of .* did not work' "$T/st" || fail "box status does not tell that GitHub was out of reach"
+status; grep -q 'for more than a week' "$T/st" || fail "box status does not tell that GitHub is out of reach for long"
 
 # Cut during the installation, then the machine starts: repaired without anybody. The second time, the version is left aside.
 archive 90.0.0-alpha.8 "compose exec -T paperless-db psql -U paperless -d paperless -c 'ALTER TABLE documents_document RENAME TO converted' </dev/null

@@ -219,9 +219,17 @@ on_exit() {
 }
 
 # ---------------------------------------------------------------- new version
+# Not reached, or a download cut: no version is to blame and nothing was changed. The nights tell about it after a week only.
+OFFLINE=75
+offline() { printf 'ERROR: %s\n' "$*" >&2; exit "$OFFLINE"; }
 releases() { # releases holding a signed archive; pre-releases only for a box already on one
   local list v
-  list=$(curl -fsSL --proto '=https' --max-time 30 "https://api.github.com/repos/$REPO/releases?per_page=30") || die "cannot reach GitHub to look for a new release"
+  list=$(curl -sSL --proto '=https' --max-time 30 -w '\n%{http_code}' "https://api.github.com/repos/$REPO/releases?per_page=30") || offline "cannot reach GitHub to look for a new release"
+  case "${list##*$'\n'}" in
+    200) : > "$WORK/auto.online" ;;
+    403|429) offline "GitHub limits the requests coming from this connection (often shared with others): try again in an hour" ;;
+    *) offline "GitHub does not answer as expected (${list##*$'\n'}): try again later" ;;
+  esac
   list=$(printf '%s' "$list" | grep -oE '"browser_download_url": *"[^"]+"' | sed -E 's/.*"([^"]+)"$/\1/') || true
   for v in $(printf '%s\n' "$list" | sed -nE "s#^https://github.com/$REPO/releases/download/v([0-9][0-9A-Za-z.-]*)/hearthold-box-\1\.tar\.gz\$#\1#p"); do
     printf '%s\n' "$list" | grep -qxF "https://github.com/$REPO/releases/download/v$v/hearthold-box-$v.tar.gz.sigstore.json" || continue
@@ -231,7 +239,7 @@ releases() { # releases holding a signed archive; pre-releases only for a box al
 }
 latest() {
   local list v best=""
-  list=$(releases) || exit 1
+  list=$(releases) || exit $?
   for v in $list; do if [ -z "$best" ] || newer "$v" "$best"; then best=$v; fi; done
   printf '%s' "$best"
 }
@@ -260,7 +268,11 @@ auto_cut() {
   if [ "$(cat "$WORK/auto.cut" 2>/dev/null)" = "$TO" ]; then printf '%s\n' "$TO" >> "$WORK/auto.refused"
   else printf '%s\n' "$TO" > "$WORK/auto.cut"; fi
 }
-auto_result() { if [ "$AUTO" = 1 ]; then printf '%s %s\n' "$(date +%s)" "$1" > "$WORK/auto.last" || true; fi; }
+auto_result() {
+  [ "$AUTO" = 1 ] || return 0
+  if [ "$1" = "$OFFLINE" ] && [ -n "$(find "$WORK/auto.online" -mtime -7 2>/dev/null)" ]; then return 0; fi
+  printf '%s %s\n' "$(date +%s)" "$1" > "$WORK/auto.last" || true
+}
 auto_notice() { # on the home page, until an update works: nobody reads the logs of the night
   local page="$BOX_DIR/home/index.html"
   [ "$AUTO" = 1 ] && [ -f "$page" ] || return 0
@@ -279,13 +291,13 @@ auto() {
           printf '[Unit]\nDescription=Update of the Hearthold box\nWants=network-online.target\nAfter=docker.service network-online.target hearthold-box-backup.service\n'
           printf 'RequiresMountsFor="%s"\n' "${data//%/%%}"
           if [ "$u" != "$UNIT" ]; then printf 'ConditionFileNotEmpty=%s\n' "$WORK/phase"; fi
-          printf '[Service]\nType=oneshot\nEnvironment=BOX_DIR=%s\nExecStart=/usr/local/bin/box update --auto\nTimeoutStopSec=15min\n' "$BOX_DIR"
+          printf '[Service]\nType=oneshot\nEnvironment=BOX_DIR=%s\nExecStart=/usr/local/bin/box update --auto\nSuccessExitStatus=75\nTimeoutStopSec=15min\n' "$BOX_DIR"
           if [ "$u" != "$UNIT" ]; then printf '[Install]\nWantedBy=multi-user.target\n'; fi
         } > "$u.service"
       done
       printf '[Unit]\nDescription=Update of the Hearthold box, at night when a release is ready\n[Timer]\nOnCalendar=*-*-* 04:30\nRandomizedDelaySec=30min\n[Install]\nWantedBy=timers.target\n' > "$UNIT.timer"
       chmod 644 "$UNIT.service" "$UNIT-repair.service" "$UNIT.timer"
-      rm -f -- "$WORK/auto.last"
+      rm -f -- "$WORK/auto.last"; : > "$WORK/auto.online"
       systemctl daemon-reload
       if ! systemctl enable "${UNIT##*/}-repair.service" >/dev/null 2>&1 || ! systemctl enable --now "${UNIT##*/}.timer" >/dev/null 2>&1; then die "could not start the timer (systemctl status ${UNIT##*/}.timer)"; fi
       say "Automatic updates are on: at night, $WAIT_DAYS days after the box first sees a release. « box status » tells the result."
@@ -294,7 +306,7 @@ auto() {
       if has_word "$(. "$BOX_DIR/state.env"; printf '%s' "$APPS")" adguard; then warn "AdGuard stops too: if your router gives the box as DNS, the home has no Internet during these minutes"; fi ;;
     off)
       systemctl disable --now "${UNIT##*/}.timer" "${UNIT##*/}-repair.service" >/dev/null 2>&1 || true
-      rm -f -- "$UNIT.service" "$UNIT-repair.service" "$UNIT.timer" "$WORK/auto.last"
+      rm -f -- "$UNIT.service" "$UNIT-repair.service" "$UNIT.timer" "$WORK/auto.last" "$WORK/auto.online"
       systemctl daemon-reload 2>/dev/null || true
       say "Automatic updates are off." ;;
     *) usage >&2; exit 2 ;;
@@ -388,7 +400,7 @@ main() {
     mkdir -p "$WORK/download"
     ARCHIVE="$WORK/download/hearthold-box-$TO.tar.gz"
     for a in "" .sigstore.json; do
-      curl -fsSL --proto '=https' --max-time 300 -o "$ARCHIVE$a" "https://github.com/$REPO/releases/download/v$TO/hearthold-box-$TO.tar.gz$a" || die "download failed: nothing was changed"
+      curl -fsSL --proto '=https' --max-time 300 -o "$ARCHIVE$a" "https://github.com/$REPO/releases/download/v$TO/hearthold-box-$TO.tar.gz$a" || offline "download failed: nothing was changed"
     done
   fi
   unpack
@@ -404,7 +416,7 @@ main() {
   step "Downloading the new images (the box keeps running)"
   for a in 10 20 40 0; do # a registry that limits its traffic stops the download at once; what is there is kept
     new_compose pull -q --policy missing && break
-    [ "$a" != 0 ] || die "download failed: nothing was changed"
+    [ "$a" != 0 ] || offline "download failed: nothing was changed"
     say "download interrupted, trying again in $a seconds"; sleep "$a"
   done
   step "Backup"
