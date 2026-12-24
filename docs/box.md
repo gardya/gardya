@@ -43,6 +43,9 @@ Si les données sont sur le disque système et qu'il reste moins de 100 Go, l'in
 crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers avec les vôtres.
 
 Relancer `install.sh` ne casse rien : les secrets, les données et la configuration de Hearthold déjà présents sont gardés.
+Les réglages aussi (dossier de données, domaine, langue, applications, `--public`) : redonnez seulement l'option à changer.
+`--local` annule `--public` et `--domain none` retire le domaine. Pour changer de dossier de données, déplacez-le d'abord :
+l'installation refuse de repartir sur un dossier vide.
 Une application ajoutée plus tard (`--apps`) est seulement ajoutée à la configuration existante.
 
 ## Adresses
@@ -99,9 +102,8 @@ signale et propose deux solutions :
 
 - **rendre l'ancienne adresse à la machine** (bail fixe sur la box internet), puis `sudo box up` : rien à changer sur vos
   appareils ;
-- **passer la box à la nouvelle adresse** : relancez `install.sh` avec la commande affichée. Reprenez-la en entier :
-  l'installation ne retient pas ses options (dossier de données, applications, domaine). Les données, les mots de passe et
-  le certificat racine sont gardés ; il reste à corriger l'adresse sur vos appareils, ou les noms de votre domaine.
+- **passer la box à la nouvelle adresse** : relancez `sudo ./install.sh`, sans option. Les données, les réglages,
+  les mots de passe et le certificat racine sont gardés ; il reste à corriger l'adresse sur vos appareils, ou les noms de votre domaine.
 
 ## Premiers pas
 
