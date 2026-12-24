@@ -28,7 +28,7 @@ Une page pour le téléphone, à l'adresse `/home/` de Hearthold : les rendez-vo
 - Hearthold ne garde pas le fichier sur son disque. Le journal d'audit note le téléphone, le type et la taille, pas le nom.
 - Le téléphone n'apprend que l'état de ses propres envois. Un membre ne sait pas si quelqu'un d'autre avait déjà ajouté le même papier.
 - Avec des membres, un papier qui vient d'arriver n'est attribué à personne : il leur reste caché tant que vous ne l'avez pas classé ([membres.md](membres.md)).
-- Dans Paperless, un papier ajouté par l'API peut appartenir au compte qui l'envoie. Vérifiez que le compte de lecture le voit ; au besoin, changez le propriétaire avec un workflow Paperless.
+- Dans Paperless, un papier ajouté par l'API appartient au compte qui l'envoie : le compte de lecture ne le voit pas. Créez un workflow Paperless (déclencheur « début de la consommation ») qui retire ce propriétaire. **Un papier sans propriétaire est visible de tous les comptes Paperless qui ont le droit de voir les documents**, jusqu'à ce que vous lui en donniez un.
 
 ## Relier un téléphone
 
