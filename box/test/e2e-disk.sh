@@ -27,6 +27,10 @@ printf 'long-password-of-the-test' > "$T/pw"
 typed() { # ANSWERS…: typed at a terminal, one after the other
   local a; { for a in "$@"; do sleep 3; printf '%s\n' "$a"; done; sleep 4; } | script -qec "bash '$B' setup --yes --password-file '$T/pw'" /dev/null > "$T/out" 2>&1
 }
+# The machines of GitHub have a line that findmnt refuses already: only what « box » adds is judged.
+mistakes() { { findmnt --verify --tab-file "$1" 2>&1 || true; } | grep -c '\[E\]\|parse error at' || true; }
+MISTAKES=$(mistakes "$T/fstab")
+fstab_valid() { [ "$(mistakes /etc/fstab)" -le "$MISTAKES" ] || { findmnt --verify >"$T/out" 2>&1 || true; fail "/etc/fstab is not valid"; }; }
 fstab_same() { cmp -s "$T/fstab" /etc/fstab || fail "$1: /etc/fstab was changed"; }
 
 printf '\n' | script -qec "bash '$B' setup --yes" /dev/null > "$T/out" 2>&1 || true
@@ -51,7 +55,7 @@ umount "$T/m"
 findmnt -no OPTIONS /mnt/hearthold-backup | grep noexec | grep nosuid | grep -q nodev || fail "programs of the disk can run"
 [ -f /mnt/hearthold-backup/hearthold/config ] || fail "no backup folder on the disk"
 grep -q "^UUID=$(blkid -p -s UUID -o value "$SHOP") /mnt/hearthold-backup $FS .*nofail" /etc/fstab || fail "not opened at the next start"
-findmnt --verify >"$T/out" 2>&1 || fail "/etc/fstab is not valid"
+fstab_valid
 grep -q '^BACKUP_MOUNT=/mnt/hearthold-backup$' "$BOX_DIR/backup.env" || fail "the disk is not remembered"
 ok "a disk with files ($FS): opened, kept, there at the next start"
 
@@ -76,7 +80,7 @@ typed "$n" "${CRYPTED#/dev/}" || fail "the disk is not prepared"
 [ "$(blkid -p -s TYPE -o value "$CRYPTED")" = ext4 ] || fail "not formatted"
 grep -q '^BACKUP_REPO=/mnt/hearthold-backup-2/hearthold$' "$BOX_DIR/backup.env" || fail "the second disk is not used"
 [ "$(cat /mnt/hearthold-backup/photo.txt)" = holidays ] || fail "the first disk was touched"
-findmnt --verify >"$T/out" 2>&1 || fail "/etc/fstab is not valid"
+fstab_valid
 ok "an empty disk: prepared once confirmed, the first one stays as it was"
 
 
