@@ -101,6 +101,19 @@ subs=$(mcp list_subscriptions '{}')
 echo "$subs" | grep -q 'total_per_month_eur' || fail "Hearthold cannot read the Wallos database: $subs"
 ok "subscriptions: household account made by the box, registration closed, Hearthold reads its database (read-only)"
 
+# Passwords: sign-up closed, open to an invited address only, administration page out of reach.
+VW="https://$IP:8449"
+signup() { curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "{\"email\":\"$1\",\"name\":\"e2e\"}" "$VW/identity/accounts/register/send-verification-email"; }
+code=$(signup lea@example.org); [ "$code" = 400 ] || fail "a visitor can open an account in Vaultwarden ($code)"
+box invite lea@example.org >/dev/null || fail "box invite"
+code=$(signup lea@example.org); [ "$code" = 200 ] || fail "Vaultwarden refuses the invited address ($code)"
+code=$(signup intrus@example.org); [ "$code" = 400 ] || fail "an invitation opens Vaultwarden to everybody ($code)"
+box invite lea@example.org >/dev/null 2>&1 && fail "the same address invited twice"
+for p in /admin /admin/ /admin/users /ADMIN /%61dmin //admin; do
+  code=$(curl -s "${CA[@]}" --path-as-is -o /dev/null -w '%{http_code}' "$VW$p"); [ "$code" = 404 ] || fail "the administration page of Vaultwarden is reachable ($p: $code)"
+done
+ok "passwords: sign-up closed, open to an invited address, administration page hidden"
+
 # Photos: the household account is there and closed to visitors, a photo is stored, Hearthold's key reads and cannot write.
 IM="https://$IP:8448/api"
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"name":"intrus","email":"i@example.org","password":"intrus-pw"}' "$IM/auth/admin-sign-up")
@@ -168,7 +181,7 @@ DOM=$(mktemp -d)
 "$HERE/install.sh" --dry-run --install-dir "$DOM" --ip "$IP" --domain maison.example.org >/dev/null
 docker run --rm -v "$DOM/caddy:/etc/caddy:ro" "$(sed -n 's/^IMG_CADDY=//p' "$BOX/.env")" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 \
   || fail "Caddyfile with a domain is not valid"
-grep -c 'import local_only' "$DOM/caddy/Caddyfile" | grep -qx 7 || fail "a site with a domain is not local only"
+grep -c 'import local_only' "$DOM/caddy/Caddyfile" | grep -qx 8 || fail "a site with a domain is not local only"
 rm -rf "$DOM"
 ok "Caddyfile with a domain: valid, local network only"
 

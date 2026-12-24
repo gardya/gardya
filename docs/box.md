@@ -1,9 +1,10 @@
 # La box (préversion)
 
 La box installe sur une seule machine les applications du foyer et Hearthold, déjà reliés entre eux, en une commande.
-Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements), Immich (photos) et Hearthold,
-derrière Caddy (HTTPS). `--apps` choisit parmi Radicale, Actual, Wallos et Immich (`--apps actual,wallos`, ou
-`--apps none`) ; Paperless est toujours installé. Viendront ensuite les mots de passe et le blocage des pubs.
+Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements), Vaultwarden (mots
+de passe), Immich (photos) et Hearthold, derrière Caddy (HTTPS). `--apps` choisit parmi `radicale`, `actual`, `wallos`,
+`vaultwarden` et `immich` (`--apps actual,wallos`, ou `--apps none`) ; Paperless est toujours installé. Viendra ensuite le
+blocage des pubs.
 
 ## Ce qu'il faut
 
@@ -12,7 +13,7 @@ derrière Caddy (HTTPS). `--apps` choisit parmi Radicale, Actual, Wallos et Immi
 - **avec les photos (Immich) : 8 Go de mémoire** (6 Go au minimum), un processeur d'après 2012 environ (x86-64-v2, ou
   arm64) et la place de vos photos, plus 10 à 20 % pour les miniatures et les vidéos converties. Sans `--apps`, Immich est
   laissé de côté si la machine n'a pas 8 Go, et l'installation le dit ;
-- les ports 80 et 443 libres sur l'adresse de la machine, et sans domaine ceux des applications choisies (8443 à 8448, voir
+- les ports 80 et 443 libres sur l'adresse de la machine, et sans domaine ceux des applications choisies (8443 à 8449, voir
   « Adresses ») ;
 - une adresse qui ne change pas : dans l'interface de votre box internet, réservez l'adresse de la machine (« bail fixe »,
   « bail statique » ou « réservation DHCP ») **avant** d'installer. Les applications ne répondent qu'à cette adresse ;
@@ -69,6 +70,7 @@ Sans domaine, tout passe par l'adresse de la machine sur le réseau local :
 | Budget (Actual) | `https://<adresse>:8446` |
 | Abonnements (Wallos) | `https://<adresse>:8447` |
 | Photos (Immich) | `https://<adresse>:8448` |
+| Mots de passe (Vaultwarden) | `https://<adresse>:8449` |
 
 **La box ne répond qu'au réseau local** : une connexion venant d'une adresse publique est coupée avant d'atteindre
 Paperless ou Hearthold, même si un port est ouvert sur la box internet. `--public` lève cette limite (avec un
@@ -80,7 +82,7 @@ que la connexion n'est pas privée.
 
 Avec un domaine (`--domain maison.example.org`), les adresses deviennent `https://maison.example.org`,
 `https://paperless.maison.example.org`, `https://hearthold.maison.example.org/mcp`, `https://cal.…`, `https://budget.…` et
-`https://subs.…`, `https://photos.…`, avec des certificats Let's Encrypt.
+`https://subs.…`, `https://photos.…`, `https://vault.…`, avec des certificats Let's Encrypt.
 Ces noms doivent pointer vers la box, et le port 80 doit être joignable depuis Internet : **il sert seulement à obtenir les
 certificats** (et à rediriger vers HTTPS). Les applications restent limitées au réseau local, sauf avec `--public`.
 N'ouvrez pas le port 443 si vous n'avez pas choisi `--public` : il ne servirait à rien.
@@ -96,6 +98,7 @@ box secrets show budget       # mot de passe du serveur Actual
 box secrets show subscriptions  # compte et mot de passe de Wallos
 box secrets show photos       # adresse e-mail et mot de passe d'Immich
 box pair                      # QR codes pour régler un téléphone
+sudo box invite lea@example.org  # laisser une personne ouvrir son compte dans Vaultwarden
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
 sudo box update               # installer la dernière version (--check : seulement regarder s'il y en a une)
@@ -153,7 +156,11 @@ signale et propose deux solutions :
 - **Abonnements** : ouvrez Wallos avec le compte du foyer (`box secrets show subscriptions`). L'adresse e-mail du compte est
   factice : remplacez-la dans votre profil si vous voulez des rappels par e-mail. Si Wallos avait déjà un compte, la box
   n'y touche pas.
-
+- **Mots de passe** : `sudo box invite ADRESSE` pour chaque personne, qui ouvre ensuite son compte à l'adresse affichée. Rien
+  n'est envoyé par courriel. Invitez **juste avant** : tant que le compte n'est pas ouvert, quiconque connaît
+  l'adresse invitée peut l'ouvrir à sa place depuis le réseau de la maison. Son mot de passe maître n'est connu que d'elle : **la box ne peut pas le retrouver**, notez-le en
+  lieu sûr. Ensuite, application ou extension Bitwarden, « auto-hébergé », avec l'adresse des mots de passe. Hearthold et
+  l'assistant IA n'y ont jamais accès.
 - **Photos** : installez l'application Immich sur les téléphones, avec l'adresse des photos, puis l'adresse e-mail et le mot
   de passe de `box secrets show photos` (l'adresse est factice, elle sert seulement d'identifiant). Ce compte administre
   Immich : créez-y un compte par personne. Hearthold cherche seulement dans les photos du compte du foyer. La première
