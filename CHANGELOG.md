@@ -5,8 +5,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ## [Unreleased]
 
 ### Ajouté
-- Box : `box status` et `box up` signalent une adresse de machine qui a changé depuis l'installation, avec la commande complète pour réparer ; bail fixe ajouté aux prérequis (docs/box.md).
+- Box : `box status` et `box up` signalent une adresse de machine qui a changé depuis l'installation, et comment réparer ; bail fixe ajouté aux prérequis (docs/box.md).
 - Box : `box pair` affiche dans le terminal des QR codes pour régler un téléphone : page d'accueil (certificat, liens), puis agendas dans DAVx5 avec adresse, compte et mot de passe déjà remplis (Android). Générateur de QR codes sans dépendance (`src/qr.mjs`).
+
+### Corrigé
+- Box : `install.sh` relancé sans options garde les réglages de la box installée (dossier de données, domaine, langue, applications, `--public`) au lieu de revenir aux valeurs par défaut ; `--local` et `--domain none` pour revenir en arrière. Il refuse de repartir sur un dossier de données vide.
+- Box : changer `--lang` sur une box installée ne renomme plus le compte du foyer (agendas, abonnements).
+- Box : un dossier de données dont le nom contient un espace ne casse plus la commande `box`.
 
 ### Modifié
 - Box : image Hearthold 0.7.0-alpha.1 figée dans `box/versions.lock` (agendas, budget et abonnements fonctionnent avec l'image publiée).

@@ -117,9 +117,8 @@ st=$(box status 2>&1 || true)
 echo "$st" | grep -q 'installed on 203.0.113.99, which is no longer an address' || fail "box status does not see a changed address: $st"
 warned=$(box pair </dev/null 2>&1 >/dev/null || true)
 echo "$warned" | grep -q 'no longer an address' || fail "box pair does not see a changed address: $warned"
-read -r -a again <<< "$(echo "$st" | sed -n 's#^ *sudo ./install.sh ##p')"
-[ "${again[*]}" = "--data-dir $DATA_DIR --lang fr --apps radicale,actual,wallos" ] || fail "box status shows the wrong command: ${again[*]}"
-"$HERE/install.sh" --yes "${again[@]}" --ip "$IP" "${IMG_FLAG[@]}" >/dev/null
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" >/dev/null   # the command shown: no option, the settings are remembered
+grep -qx "BOX_IP=$IP" "$BOX/.env" || fail "install.sh did not find the new address"
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q 'no longer an address' && fail "box status still warns after the repair: $st"
 curl -fsS "${CA[@]}" -o /dev/null "https://$IP/" || fail "home page after a change of address"
@@ -177,10 +176,21 @@ if [ -e "$DATA_DIR/paperless" ] || [ -e "$DATA_DIR/.hearthold-box" ]; then fail 
 ok "purge deletes the box's folders only"
 
 # A data folder that already holds other files: the box uses a subfolder, and its purge leaves the rest.
-mkdir -p /srv/nas && echo family > /srv/nas/photos.txt
-"$HERE/install.sh" --yes --lang fr "${IMG_FLAG[@]}" --data-dir /srv/nas >/dev/null
-grep -qx 'DATA_DIR=/srv/nas/hearthold-box' "$BOX/state.env" || fail "box files mixed with others in /srv/nas"
+NAS="/srv/family nas"   # a space in the name, on purpose
+mkdir -p "$NAS" && echo family > "$NAS/photos.txt"
+"$HERE/install.sh" --yes --lang en --apps actual "${IMG_FLAG[@]}" --data-dir "$NAS" >/dev/null
+grep -qxF "DATA_DIR=$NAS/hearthold-box" "$BOX/.env" || fail "box files mixed with others in $NAS"
+# Run again without options: same folder, language and applications. A box in use never restarts on an empty folder.
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" >/dev/null
+for l in "DATA_DIR=$NAS/hearthold-box" BOX_LANG=en COMPOSE_PROFILES=paperless,actual BOX_PUBLIC=0; do
+  grep -qxF "$l" "$BOX/.env" || fail "setting not kept by a re-run: $l"
+done
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --data-dir /srv/elsewhere >/dev/null 2>&1 && fail "a box in use restarted on an empty folder"
+[ ! -e /srv/elsewhere ] || fail "a refused --data-dir was created"
+st=$(box status 2>&1 || true)
+echo "$st" | grep -q '^paperless .*healthy' || fail "box status with a space in the data folder: $st"
+ok "settings are remembered by a re-run"
 echo supprimer | box uninstall --purge >/dev/null
-if [ ! -f /srv/nas/photos.txt ] || [ -e /srv/nas/hearthold-box ]; then fail "purge of a subfolder box"; fi
+if [ ! -f "$NAS/photos.txt" ] || [ -e "$NAS/hearthold-box" ]; then fail "purge of a subfolder box"; fi
 ok "a non-empty --data-dir gets a subfolder, left clean by purge"
 echo "all good"

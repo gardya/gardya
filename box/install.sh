@@ -3,15 +3,16 @@
 #   sudo ./install.sh                      questions, then installation
 #   sudo ./install.sh --yes                default answers (installs Docker if missing)
 #   ./install.sh --dry-run --install-dir /tmp/box --ip 192.168.1.10    files only, no Docker, no root
-# Re-running it is safe: secrets, data and the Hearthold configuration already there are kept.
+# Re-running it is safe: secrets, data, settings and the Hearthold configuration already there are kept.
 set -euo pipefail
 umask 077
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 INSTALL_DIR=/opt/hearthold-box
-DATA_DIR=/srv/hearthold-box
+# Empty: not given on the command line, so taken from the box already installed, else the default (see remember).
+DATA_DIR=""
 DOMAIN=""
-PUBLIC=0
+PUBLIC=""
 MARKER=.hearthold-box     # marks a data folder made by the box: uninstall --purge deletes nothing elsewhere
 BOX_LANG=""
 BOX_IP=""
@@ -35,6 +36,7 @@ Options:
   --yes                  default answers, no questions
   --data-dir DIR         where the data goes (default /srv/hearthold-box)
   --domain NAME          your own domain (HTTPS certificates from Let's Encrypt); without it: local certificates
+  --local                back to the local network only, after --public
   --public               also answer outside the local network (default: local network only, even with a domain)
   --lang fr|en           language of the starter document types (default: from the system locale)
   --apps LIST            applications besides Paperless, among radicale,actual,wallos (default: all; « none » for none)
@@ -54,6 +56,7 @@ while [ $# -gt 0 ]; do
     --install-dir) INSTALL_DIR=${2:?}; shift ;;
     --domain) DOMAIN=${2:?}; shift ;;
     --public) PUBLIC=1 ;;
+    --local) PUBLIC=0 ;;
     --lang) BOX_LANG=${2:?}; shift ;;
     --apps) APPS_OPT=${2:?}; shift ;;
     --ip) BOX_IP=${2:?}; shift ;;
@@ -146,14 +149,56 @@ own_install_dir() {
   fi
 }
 
+# Settings of the box already installed, for the options not given this time. .env holds them (and no secret).
+PREVIOUS_DATA=""
+CAL_USER=""
+remember() {
+  local f="$INSTALL_DIR/.env" ip addrs
+  if [ -f "$f" ]; then
+    PREVIOUS_DATA=$(setting DATA_DIR)
+    [ -n "$DATA_DIR" ] || DATA_DIR=$PREVIOUS_DATA
+    [ -n "$DOMAIN" ] || DOMAIN=$(setting BOX_DOMAIN)
+    [ -n "$BOX_LANG" ] || BOX_LANG=$(setting BOX_LANG)
+    [ -n "${APPS_OPT:-}" ] || APPS_OPT=$(setting COMPOSE_PROFILES)
+    if [ -z "$PUBLIC" ]; then
+      PUBLIC=$(setting BOX_PUBLIC)
+      # Installed by a version that did not write it: the Caddyfile tells.
+      if [ -z "$PUBLIC" ] && [ -f "$INSTALL_DIR/caddy/Caddyfile" ]; then
+        if grep -q 'import local_only' "$INSTALL_DIR/caddy/Caddyfile"; then PUBLIC=0; else PUBLIC=1; fi
+      fi
+    fi
+    if [ -z "$BOX_IP" ]; then  # kept while it is still an address of this machine, else found again
+      ip=$(setting BOX_IP)
+      addrs=$(ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $4}') || addrs=""
+      if [ -z "$addrs" ] || printf '%s\n' "$addrs" | grep -qxF -- "$ip"; then BOX_IP=$ip; else say "$ip is no longer an address of this machine"; fi
+    fi
+    # The household account keeps its name whatever the language: phones, Wallos and hearthold.json use it.
+    [ ! -f "$INSTALL_DIR/state.env" ] || CAL_USER=$(sed -n 's/^CAL_USER=//p' "$INSTALL_DIR/state.env" | head -1)
+    say "box already installed: its settings are kept, except those given now"
+  fi
+  [ "$DOMAIN" != none ] || DOMAIN=""
+  DATA_DIR=${DATA_DIR:-/srv/hearthold-box}; PUBLIC=${PUBLIC:-0}
+  case "$DATA_DIR" in *[\'\"\`\$\#\\:]*|*$'\n'*) die "--data-dir: quotes, \$, #, :, backslashes and line breaks are not accepted" ;; esac
+}
+setting() { sed -n "s/^$1=//p" "$INSTALL_DIR/.env" | head -1; }
+
+# A box in use never starts again on an empty folder: its data must be where it was, or have been moved by hand.
+check_previous_data() {
+  [ -n "$PREVIOUS_DATA" ] && [ -s "$INSTALL_DIR/secrets/paperless_chat_ro" ] || return 0
+  [ ! -e "$DATA_DIR/$MARKER" ] && [ ! -e "$DATA_DIR/hearthold-box/$MARKER" ] || return 0
+  [ "$DATA_DIR" = "$PREVIOUS_DATA" ] && die "the data of the box is not in $DATA_DIR any more: is its disk mounted?"
+  die "the data of the box is in $PREVIOUS_DATA: stop it (box down), move that folder (with its $MARKER file) to $DATA_DIR, then run this again"
+}
+
 check_disk() {
+  check_previous_data
   own_data_dir
   local p avail_gb fs root_fs
   p=$(existing_parent "$DATA_DIR")
   avail_gb=$(df -P -BG "$p" | awk 'NR==2 {gsub("G","",$4); print $4}')
   fs=$(df -P "$p" | awk 'NR==2 {print $1}')
   root_fs=$(df -P / | awk 'NR==2 {print $1}')
-  if [ "$fs" = "$root_fs" ] && [ "$avail_gb" -lt 100 ]; then
+  if [ "$fs" = "$root_fs" ] && [ "$avail_gb" -lt 100 ] && [ ! -e "$DATA_DIR/$MARKER" ]; then
     warn "$DATA_DIR is on the system disk with ${avail_gb} GB free: papers and photos will fill it"
     local others
     others=$(df -P -BG -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs 2>/dev/null | awk -v r="$root_fs" 'NR>1 && $1!=r && $6!="/" && $6!~"^/boot" {gsub("G","",$4); print $6" ("$4" GB free)"}')
@@ -234,7 +279,7 @@ settings() {
   if [ -n "$DOMAIN" ]; then URL_HOME="https://$DOMAIN"; else URL_HOME="https://$BOX_IP"; fi
   URL_PAPERLESS=$(app_url paperless); URL_HEARTHOLD="$(app_url hearthold)/mcp"
   URL_RADICALE=$(app_url radicale); URL_ACTUAL=$(app_url actual); URL_WALLOS=$(app_url wallos)
-  if [ "$BOX_LANG" = fr ]; then CAL_USER=famille; else CAL_USER=family; fi
+  if [ -z "$CAL_USER" ]; then if [ "$BOX_LANG" = fr ]; then CAL_USER=famille; else CAL_USER=family; fi; fi
   while read -r name image _; do
     case "$name" in ''|'#'*) continue ;; esac
     printf -v "IMG_$name" '%s' "$image"
@@ -289,6 +334,7 @@ TZ=$TZ_NAME
 BOX_LANG=$BOX_LANG
 BOX_IP=$BOX_IP
 BOX_DOMAIN=$DOMAIN
+BOX_PUBLIC=$PUBLIC
 PAPERLESS_URL=$URL_PAPERLESS
 PAPERLESS_ALLOWED_HOSTS=$(printf '%s' "$URL_PAPERLESS" | sed -E 's#^https?://([^:/]+).*#\1#'),paperless,localhost
 PAPERLESS_OCR_LANGUAGE=$([ "$BOX_LANG" = fr ] && echo fra+eng || echo eng)
@@ -307,7 +353,7 @@ EOF
   cat > "$INSTALL_DIR/state.env" <<EOF
 BOX_VERSION=0.6.0-dev
 APPS="$APPS"
-DATA_DIR=$DATA_DIR
+DATA_DIR=$(printf %q "$DATA_DIR")
 URL_HOME=$URL_HOME
 URL_PAPERLESS=$URL_PAPERLESS
 URL_HEARTHOLD=$URL_HEARTHOLD
@@ -588,6 +634,7 @@ EOF
 
 main() {
   own_install_dir
+  remember
   if [ "$DRY" = 1 ]; then
     settings; secrets; render
     say "dry run: files written in $INSTALL_DIR, nothing started"

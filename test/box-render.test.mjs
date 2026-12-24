@@ -128,3 +128,37 @@ test('--apps: only the chosen applications, Paperless always', { skip }, () => {
   assert.match(r.stderr, /unknown application « immich »/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('run again without options: the settings of the box are kept; --local, --domain none and --apps change them', { skip }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'box-'));
+  const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  const run = (...a) => { const r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', ...a], { encoding: 'utf8', env: { ...process.env, LANG: 'fr_FR.UTF-8' } }); assert.equal(r.status, 0, r.stderr); };
+  run('--data-dir', '/srv/family papers', '--domain', 'maison.example.org', '--lang', 'en', '--apps', 'actual', '--public');
+  const files = ['.env', 'caddy/Caddyfile', 'home/index.html'];
+  const before = files.map(read);
+  run();
+  assert.deepEqual(files.map(read), before);
+  assert.match(read('.env'), /^DATA_DIR=\/srv\/family papers$/m);
+  // Installed by a version that did not write BOX_PUBLIC: the Caddyfile tells.
+  fs.writeFileSync(path.join(dir, '.env'), read('.env').replace(/^BOX_PUBLIC=.*\n/m, ''));
+  run();
+  assert.deepEqual(files.map(read), before);
+  const sourced = spawnSync('bash', ['-c', '. "$1/state.env" && printf %s "$DATA_DIR"', '-', tmp(dir)], { encoding: 'utf8' });
+  assert.equal(sourced.stdout, '/srv/family papers', sourced.stderr);
+  run('--local');
+  assert.match(read('caddy/Caddyfile'), /import local_only/);
+  assert.match(read('.env'), /^BOX_DOMAIN=maison\.example\.org$/m);
+  run('--lang', 'fr', '--apps', 'radicale,actual');
+  assert.match(read('.env'), /^BOX_LANG=fr$/m);
+  assert.match(read('state.env'), /^CAL_USER=family$/m);
+  assert.match(read('radicale/users'), /^family:/m, 'the household account keeps its name in another language');
+  assert.doesNotMatch(read('radicale/users'), /^famille:/m);
+  run('--domain', 'none', '--apps', 'none');
+  assert.match(read('.env'), /^BOX_DOMAIN=$/m);
+  assert.match(read('.env'), /^COMPOSE_PROFILES=paperless$/m);
+  assert.match(read('.env'), /^BOX_PUBLIC=0$/m);
+  const bad = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', '--data-dir', '/srv/a$b'], { encoding: 'utf8' });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /are not accepted/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
