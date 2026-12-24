@@ -128,6 +128,7 @@ status() {
   for f in "$BOX_DIR"/.update/failed-*; do [ ! -d "$f" ] || t '\nAn update failed and was undone; what it left is in %s and %s\n' "$f" "$DATA_DIR/.update/${f##*/}"; done
   local last age
   if [ ! -s "$BOX_DIR/backup.env" ]; then t '\nWARNING: no backup configured: sudo box backup setup\n' >&2
+  elif [ -e "$BOX_DIR/backup.waiting" ]; then t '\nWARNING: a restoration was begun and not finished: no backup until then. Go on: sudo box restore. Or give it up: sudo box backup setup\n' >&2
   else
     last=$(cat "$BOX_DIR/backup.last" 2>/dev/null || echo 0); age=$(( ($(date +%s) - last) / 86400 ))
     if [ "$last" = 0 ]; then t '\nWARNING: no backup done yet: sudo box backup\n' >&2
@@ -448,7 +449,7 @@ uninstall() {
     rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/tailscale" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || say 'kept %s: it holds other files' "$DATA_DIR"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/src" "${BOX_DIR:?}/src.new" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
-    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/alerts.state" "$BOX_DIR/stopped"
+    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/backup.noted" "$BOX_DIR/backup.waiting" "$BOX_DIR/alerts.state" "$BOX_DIR/stopped"
     rmdir -- "$BOX_DIR" 2>/dev/null || say 'kept %s: it holds other files' "$BOX_DIR"
     say 'box and data deleted'
   else

@@ -3,7 +3,7 @@
 #   backup.sh run | setup [OPTIONS] | list | restore [OPTIONS]       (called by « box », as root)
 # The box keeps running during a backup: databases are exported first, files are copied next. A file added in between is
 # harmless; a database line without its file would be a loss.
-# Exit codes of « run », read by « box update »: 0 done, 3 no backup configured, 4 another command holds the box, 1 failed.
+# Exit codes of « run », read by « box update »: 0 done, 3 no backup configured or a restoration not finished, 4 another command holds the box, 1 failed.
 set -euo pipefail
 umask 077   # not enough alone: rights inherited from a folder (default ACL) win over it, so what is private also gets its mode
 BOX_DIR=${BOX_DIR:-/opt/hearthold-box}
@@ -11,7 +11,7 @@ CONF="$BOX_DIR/backup.env"            # BACKUP_REPO (and BACKUP_LOCAL=1 for a fo
 LAST="$BOX_DIR/backup.last"           # date of the last backup that worked, seconds
 CHECKED="$BOX_DIR/backup.checked"     # same, for the weekly check
 NOTED="$BOX_DIR/backup.noted"         # exists once somebody confirmed having the password outside the box; box status asks until then
-WAITING="$BOX_DIR/backup.waiting"     # exists between « box restore » on a new box and its end: no nightly backup of an empty box meanwhile
+WAITING="$BOX_DIR/backup.waiting"     # exists between « box restore » on a new box and its end: no backup of an empty or half restored box meanwhile
 UNIT=/etc/systemd/system/hearthold-box-backup
 
 # shellcheck source=box/lib/i18n.sh
@@ -157,7 +157,8 @@ setup() {
   case "$rc" in   # exit codes of restic
     0) ;;
     10) restic init >/dev/null || die 'could not prepare the storage %s' "$BACKUP_REPO" ;;
-    12) die '%s holds backups made with another password: give it with --password-file. Nothing was changed' "$BACKUP_REPO" ;;
+    12) if [ "$RESTORING" = 1 ]; then die 'still not their password. Nothing was changed. To try again: sudo box restore'; fi
+      die '%s holds backups made with another password: give it with --password-file. Nothing was changed' "$BACKUP_REPO" ;;
     *) restic cat config --no-lock >/dev/null || die '%s is out of reach (address, keys or network). Nothing was changed' "$BACKUP_REPO" ;;
   esac
   if ! cmp -s -- "$pw.new" "$pw"; then
@@ -248,6 +249,9 @@ sqlite_files() { # told by their first bytes: Wallos and others keep files of an
 run() {
   local rc f args=() now
   load_conf || { say 'no backup configured: sudo box backup setup' >&2; exit 3; }
+  if [ -e "$WAITING" ]; then   # an empty or half restored box must not become the last backup
+    say 'a restoration was begun and not finished: no backup until then. Go on: sudo box restore. Or give it up: sudo box backup setup' >&2; exit 3
+  fi
   take_lock; data_there; own_repo
   rm -rf -- "${DUMPS:?}"; mkdir -m 700 "$DUMPS"
   trap 'rm -rf -- "${DUMPS:?}"' EXIT
@@ -372,6 +376,7 @@ restore() {
   stage_sqlite || die 'the databases of this backup do not fit its folders: nothing was changed'
 
   say 'Putting the data in place'
+  : > "$WAITING"
   STOPPED=1
   compose down --remove-orphans
   mkdir -m 700 "$ASIDE" "$ASIDE/box"

@@ -97,6 +97,11 @@ grep -q 'no such backup' "$T/out" || fail "the backups are not opened"   # empty
 [ "$(grep -c 'by « box backup setup »' /etc/fstab)" = 1 ] || fail "/etc/fstab keeps a disk that was not the right one"
 [ "$(cat "$BOX_DIR/secrets/backup_password")" = "$(cat "$T/pw")" ] || fail "the password is not kept"
 [ -e "$BOX_DIR/backup.waiting" ] || fail "an empty box may be backed up over the good backups"
+rc=0; bash "$B" run >"$T/out" 2>&1 || rc=$?   # as « box update » and the night do
+if [ "$rc" != 3 ] || ! grep -q 'a restoration was begun' "$T/out"; then fail "a backup during a restoration ($rc)"; fi
+[ -z "$(ls -A /mnt/hearthold-backup/hearthold/snapshots)" ] || fail "an empty box became the last backup"
+rm -f "$BOX_DIR/backup.env" "$BOX_DIR/secrets/backup_password"; restoring "$s" a b c d e || true
+grep -q 'To try again: sudo box restore' "$T/out" || fail "five wrong passwords: not told what to do"
 ok "new box: the disk of the backups is found, another one refused, the password asked again"
 umount /mnt/hearthold-backup; rm -f "$BOX_DIR/backup.env" "$BOX_DIR/backup.waiting" "$BOX_DIR/secrets/backup_password"; cat "$T/fstab" > /etc/fstab; rmdir /mnt/hearthold-backup
 
