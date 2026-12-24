@@ -222,7 +222,8 @@ Pour un stockage distant, donnez son adresse au format de [restic](https://resti
 `sudo box backup setup --repo s3:https://… --env-file cles.env`.
 
 **Notez le mot de passe affiché ailleurs que sur la box** (papier, téléphone). Les sauvegardes sont chiffrées : sans lui,
-personne ne peut les relire, vous non plus.
+personne ne peut les relire, vous non plus. `sudo box backup password` le montre de nouveau ; `sudo box status` vous le rappelle
+tant que vous n'avez pas confirmé l'avoir noté.
 
 - La box se sauvegarde ensuite chaque nuit vers 3 h 30, sans s'arrêter. `box status` donne la date de la dernière sauvegarde réussie
   et prévient au-delà de deux jours.
@@ -235,14 +236,10 @@ personne ne peut les relire, vous non plus.
 est mis de côté dans un dossier `.replaced-…` du dossier de données, pas effacé. Il faut la place de garder les deux, et
 aucun disque monté à l'intérieur du dossier de données.
 
-**Machine perdue ?** Installez la box sur une nouvelle machine, avec les mêmes applications et une version au moins aussi récente, puis :
+**Machine morte ou perdue ?** Suivez [Ma box est morte](box-morte.md) : `sudo box restore` sur une machine neuve trouve le disque
+et demande le mot de passe noté.
 
-```sh
-sudo box backup setup    # choisissez le disque des sauvegardes ; le mot de passe noté est demandé
-sudo box restore
-```
-
-Pour un stockage distant, écrivez ce mot de passe dans un fichier et ajoutez `--password-file FICHIER`.
+Pour un NAS ou un stockage distant, réglez d'abord `sudo box backup setup` avec la même adresse, puis `sudo box restore`.
 Les mots de passe et le certificat sont ceux d'avant. Si l'adresse a changé, corrigez-la sur vos appareils.
 
 ## Si l'adresse de la machine a changé

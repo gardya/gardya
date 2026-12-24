@@ -193,6 +193,7 @@ ok "a new box restored with the password alone: papers, photos, calendar, budget
 echo supprimer | box uninstall --purge >/dev/null
 "$HERE/install.sh" --yes --lang fr --apps radicale,actual,wallos --hearthold-image "$IMAGE" >"$T/out" 2>&1 || fail "installation without photos"
 cp "$BOX/secrets/wallos_password" "$T/old_wallos"
+rm -f "$BOX/backup.noted"
 CFG="$BOX/hearthold/config/hearthold.json"
 sed -i "s#https://$IP#https://203.0.113.99#g" "$BOX"/hearthold/*.json "$CFG"
 sed -i 's#https://203.0.113.99:8447#https://subs.example.org#' "$CFG"   # changed by hand
@@ -203,8 +204,13 @@ echo supprimer | box uninstall --purge >/dev/null
 install_box
 cp "$BOX/secrets/immich_password" "$T/secrets/immich_password"
 cmp -s "$BOX/secrets/wallos_password" "$T/old_wallos" && fail "the new box has the old secrets: this test proves nothing"
-box backup setup --yes --to "$DISK/small" --password-file "$T/password" >"$T/out" 2>&1 || fail "setup on the backups of the smaller box"
-box restore --yes >"$T/out" 2>&1 || fail "restore of a box without photos"
+# As somebody whose box died: one command, a folder, the password copied from paper, a confirmation.
+{ sleep 3; printf '%s\n' "$DISK/small" "$(tr '[:lower:]-' '[:upper:] ' < "$T/password")" restaurer; sleep 5; } \
+  | BOX_DISK_TYPES=loop script -qec 'box restore' /dev/null >"$T/out" 2>&1 || fail "box restore alone on a new box"
+grep -qE 'Backup of 20[0-9-]+ [0-9:]+, 0 papers' "$T/out" || fail "the backup is not described before the question"
+[ ! -e "$BOX/backup.waiting" ] || fail "the nightly backup does not start again after a restoration"
+systemctl is-enabled -q hearthold-box-backup.timer || fail "no nightly backup after a restoration"
+box status 2>&1 | grep -q 'written down outside' && fail "the password just typed is still asked for"
 cp "$BOX/home/hearthold-box-root.crt" "$T/ca.crt"
 [ -n "$(photo_login)" ] || fail "Immich, not in the backup, no longer accepts its password"
 cmp -s "$BOX/secrets/wallos_password" "$T/old_wallos" || fail "the password of Wallos did not come back"
