@@ -1,6 +1,7 @@
 // « hearthold dossier logement »: the papers that a landlord, a bank or an administration asks for, in one ZIP file,
 // and the list of what is missing. No AI, no network other than Paperless, and never an MCP tool: a command run by a person.
-// The privacy rules apply as everywhere: a paper they withhold stays out and is only reported, with its link.
+// The privacy rules apply as everywhere: a paper they withhold stays out and is only reported, with its link. They protect from
+// the AI, and none reads this file: --with-private adds those papers, for one command, after showing which ones.
 import fs from 'node:fs';
 import { addMonths, isDate, today as todayUtc } from './dates.mjs';
 import { ZipWriter } from './zip-write.mjs';
@@ -59,6 +60,9 @@ function entryName(n, paper, doc, mime) {
   return `${String(n).padStart(2, '0')} - ${name}${isDate(doc.created) ? ` - ${doc.created}` : ''}.${EXT[mime] ?? 'bin'}`;
 }
 
+// What --with-private may add. Never what looks like recovery codes, never a paper whose type is unknown.
+const PRIVATE = ['type not allowed', 'date-only type', 'sensitive content'];
+
 /** Which documents answer each request: the newest ones, recent enough, each used once, minus what the privacy rules withhold. */
 export async function planDossier({ documents, policy, dossier, sees = () => true, today = todayUtc() }) {
   if (!documents?.inventory) throw new Error('dossier needs Paperless (paperless.url)');
@@ -75,12 +79,21 @@ export async function planDossier({ documents, policy, dossier, sees = () => tru
       const full = await documents.document(d.id); // the rules look at the text too
       const c = full ? policy.classify(full) : { show: false, reason: 'no longer in Paperless' };
       if (c.show) line.found.push(d);
-      else line.withheld.push({ id: d.id, link: d.link, reason: c.reason });
+      else line.withheld.push({ id: d.id, link: d.link, reason: c.reason, can_add: !!full && d.type != null && d.type !== 'unknown' && PRIVATE.includes(c.reason), doc: d });
     }
     line.missing = paper.count - line.found.length - line.withheld.length;
     lines.push(line);
   }
   return { dossier: dossier.id, title: dossier.title, lines };
+}
+
+/** The withheld papers that --with-private would add. */
+export const privatePapers = (plan) => plan.lines.flatMap((l) => l.withheld.filter((w) => w.can_add).map((w) => ({ paper: l.paper, reason: w.reason, doc: w.doc })));
+
+/** The same plan with those papers in it, marked as private. Only after the person said yes. */
+export function addPrivate(plan) {
+  return { ...plan, with_private: true, lines: plan.lines.map((l) => ({ ...l, withheld: l.withheld.filter((w) => !w.can_add),
+    found: [...l.found, ...l.withheld.filter((w) => w.can_add).map((w) => ({ ...w.doc, private: true }))].sort((a, b) => String(b.created).localeCompare(String(a.created))) })) };
 }
 
 /** Write the ZIP file. An existing file is never replaced; a file that could not be completed is removed. */
@@ -104,8 +117,8 @@ export async function writeDossier({ documents, plan, file, audit = null }) {
     fs.rmSync(file, { force: true });
     throw e;
   }
-  audit?.record({ tool: 'dossier', args: { dossier: plan.dossier }, shown: found.map((x) => x.doc.id), withheld: plan.lines.flatMap((l) => l.withheld.map((w) => w.id)), client: 'command' });
-  return { file, files: found.length };
+  audit?.record({ tool: 'dossier', args: { dossier: plan.dossier, ...(plan.with_private ? { with_private: true, private: found.filter((x) => x.doc.private).map((x) => x.doc.id) } : {}) }, shown: found.map((x) => x.doc.id), withheld: plan.lines.flatMap((l) => l.withheld.map((w) => w.id)), client: 'command' });
+  return { file, files: found.length, private: found.filter((x) => x.doc.private).length };
 }
 
 /** result: null when only the list was asked. */
@@ -113,13 +126,14 @@ export function formatDossier(plan, result) {
   const L = [plan.title, ''];
   for (const { paper, found, withheld, missing, more, too_old } of plan.lines) {
     L.push(`${missing || withheld.length ? '[ ]' : '[x]'} ${paper.name}${paper.count > 1 ? ` (${found.length}/${paper.count})` : ''}`);
-    for (const d of found) L.push(`      ${d.created || 'no date'}  ${d.title}`);
-    for (const w of withheld) L.push(`      KEPT OUT by the privacy rules (${w.reason}), add it yourself: ${w.link}`);
+    for (const d of found) L.push(`      ${d.created || 'no date'}  ${d.title}${d.private ? '  (PRIVATE)' : ''}`);
+    for (const w of withheld) L.push(`      KEPT OUT by the privacy rules (${w.reason}), ${w.can_add ? 'add it with --with-private or yourself' : 'add it yourself'}: ${w.link}`);
     if (missing) L.push(`      MISSING: ${missing}${too_old ? `, the latest one is from ${too_old} (asked: ${paper.months} months old at most)` : ''}`);
     if (more) L.push(`      ${more} other(s) also match, the newest are taken`);
   }
   const ok = plan.lines.filter((l) => !l.missing && !l.withheld.length).length;
   L.push('', `${ok} of ${plan.lines.length} requests complete.`);
   L.push(!result ? '(list only: no file written)' : result.file ? `${result.files} file(s) in ${result.file}. Open it and check every paper before sending it.` : 'No file written: nothing to put in it.');
+  if (result?.private) L.push(`WARNING: ${result.private} private paper(s) in it, not encrypted: delete the file once it is sent.`);
   return L.join('\n');
 }

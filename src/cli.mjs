@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { createInterface } from 'node:readline/promises';
 import { loadConfig, secret } from './config.mjs';
 import { buildApp } from './app.mjs';
 import { createHttpServer } from './http.mjs';
@@ -13,7 +14,7 @@ import { serveStdio } from './stdio.mjs';
 import { runTriage, formatTriage, FakeLlm } from './triage.mjs';
 import { Llm } from './llm.mjs';
 import { runNotify } from './notify.mjs';
-import { planDossier, writeDossier, formatDossier } from './dossier.mjs';
+import { planDossier, writeDossier, formatDossier, privatePapers, addPrivate } from './dossier.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { runInit } from './init.mjs';
@@ -35,7 +36,7 @@ Usage:
   ${NAME} triage [--since DATE] [--json] --config FILE  AI triage of new Paperless documents: proposals only, nothing written
   ${NAME} triage --apply RUN | --undo RUN --config FILE  write the proposals of a run (empty fields only), or put back the originals
   ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once); --demo shows the message
-  ${NAME} dossier [NAME] [--member ID] [--out FILE] [--dry-run] --config FILE  the papers of a rental, loan… file in one ZIP, and what is missing
+  ${NAME} dossier [NAME] [--member ID] [--out FILE] [--dry-run] [--with-private [--yes]] --config FILE  the papers of a rental, loan… file in one ZIP, and what is missing
   ${NAME} token                                    print a new random access token
 
 Secrets (environment, or NAME_FILE pointing to a file):
@@ -56,7 +57,7 @@ process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); thr
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'with-private': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -147,9 +148,22 @@ async function main(argv) {
     if (!dossier) throw new Error(`unknown dossier "${id}": ${[...cfg.dossiers.keys()].join(', ')}`);
     if (values.member && !cfg.household.members.some((m) => m.id === values.member)) throw new Error(`unknown member: ${values.member}`);
     const { audit, sources: { documents } } = buildApp(cfg, { log });
-    const plan = await planDossier({ documents, policy: cfg.policy, dossier, ...(values.member ? { sees: (d) => visibleTo(cfg.household, values.member, 'document', d) } : {}) });
-    const result = demo || values['dry-run'] ? null : await writeDossier({ documents, plan, file: path.resolve(values.out || `dossier-${id}-${today()}.zip`), audit });
-    const lines = plan.lines.map(({ paper, found, ...l }) => ({ paper: paper.name, asked: paper.count, found: found.map((d) => ({ id: d.id, title: d.title, created: d.created, link: d.link })), ...l }));
+    let plan = await planDossier({ documents, policy: cfg.policy, dossier, ...(values.member ? { sees: (d) => visibleTo(cfg.household, values.member, 'document', d) } : {}) });
+    const listOnly = demo || values['dry-run'], extra = values['with-private'] ? privatePapers(plan) : [];
+    if (extra.length) {
+      log('--with-private adds these papers, kept out by the privacy rules:');
+      for (const x of extra) log(`  ${x.paper.name}: ${x.doc.created || 'no date'}  ${x.doc.title} (${x.reason})`);
+      if (!listOnly && !values.yes) {
+        if (!process.stdin.isTTY) throw new Error('--with-private asks for a confirmation: run it in a terminal, or add --yes');
+        const rl = createInterface({ input: process.stdin, output: process.stderr });
+        const answer = await rl.question('Put them in the file? [y/N] ').finally(() => rl.close());
+        if (!/^(y|yes|o|oui)$/i.test(answer.trim())) throw new Error('stopped: no file written');
+      }
+      plan = addPrivate(plan);
+    }
+    const result = listOnly ? null : await writeDossier({ documents, plan, file: path.resolve(values.out || `dossier-${id}-${today()}.zip`), audit });
+    const lines = plan.lines.map(({ paper, found, withheld, ...l }) => ({ paper: paper.name, asked: paper.count, found: found.map((d) => ({ id: d.id, title: d.title, created: d.created, link: d.link, private: !!d.private })),
+      withheld: withheld.map(({ doc, ...w }) => w), ...l }));
     console.log(values.json ? JSON.stringify({ ...plan, lines, file: result?.file ?? null }, null, 2) : formatDossier(plan, result));
     return;
   }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Policy } from '../src/privacy.mjs';
 import { Paperless } from '../src/connectors/paperless.mjs';
-import { parseDossiers, planDossier, writeDossier, formatDossier } from '../src/dossier.mjs';
+import { parseDossiers, planDossier, writeDossier, formatDossier, privatePapers, addPrivate } from '../src/dossier.mjs';
 import { ZipWriter } from '../src/zip-write.mjs';
 import { zipEntries, zipRead } from '../src/zip.mjs';
 import { buildApp } from '../src/app.mjs';
@@ -37,7 +37,7 @@ test('dossier: the newest papers by title, the rules keep the rest out, what is 
   assert.equal(line(p, 'Contrat de travail ou attestation employeur').withheld[0].reason, 'sensitive content', 'the text is read too');
   assert.deepEqual([line(p, 'Quittance de loyer').missing, line(p, 'Quittance de loyer').too_old], [3, '2026-06-01']);
   const text = formatDossier(p, null);
-  assert.match(text, /\[x\] Avis d'imposition/); assert.match(text, /KEPT OUT by the privacy rules \(type not allowed\), add it yourself: https:\/\/p\.example\/5/);
+  assert.match(text, /\[x\] Avis d'imposition/); assert.match(text, /KEPT OUT by the privacy rules \(type not allowed\), add it with --with-private or yourself: https:\/\/p\.example\/5/);
   assert.match(text, /the latest one is from 2026-06-01/); assert.match(text, /1 of 5 requests complete/);
   assert.doesNotMatch(text, /novembre|Camille/, 'no title of a withheld paper');
   assert.deepEqual((await plan({ sees: (d) => d.id !== 1 })).lines[1].found.map((d) => d.id), [2], 'a member: only what they may see');
@@ -63,6 +63,25 @@ test('dossier: the ZIP holds the allowed files under neutral names, is private, 
   const empty = await planDossier({ documents: source([]), policy, dossier: parseDossiers().get('caf'), today: TODAY });
   assert.deepEqual(await writeDossier({ documents, plan: empty, file: cut }), { file: null, files: 0 });
   assert.ok(!fs.existsSync(cut));
+});
+
+test('dossier: --with-private adds the withheld papers, never recovery codes nor a paper without a known type', async () => {
+  const docs = [...DOCS, doc(8, 'Passeport', null, '2026-01-01', 'bulletin de salaire'), doc(9, 'Quittance décembre', 'Courrier', '2026-12-05', 'codes de récupération'), doc(10, 'Contrat de travail', 'unknown', '2026-12-10')];
+  const records = [], file = path.join(tmp(), 'p.zip'), p = await plan({ documents: source(docs) });
+  assert.deepEqual(privatePapers(p).map((x) => x.doc.id), [5], 'not 8 (no type), 9 (codes) nor 10 (unknown type)');
+  assert.deepEqual(p.lines.flatMap((l) => l.found.map((d) => d.id)), [1], 'nothing is added before the answer');
+  const q = addPrivate(p);
+  assert.deepEqual(q.lines.flatMap((l) => l.withheld.map((w) => w.id)).sort((a, b) => a - b), [8, 9, 10]);
+  const r = await writeDossier({ documents: source(docs), plan: q, file, audit: { record: (e) => records.push(e) } });
+  assert.deepEqual([r.files, r.private], [2, 1]);
+  assert.deepEqual(records[0].args, { dossier: 'logement', with_private: true, private: [5] });
+  assert.match(formatDossier(q, r), /WARNING: 1 private paper.*delete the file/);
+});
+
+test('dossier command: private papers only with --with-private', () => {
+  const run = (...a) => { try { return { code: 0, out: execFileSync(process.execPath, ['src/cli.mjs', 'dossier', 'logement', ...a], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, HEARTHOLD_PAPERLESS_TOKEN: 't' } }) }; } catch (e) { return { code: e.status, out: e.stderr }; } };
+  assert.match(run('--demo', '--with-private').out, /Bulletin de salaire novembre {2}\(PRIVATE\)/);
+  assert.doesNotMatch(run('--demo').out, /PRIVATE\)|novembre/);
 });
 
 test('zip writer: accents, several entries, an empty one, read back by an independent tool', (t) => {

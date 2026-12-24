@@ -18,7 +18,18 @@ hearthold dossier logement --demo                   # foyer fictif, liste seulem
 
 ## Règles de confidentialité
 
-Ce que vos règles retiennent ([confidentialite.md](confidentialite.md)) reste hors du dossier. Avec les règles d'exemple, c'est le cas des **fiches de paie, relevés de compte et pièces d'identité** : la commande en donne le lien Paperless et le motif, à vous de les ajouter à la main.
+Ce que vos règles retiennent ([confidentialite.md](confidentialite.md)) reste hors du dossier. Avec les règles d'exemple, c'est le cas des **fiches de paie, relevés de compte et pièces d'identité** : la commande en donne le lien Paperless et le motif.
+
+Ces règles protègent de l'IA, et aucune ne lit ce fichier. `--with-private` ajoute donc ces papiers, pour cette commande seulement :
+
+```sh
+hearthold dossier logement --with-private --out /data/dossier.zip --config …
+```
+
+- Elle montre d'abord les papiers privés qu'elle va ajouter et demande confirmation (`--yes` pour s'en passer).
+- Restent dehors dans tous les cas : ce qui ressemble à des codes de récupération, et les documents dont le type manque ou n'est pas reconnu.
+- L'ajout est noté dans le journal d'audit, par numéro de document. Aucun réglage ne rend l'option permanente.
+- **Supprimez le fichier une fois envoyé** : il n'est pas chiffré.
 
 ## Vos propres listes
 
