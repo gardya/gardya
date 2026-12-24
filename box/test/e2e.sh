@@ -185,7 +185,7 @@ for t in "wallos paperless-redis 6379" "wallos paperless-db 5432" "immich paperl
   reaches $t && fail "within reach, and not needed: $t"
 done
 ok "each application reaches only what it needs"
-[ -z "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box | xargs docker inspect -f '{{.Name}} {{.HostConfig.PidsLimit}}' | grep -v ' 1000$')" ] || fail "an application has no limit of processes"
+if docker ps -q --filter label=com.docker.compose.project=hearthold-box | xargs docker inspect -f '{{.Name}} {{.HostConfig.PidsLimit}}' | grep -v ' 1000$'; then fail "an application has no limit of processes"; fi
 ok "each application has a limit of processes"
 
 codes=$(box pair </dev/null) || fail "box pair"
