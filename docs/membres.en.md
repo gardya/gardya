@@ -68,5 +68,6 @@ Two commands, which **write nothing anywhere**. A person then carries out the pl
 - The scope relies on your filing: a paper with the wrong tag is seen by the wrong person.
 - With `caldav.write` on, a member can only add reminders if `caldav.write_calendar` is named **and** is within their scope.
 - The budgeted amounts of Actual cover the whole household: members only see them if `members_unassigned` is `"shared"`.
-- Paperless returns the 30 best results of the household, then Hearthold keeps those of the member. If one of their papers is missing, a more precise search brings it up.
+- A paper with a tag that Hearthold's account cannot read (it belongs to another Paperless account) is hidden from members, even with `"shared"`, unless it is assigned to them in another way. In Paperless, remove the owner of that tag or let this account view it; `hearthold check` counts these papers.
+- Hearthold goes through up to 1,000 results of the household to find those of the member. Beyond that, a more precise search brings them up.
 - A transfer between a member's account and the shared one is internal to the budget: it appears in nobody's spending.

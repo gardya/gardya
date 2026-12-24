@@ -1,6 +1,7 @@
 // hearthold init: writes a first configuration from what Paperless says about itself (type names, custom fields,
 // permissions of the token). It reads names and rights only, never a document; it never writes a secret;
 // it never overwrites a file without --force (and then keeps a dated backup).
+import { tr } from './lang.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -167,6 +168,10 @@ function table(types, decisions, why) {
   const w = Math.max(4, ...types.map((t) => t.length));
   return types.map((t, i) => `  ${String(i + 1).padStart(2)}. ${t.padEnd(w)}  ${LABEL[decisions[t]].padEnd(9)}  ${why[t]}`).join('\n');
 }
+const boxTable = (types, decisions) => {
+  const label = { allow: tr('may read'), date_only: tr('title and dates only'), deny: tr('hidden') };
+  return ['allow', 'date_only', 'deny'].filter((d) => types.some((t) => decisions[t] === d)).map((d) => `  ${label[d]}: ${types.filter((t) => decisions[t] === d).join(', ')}`).join('\n');
+};
 
 /**
  * The whole dialogue. opts: { out, yes, force, paperlessUrl, acceptWriteToken, demo }. Returns { files, written, warnings }.
@@ -175,7 +180,7 @@ function table(types, decisions, why) {
 export async function runInit({ opts = {}, env = process.env, input = process.stdin, output = process.stdout, fetchImpl = fetch, demoTypes = null }) {
   const say = (...lines) => output.write((lines.length ? lines : ['']).join('\n') + '\n');
   const q = prompter(input, output);
-  const warnings = [];
+  const warnings = [], box = !!opts.noEnv; // run by the installer of the box: short, in its language, without what only concerns other installations
   try {
     let url, probe;
     if (opts.demo) {
@@ -192,7 +197,7 @@ export async function runInit({ opts = {}, env = process.env, input = process.st
         return { files: null, written: [], warnings, needToken: true };
       }
       probe = await probePaperless(url, token, fetchImpl);
-      say(`Paperless ${probe.version || ''} at ${url}: ${probe.types.length} document types, ${probe.dateFields.length} date fields.`);
+      if (!box) say(`Paperless ${probe.version || ''} at ${url}: ${probe.types.length} document types, ${probe.dateFields.length} date fields.`);
     }
     for (const w of tokenWarnings(probe)) { warnings.push(w); say(`WARNING: ${w}`); }
     if (warnings.some((w) => /NOT read-only/.test(w)) && !opts.acceptWriteToken) {
@@ -207,7 +212,8 @@ export async function runInit({ opts = {}, env = process.env, input = process.st
       decisions[t] = c.decision;
       why[t] = c.unknown ? 'UNKNOWN NAME → refused: check it' : `« ${c.keyword} »`;
     }
-    say('', 'What the AI may read, by document type (proposed from the names; refused unless recognised):', table(probe.types, decisions, why));
+    if (box) say('', tr('What the AI may read, by type of document:'), boxTable(probe.types, decisions));
+    else say('', 'What the AI may read, by document type (proposed from the names; refused unless recognised):', table(probe.types, decisions, why));
     if (!opts.yes) {
       for (;;) {
         const a = await q.ask('Change a line: its number then a (allowed), d (date only) or r (refused); Enter to accept', '');
@@ -221,7 +227,7 @@ export async function runInit({ opts = {}, env = process.env, input = process.st
       }
     }
     const unknown = probe.types.filter((t) => why[t].startsWith('UNKNOWN'));
-    if (unknown.length) say(`${unknown.length} type(s) refused only because their name was not recognised: ${unknown.join(', ')}.`);
+    if (unknown.length && !box) say(`${unknown.length} type(s) refused only because their name was not recognised: ${unknown.join(', ')}.`);
 
     // Deadline field.
     const choose = async (list, what) => {
@@ -238,7 +244,8 @@ export async function runInit({ opts = {}, env = process.env, input = process.st
 
     const files = buildFiles({ paperlessUrl: url, decisions, deadline, label });
     new Policy(JSON.parse(files['config/privacy.json'])); // the generated rules must load
-    say('', 'Documents without a type are refused in this profile (stricter than the examples): set documents.untyped to "allow" in config/privacy.json to change it.');
+    if (box) say(tr('A document without a type is never shown to it. To change this: hearthold/config/privacy.json in the folder of the box, then sudo box down and sudo box up.'), '');
+    else say('', 'Documents without a type are refused in this profile (stricter than the examples): set documents.untyped to "allow" in config/privacy.json to change it.');
     if (opts.demo) {
       for (const [f, text] of Object.entries(files)) say('', `--- ${f} (would be written) ---`, text.trimEnd());
       return { files, written: [], warnings };
@@ -255,6 +262,7 @@ export async function runInit({ opts = {}, env = process.env, input = process.st
     // and the whole configuration; secrets are not checked here (init never sees them), only their place
     const placeholders = Object.fromEntries(['PAPERLESS_TOKEN', 'CALDAV_PASSWORD', 'IMMICH_API_KEY'].map((k) => [ENV_PREFIX + k, 'checked-by-init']));
     loadConfig({ file: path.join(out, 'config/hearthold.json'), env: placeholders });
+    if (box) return { files, written: w.written, warnings };
     say('', `Configuration valid. Written: ${w.written.join(', ')}${w.backups.length ? ` (backups: ${w.backups.join(', ')})` : ''}.`);
     say('Next: fill in .env (hearthold token gives a token), read config/privacy.json once more, run hearthold check, then docker compose up -d.',
       'Optional, later: household members (docs/membres.en.md), AI triage of new papers (docs/triage.en.md), other sources (README).');

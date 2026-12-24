@@ -1,0 +1,102 @@
+// French texts of src/lang.mjs. The key is the English text; %s are the values, in the same order. test/lang.test.mjs refuses a missing one.
+export const FR = {
+  // Installation
+  '%s did not answer': '%s n’a pas répondu',
+  'Paperless HTTP %s on %s': 'Paperless a répondu HTTP %s à %s',
+  'Paperless HTTP %s creating %s: %s': 'Paperless a répondu HTTP %s à la création de %s : %s',
+  'Paperless account « %s » not found': 'compte Paperless « %s » introuvable',
+  'Paperless field « %s » not found': 'champ Paperless « %s » introuvable',
+  'paperless: %s starter type(s), field(s) or workflow created': 'paperless : %s types de documents, champs ou règles de départ créés',
+  'Radicale refused the household account (HTTP %s)': 'Radicale a refusé le compte du foyer (HTTP %s)',
+  'radicale: calendar already there': 'radicale : l’agenda est déjà là',
+  'Radicale: could not create the calendar (HTTP %s)': 'Radicale : impossible de créer l’agenda (HTTP %s)',
+  'radicale: calendar « %s » created': 'radicale : agenda « %s » créé',
+  'Actual HTTP %s on /account/needs-bootstrap': 'Actual a répondu HTTP %s à /account/needs-bootstrap',
+  'actual: server password already set': 'actual : le mot de passe du serveur est déjà choisi',
+  'Actual refused the server password (HTTP %s)': 'Actual a refusé le mot de passe du serveur (HTTP %s)',
+  'actual: server password set': 'actual : mot de passe du serveur choisi',
+  'Immich: %s (HTTP %s)': 'Immich : %s (HTTP %s)',
+  'could not read its state': 'impossible de lire son état',
+  'refused the household account': 'a refusé le compte du foyer',
+  'refused to sign in': 'a refusé la connexion',
+  'could not finish its setup': 'impossible de terminer son réglage',
+  'refused the read-only key': 'a refusé la clé en lecture seule',
+  'immich: household account %s created': 'immich : compte du foyer %s créé',
+  'immich: account and key already there': 'immich : le compte et la clé sont déjà là',
+  'immich: WARNING: the box cannot sign in, so Hearthold will not read the photos. Make a key with the permission asset.read in Immich, put it in secrets/immich_api_key and run install.sh again':
+    'immich : ATTENTION : la box ne peut pas se connecter, donc Hearthold ne lira pas les photos. Dans Immich, créez une clé avec la permission asset.read, mettez-la dans secrets/immich_api_key et relancez install.sh',
+  'Immich: no key in its answer': 'Immich : pas de clé dans sa réponse',
+  'immich: read-only key for Hearthold created': 'immich : clé en lecture seule créée pour Hearthold',
+  'AdGuard did not answer': 'AdGuard n’a pas répondu',
+  'AdGuard refused its first configuration (HTTP %s)': 'AdGuard a refusé ses premiers réglages (HTTP %s)',
+  'AdGuard HTTP %s on %s': 'AdGuard a répondu HTTP %s à %s',
+  'adguard: password changed since the installation, settings left as they are': 'adguard : mot de passe changé depuis l’installation, réglages laissés tels quels',
+  'adguard: household account and settings done': 'adguard : compte du foyer et réglages faits',
+  'adguard: already set up, kept': 'adguard : déjà réglé, gardé',
+  'adguard: WARNING: it does not find names on the Internet. Do not give it to your router as DNS yet; see its settings, « Upstream DNS servers »':
+    'adguard : ATTENTION : il ne trouve pas les noms sur Internet. Ne le donnez pas encore comme DNS à votre box internet ; voyez ses réglages, « Serveurs DNS en amont »',
+  'hearthold: record of the last addresses unreadable, addresses left as they are': 'hearthold : dernières adresses illisibles, adresses laissées telles quelles',
+  'hearthold: configuration already there, kept': 'hearthold : la configuration est déjà là, gardée',
+  'hearthold: configuration kept, added: %s': 'hearthold : configuration gardée, ajouté : %s',
+  'hearthold: new address of the box for %s': 'hearthold : nouvelle adresse de la box pour %s',
+  'the screen of the household (home) is off in hearthold.json': 'l’écran du foyer (home) est éteint dans hearthold.json',
+  'hearthold: papers added from a phone: %s': 'hearthold : papiers ajoutés depuis un téléphone : %s',
+  'allowed, phone by phone': 'autorisés, téléphone par téléphone',
+  off: 'non',
+  'What the AI may read, by type of document:': 'Ce que l’IA peut lire, par type de document :',
+  'may read': 'lisible ',
+  'title and dates only': 'titre et dates seulement ',
+  hidden: 'caché ',
+  'A document without a type is never shown to it. To change this: hearthold/config/privacy.json in the folder of the box, then sudo box down and sudo box up.':
+    'Un document sans type ne lui est jamais montré. Pour changer cela : hearthold/config/privacy.json dans le dossier de la box, puis sudo box down et sudo box up.',
+  'WARNING: ': 'ATTENTION : ',
+  'error: ': 'erreur : ',
+  'configuration OK — tools: %s': 'configuration correcte — outils : %s',
+  'privacy: %s sensitive-content patterns active (misfiled payslips, bank statements, medical papers…)':
+    'confidentialité : %s motifs reconnaissent les contenus sensibles (fiches de paie mal rangées, relevés bancaires, papiers médicaux…)',
+  'WARNING: trusted_types %s: sensitive content shared with the model on purpose; a local model is recommended':
+    'ATTENTION : trusted_types %s : contenu sensible montré volontairement au modèle ; un modèle local est conseillé',
+  'WARNING: trusted type "%s" is not in allowed_types: it stays withheld': 'ATTENTION : le type « %s » de trusted_types n’est pas dans allowed_types : il reste caché',
+  'Budget: none in Actual yet. Open Actual and create one: Hearthold will find it by itself.': 'Budget : aucun pour l’instant dans Actual. Ouvrez Actual et créez-en un : Hearthold le trouvera tout seul.',
+
+  // box invite
+  'an e-mail address is expected, e.g. you@example.org': 'il faut une adresse e-mail, par exemple vous@example.org',
+  'Vaultwarden: too many invitations in a row, try again in 5 minutes': 'Vaultwarden : trop d’invitations à la suite, réessayez dans 5 minutes',
+  'Vaultwarden refused the administration token of the box (HTTP %s)': 'Vaultwarden a refusé le jeton d’administration de la box (HTTP %s)',
+  '%s is already invited, or already has an account': '%s est déjà invité, ou a déjà un compte',
+  'Vaultwarden did not accept the invitation (HTTP %s)': 'Vaultwarden n’a pas accepté l’invitation (HTTP %s)',
+  'vaultwarden: %s invited': 'vaultwarden : %s peut maintenant ouvrir un compte',
+
+  // box remote
+  'no answer': 'pas de réponse',
+  'Tailscale is not ready yet (%s). Try again in a minute; if it stays so: box logs tailscale\n': 'Tailscale n’est pas encore prêt (%s). Réessayez dans une minute ; si rien ne change : box logs tailscale\n',
+  '1. Scan this code, or open %s\n   Sign in to Tailscale (or open an account) and accept « hearthold-box ».\n\n%s\n2. Then run again: sudo box remote\n':
+    '1. Scannez ce code, ou ouvrez %s\n   Connectez-vous à Tailscale (ou ouvrez un compte) et acceptez « hearthold-box ».\n\n%s\n2. Puis relancez : sudo box remote\n',
+  'The box is connected to your Tailscale account.': 'La box est reliée à votre compte Tailscale.',
+  'Left to do, on https://login.tailscale.com/admin/machines : « hearthold-box » → menu « … » → Edit route settings → tick %s.':
+    'Reste à faire, sur https://login.tailscale.com/admin/machines : « hearthold-box » → menu « … » → Edit route settings → cochez %s.',
+  'Then run again: sudo box remote': 'Puis relancez : sudo box remote',
+  'Phones signed in to the same account (Tailscale app) reach it from anywhere, at the same addresses as at home: https://%s':
+    'Les téléphones connectés au même compte (application Tailscale) l’atteignent de partout, aux mêmes adresses qu’à la maison : https://%s',
+  'It will be signed out on %s%s. To avoid it, on the same page: « hearthold-box » → menu « … » → Disable key expiry.':
+    'Elle sera déconnectée le %s%s. Pour l’éviter, sur la même page : « hearthold-box » → menu « … » → Disable key expiry.',
+  ' (already past)': ' (déjà passé)',
+
+  // box devices
+  'THE WHOLE HOUSEHOLD': 'TOUT LE FOYER',
+  'nothing (no longer a member)': 'rien (ne fait plus partie du foyer)',
+  'sees: %s  %spaired %s, last used %s': 'voit : %s  %srelié le %s, dernière utilisation %s',
+  'MAY ADD PAPERS  ': 'PEUT AJOUTER DES PAPIERS  ',
+  'no device': 'aucun téléphone',
+  'no such device: see « home devices »': 'téléphone inconnu : « box devices » donne la liste',
+  'device disconnected': 'téléphone déconnecté',
+  '--member or --household, not both': '--member ou --household, pas les deux',
+  'unknown member: %s': 'membre inconnu : %s',
+  'whose phone? --member %s, or --household to show everything': 'le téléphone de qui ? --member %s, ou --household pour tout montrer',
+  'This phone will see: what %s may see.': 'Ce téléphone verra : ce que %s peut voir.',
+  'This phone will see: the papers and calendars of the WHOLE household, within the privacy rules.': 'Ce téléphone verra : les papiers et les agendas de TOUT le foyer, dans les limites des règles de confidentialité.',
+  ' It may ADD papers to Paperless.': ' Il pourra AJOUTER des papiers dans Paperless.',
+  'Scan the code, or open %s and type: %s': 'Scannez le code, ou ouvrez %s et tapez : %s',
+  'Open /home/ at the HTTPS address of Hearthold and type: %s': 'Ouvrez /home/ à l’adresse HTTPS de Hearthold et tapez : %s',
+  'It works once, for 5 minutes.': 'Il marche une seule fois, pendant 5 minutes.',
+};

@@ -66,7 +66,14 @@ export function visibleTo(cfg, memberId, kind, item) {
   const o = owners(cfg, kind, item);
   if (o.shared) return true;
   if (o.members.length) return o.members.includes(memberId);
-  return cfg.unassigned === 'shared';
+  return cfg.unassigned === 'shared' && !mayBelong(cfg, kind, item);
+}
+
+/** Assigned to nobody only for want of knowing: an unreadable tag, or a name given to a member but carried by two elements. */
+function mayBelong(cfg, kind, item) {
+  if (kind === 'document') return !!item.tags_unknown;
+  if (!item.ambiguous) return false;
+  return cfg.members.some((m) => (kind === 'event' ? any(m.calendars, [item.calendar]) : kind === 'row' && any(m.accounts, [item.account])));
 }
 
 /** Names used by more than one distinct element: { name → number of elements }. */
@@ -152,11 +159,15 @@ export function scopeSources(sources, cfg, memberId, { log = () => {} } = {}) {
   return s;
 }
 
-/** Ambiguous names, for `hearthold check`: calendars or accounts that share a name. */
+/** What cannot be assigned, for `hearthold check`: calendars or accounts that share a name, papers with an unreadable tag. */
 export async function ambiguities(sources) {
   const out = [];
   if (sources.calendar) for (const [n, k] of await calendarDuplicates(sources.calendar)) out.push(`${k} calendars are named "${n}": give their path in members/shared (e.g. "camille/${n}")`);
   if (sources.finances) for (const [n, k] of accountDuplicates(await sources.finances.snapshot())) out.push(`${k} Actual accounts are named "${n}": rename them, otherwise they are assigned to nobody`);
+  if (sources.documents?.inventory) {
+    const n = (await sources.documents.inventory().catch(() => [])).filter((d) => d.tags_unknown).length; // Paperless away: said elsewhere by check
+    if (n) out.push(`${n} Paperless document${n > 1 ? 's have' : ' has'} a tag that Hearthold's account cannot read: hidden from members unless assigned in another way (in Paperless, remove the owner of the tag or let this account view it)`);
+  }
   return out;
 }
 

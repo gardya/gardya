@@ -37,13 +37,13 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   if (process.platform !== 'win32') for (const s of secrets) assert.equal(fs.statSync(path.join(dir, 'secrets', s)).mode & 0o777, 0o600);
   const caddy = read('caddy/Caddyfile');
   assert.match(caddy, /^\(local_only\) \{\n\t@outside not remote_ip private_ranges\n\tabort @outside\n\}/m);
-  assert.match(caddy, /https:\/\/192\.168\.1\.10:8443 \{\n\timport local_only\n\ttls internal\n\treverse_proxy paperless:8000/);
-  assert.match(caddy, /https:\/\/192\.168\.1\.10:8444 \{\n\timport local_only\n\ttls internal\n\treverse_proxy hearthold:8765/);
+  assert.match(caddy, /https:\/\/192\.168\.1\.10:8443 \{\n\timport local_only\n\ttls internal\n(?:\trequest_header Cookie .*\n)*\treverse_proxy paperless:8000/);
+  assert.match(caddy, /https:\/\/192\.168\.1\.10:8444 \{\n\timport local_only\n\ttls internal\n(?:\trequest_header Cookie .*\n)*\treverse_proxy hearthold:8765/);
   assert.equal(caddy.match(/import local_only/g).length, 8, 'every site is local only');
-  assert.match(caddy, /https:\/\/192\.168\.1\.10:8445 \{\n\timport local_only\n\ttls internal\n\treverse_proxy radicale:5232/);
+  assert.match(caddy, /https:\/\/192\.168\.1\.10:8445 \{\n\timport local_only\n\ttls internal\n(?:\trequest_header Cookie .*\n)*\treverse_proxy radicale:5232/);
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8446 \{[^}]*reverse_proxy actual:5006/);
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8447 \{[^}]*reverse_proxy wallos:80/);
-  assert.match(caddy, /https:\/\/192\.168\.1\.10:8449 \{[^}]*@admin path \/admin \/admin\/\*\n\trespond @admin 404\n\treverse_proxy vaultwarden:80/);
+  assert.match(caddy, /https:\/\/192\.168\.1\.10:8449 \{[^}]*@admin path \/admin \/admin\/\*\n\trespond @admin 404\n(?:\trequest_header Cookie .*\n)*\treverse_proxy vaultwarden:80/);
   assert.equal(caddy.match(/@admin path/g).length, 1, 'only for Vaultwarden');
   assert.match(env, /^URL_VAULTWARDEN=https:\/\/192\.168\.1\.10:8449$/m);
   const extra = JSON.parse(read('hearthold/extra.json'));
@@ -133,7 +133,7 @@ test('--apps: only the chosen applications, Paperless always', { skip }, () => {
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless,actual$/m);
   assert.deepEqual(Object.keys(JSON.parse(read('hearthold/extra.json'))), ['paperless', 'actual', 'home']);
   assert.deepEqual(JSON.parse(read('hearthold/extra.json')).home.links.map((l) => l.url.slice(-4)), ['8443', '8446'], 'links to the installed applications only');
-  assert.doesNotMatch(read('caddy/Caddyfile'), /radicale|wallos|immich|vaultwarden|adguard/);
+  assert.doesNotMatch(read('caddy/Caddyfile'), /reverse_proxy (radicale|wallos|immich|vaultwarden|adguard)/);
   assert.doesNotMatch(read('home/index.html'), /Calendars|Subscriptions|Photos/);
   r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', '--apps', 'none'], { encoding: 'utf8' });
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless$/m);
@@ -166,7 +166,7 @@ test('Tailscale: only when asked for, no privilege, the address of the box only,
 test('AdGuard: only when asked for', { skip }, () => {
   const { dir, read } = dryRun('--apps', 'radicale,adguard');
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless,radicale,adguard$/m);
-  assert.match(read('caddy/Caddyfile'), /https:\/\/192\.168\.1\.10:8450 \{\n\timport local_only\n\ttls internal\n\treverse_proxy adguard:80/);
+  assert.match(read('caddy/Caddyfile'), /https:\/\/192\.168\.1\.10:8450 \{\n\timport local_only\n\ttls internal\n(?:\trequest_header Cookie .*\n)*\treverse_proxy adguard:80/);
   assert.match(read('home/index.html'), /sudo box secrets show dns/);
   assert.ok(read('secrets/adguard_password').length >= 24);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -221,8 +221,23 @@ test('dry run: --public opens the applications, never the administration of AdGu
   const { read, out } = dryRun('--public', '--apps', 'wallos,adguard');
   const caddy = read('caddy/Caddyfile');
   assert.equal(caddy.match(/^\timport local_only$/gm).length, 1);
-  assert.match(caddy, /:8450 \{\n\timport local_only\n\ttls internal\n\treverse_proxy adguard:80/);
+  assert.match(caddy, /:8450 \{\n\timport local_only\n\ttls internal\n(?:\trequest_header Cookie .*\n)*\treverse_proxy adguard:80/);
   assert.match(caddy, /^\(local_only\) \{/m);
   assert.ok(out);
   assert.doesNotMatch(dryRun('--public', '--apps', 'wallos').read('caddy/Caddyfile'), /local_only/);
+});
+
+test('one address for all the applications: each receives its own session cookies only', { skip }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'box-'));
+  const r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', '--apps', 'radicale,actual,wallos,immich,vaultwarden,adguard'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const sites = [...fs.readFileSync(path.join(dir, 'caddy/Caddyfile'), 'utf8').matchAll(/request_header Cookie "\(\^\|;\\s\*\)\((.*)\)=\[\^;\]\*" ""\n\trequest_header Cookie "\^;\\s\*" ""\n\treverse_proxy ([a-z]+):/g)];
+  assert.equal(sites.length, 8);
+  const sent = { paperless: ['sessionid', 'csrftoken'], hearthold: ['__Secure-hearthold_home'], immich: ['immich_access_token'], wallos: ['PHPSESSID', 'wallos_login'], adguard: ['agh_session'], radicale: [], actual: [], vaultwarden: [] };
+  const all = Object.values(sent).flat();
+  for (const [, others, app] of sites) {
+    const left = [...all, 'theme', 'mysessionid'].map((c) => `${c}=1`).join('; ').replace(new RegExp(`(^|;\\s*)(${others})=[^;]*`, 'g'), '').replace(/^;\s*/, '').split('; ').map((c) => c.slice(0, -2));
+    assert.deepEqual(left, [...all.filter((c) => sent[app].includes(c)), 'theme', 'mysessionid'], app);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
 });

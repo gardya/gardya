@@ -81,6 +81,7 @@ test('init --extra merges the box blocks, --no-env writes no environment file', 
   let text = '';
   await runInit({ opts: { out, yes: true, paperlessUrl: 'http://paperless:8000', extra, noEnv: true }, env: { HEARTHOLD_PAPERLESS_TOKEN: 'ro-token' },
     input: Readable.from([]), output: new Writable({ write(c, _e, cb) { text += c; cb(); } }), fetchImpl: async (u, o) => p.fetch(u, { ...o, headers: { ...o.headers, Authorization: 'Token ro' } }) });
+  assert.match(text, /hidden: .*Fiche de paie/); assert.doesNotMatch(text, /fill in|docker compose/, 'nothing that does not concern a box');
   const cfg = JSON.parse(fs.readFileSync(path.join(out, 'config/hearthold.json'), 'utf8'));
   assert.deepEqual(cfg.paperless, { url: 'http://paperless:8000', public_url: 'https://192.168.1.10:8443' });
   assert.equal(cfg.caldav.username, 'hearthold', 'a block whose secret comes later (CalDAV password) does not stop init');
@@ -176,7 +177,7 @@ test('configuration: a new address of the box is followed, an address changed by
   fs.rmSync(d, { recursive: true, force: true });
 });
 
-test('check on a new box: no budget in Actual yet is a warning, not a failure', async () => {
+test('check on a new box: no budget in Actual yet is not a failure, it says what to do', async () => {
   const { spawnSync } = await import('node:child_process');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bxk-'));
   fs.mkdirSync(path.join(d, 'user-files'));
@@ -185,7 +186,7 @@ test('check on a new box: no budget in Actual yet is a warning, not a failure', 
   const cli = new URL('../src/cli.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
   const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'check', '--config', path.join(d, 'hearthold.json')], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.match(r.stdout, /WARNING: budget: no budget in Actual yet/);
+  assert.match(r.stdout, /^Budget: none in Actual yet\. Open Actual/m);
   fs.rmSync(d, { recursive: true, force: true });
 });
 

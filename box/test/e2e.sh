@@ -29,18 +29,16 @@ curl -fsS "${CA[@]}" "https://$IP/" | grep -q 'Paperless' || fail "home page"
 curl -fsS "${CA[@]}" -o /dev/null "https://$IP/hearthold-box-root.crt" || fail "root certificate on the home page"
 ok "home page and certificate"
 
-if [ "$IMAGE" != release ]; then  # the image pinned until the next release does not do it yet
-  # The extension for Claude Desktop, as downloaded: its bridge reaches this box with the box's certificate and the token.
-  EXT=$(mktemp -d); curl -fsS "${CA[@]}" -o "$EXT/h.mcpb" "https://$IP/hearthold.mcpb" || fail "Claude Desktop extension on the home page"
-  python3 -m zipfile -e "$EXT/h.mcpb" "$EXT/x"
-  grep -rqF -- "$(cat "$BOX/secrets/hearthold_token")" "$EXT/x" && fail "the Claude Desktop extension holds the token"
-  chmod -R a+rX "$EXT"
-  printf '%s' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | docker run --rm -i --network host -v "$EXT/x:/x:ro" --entrypoint node \
-    -e HEARTHOLD_TOKEN="$(cat "$BOX/secrets/hearthold_token")" "$IMAGE" /x/server/index.js \
-    | grep -q search_documents || fail "Claude Desktop extension: no answer from the box"
-  rm -rf -- "$EXT"
-  ok "Claude Desktop extension: reaches the box, without the token inside"
-fi
+# The extension for Claude Desktop, as downloaded: its bridge reaches this box with the box's certificate and the token.
+EXT=$(mktemp -d); curl -fsS "${CA[@]}" -o "$EXT/h.mcpb" "https://$IP/hearthold.mcpb" || fail "Claude Desktop extension on the home page"
+python3 -m zipfile -e "$EXT/h.mcpb" "$EXT/x"
+grep -rqF -- "$(cat "$BOX/secrets/hearthold_token")" "$EXT/x" && fail "the Claude Desktop extension holds the token"
+chmod -R a+rX "$EXT"
+printf '%s' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | docker run --rm -i --network host -v "$EXT/x:/x:ro" --entrypoint node \
+  -e HEARTHOLD_TOKEN="$(cat "$BOX/secrets/hearthold_token")" "$(sed -n 's/^IMG_HEARTHOLD=//p' "$BOX/.env")" /x/server/index.js \
+  | grep -q search_documents || fail "Claude Desktop extension: no answer from the box"
+rm -rf -- "$EXT"
+ok "Claude Desktop extension: reaches the box, without the token inside"
 
 # Paperless: the read-only account reads, and cannot write.
 RO=$(cat "$BOX/secrets/paperless_chat_ro")
@@ -124,6 +122,13 @@ curl -s "${CA[@]}" -o /dev/null -d 'username=intrus&email=i@example.org&password
 [ "$(docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" exec -T wallos php -r '$d=new SQLite3("/var/www/html/db/wallos.db");echo $d->querySingle("SELECT group_concat(username) FROM user");')" = famille ] || fail "a visitor could register in Wallos"
 case "$(wallos_login "$(cat "$BOX/secrets/wallos_password")")" in 302*) ;; *) fail "Wallos refuses the household account" ;; esac
 case "$(wallos_login wrong-password)" in 302*) fail "Wallos accepts a wrong password" ;; esac
+# A browser sends the cookies of every application to each of them (same address): Caddy leaves to each its own session.
+W=$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=wallos)
+# shellcheck disable=SC2016  # for PHP
+printf '<?php echo $_SERVER["HTTP_COOKIE"];' | docker exec -i "$W" sh -c 'cat > /var/www/html/e2e-cookies.php'
+got=$(curl -fsS "${CA[@]}" -b 'sessionid=a; theme=dark; __Secure-hearthold_home=b; immich_access_token=c; PHPSESSID=d' "https://$IP:8447/e2e-cookies.php")
+docker exec "$W" rm /var/www/html/e2e-cookies.php
+[ "$got" = 'theme=dark; PHPSESSID=d' ] || fail "Wallos receives the cookies of others: $got"
 subs=$(mcp list_subscriptions '{}')
 echo "$subs" | grep -q 'total_per_month_eur' || fail "Hearthold cannot read the Wallos database: $subs"
 ok "subscriptions: household account made by the box, registration closed, Hearthold reads its database (read-only)"
@@ -370,10 +375,8 @@ warned=$(box pair </dev/null 2>&1 >/dev/null || true)
 echo "$warned" | grep -q 'no longer an address' || fail "box pair does not see a changed address: $warned"
 "$HERE/install.sh" --yes "${IMG_FLAG[@]}" >/dev/null   # the command shown: no option, the settings are remembered
 grep -qx "BOX_IP=$IP" "$BOX/.env" || fail "install.sh did not find the new address"
-if [ "$IMAGE" != release ]; then  # the image pinned until the next release does not do it yet
-  grep -q "https://$IP:8443" "$BOX/hearthold/config/hearthold.json" || fail "Hearthold keeps giving links to the old address"
-  grep -q '203.0.113.99' "$BOX/hearthold/config/hearthold.json" && fail "the old address is still in the configuration of Hearthold"
-fi
+grep -q "https://$IP:8443" "$BOX/hearthold/config/hearthold.json" || fail "Hearthold keeps giving links to the old address"
+grep -q '203.0.113.99' "$BOX/hearthold/config/hearthold.json" && fail "the old address is still in the configuration of Hearthold"
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q 'no longer an address' && fail "box status still warns after the repair: $st"
 curl -fsS "${CA[@]}" -o /dev/null "https://$IP/" || fail "home page after a change of address"

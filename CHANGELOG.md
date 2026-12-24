@@ -4,6 +4,27 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.10.1-alpha.1] - 2026-12-24
+
+Une version de correction. **Pour l'installer :** `sudo box update`.
+
+**In English.** A correction release: on a box without a domain name, each application now receives its own session cookies only; the messages of Hearthold shown by the box are in French too. To install it: `sudo box update`.
+
+### Sécurité
+
+- Box sans nom de domaine : chaque application ne reçoit plus que ses propres cookies de session.
+- Membres du foyer : avec `members_unassigned: "shared"`, une donnée dont Hearthold ne peut pas savoir à qui elle est (étiquette illisible, deux comptes ou agendas du même nom) n'est plus montrée à tous.
+- La page de `box secrets share` se vide aussi dans l'onglet resté ouvert, au bout de cinq minutes.
+
+### Corrigé
+
+- La recherche d'un membre du foyer trouve ses papiers même quand ceux des autres viennent avant.
+
+### Modifié
+
+- Ce que Hearthold affiche lui-même sur la box est aussi en français (`box remote`, `box devices`, `box invite`, installation). Ses journaux et `--json` restent en anglais.
+- La fin de l'installation dit en trois lignes ce que l'IA peut lire, et ne parle plus de réglages qui ne concernent pas une box. Un budget pas encore créé n'est plus annoncé comme une anomalie.
+
 ## [0.10.0-alpha.1] - 2026-12-24
 
 La box parle français, le foyer arrive sur les téléphones, Claude Desktop se branche en trois gestes, et la box sait prévenir et se mettre à jour seule si vous le demandez.

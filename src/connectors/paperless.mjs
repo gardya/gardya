@@ -52,6 +52,7 @@ export class Paperless {
       created: String(d.created || '').slice(0, 10),
       owner: Number.isInteger(d.owner) ? d.owner : null, // used to scope members, never shown
       tags: (d.tags || []).map((id) => m.tags?.get(id)).filter(Boolean),
+      tags_unknown: (d.tags || []).some((id) => !m.tags?.has(id)), // private to another account, or too recent: it may name a member
       deadline: (m.deadline && cf.get(m.deadline)) || null,
       deadline_label: m.label && cf.get(m.label) ? clean(cf.get(m.label), 150) : null,
       content: d.content || '',
@@ -67,9 +68,15 @@ export class Paperless {
   async search(query, { filter } = {}) {
     const m = await this.names();
     const run = async (q) => {
-      const j = await this.get('/documents/?' + new URLSearchParams({ query: q, page_size: '30', truncate_content: 'true' }));
-      const docs = j.results.map((d) => this.normalize(m, d));
-      return filter ? { total: docs.filter(filter).length, documents: docs.filter(filter) } : { total: j.count, documents: docs };
+      const params = new URLSearchParams({ query: q, page_size: filter ? '100' : '30', truncate_content: 'true' });
+      let j = await this.get('/documents/?' + params);
+      if (!filter) return { total: j.count, documents: j.results.map((d) => this.normalize(m, d)) };
+      const docs = []; // the papers of the others may come first: look further, up to 1000 results
+      for (let page = 1; j; page++) {
+        docs.push(...j.results.map((d) => this.normalize(m, d)).filter(filter));
+        j = docs.length < 30 && page < 10 && j.next ? await this.get(j.next) : null;
+      }
+      return { total: Math.min(docs.length, 30), documents: docs.slice(0, 30) };
     };
     let r = await run(query);
     let matching = 'all words';
