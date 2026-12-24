@@ -569,7 +569,7 @@ $(enabled vaultwarden && printf '<a class="app" href="%s"><b>Passwords</b><small
 $(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: box secrets show photos</small></a>' "$URL_IMMICH")
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
 $cert
-<p><small>No automatic backup yet: copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.</small></p>
+<p><small>Backups: sudo box backup setup, then box status shows the last one.</small></p>
 </body></html>
 EOF
   chmod 644 "$INSTALL_DIR/home/index.html"
@@ -720,8 +720,7 @@ $(enabled vaultwarden && printf '  Passwords      %s   open an account: sudo box
 $(enabled immich && printf '  Photos         %s   e-mail and password: box secrets show photos\n' "$URL_IMMICH")
   State          box status
   Phones         box pair   (QR codes)
-
-No automatic backup yet: copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.
+$([ -s "$INSTALL_DIR/backup.env" ] || printf '\nNothing is backed up yet. Plug in another disk, then: sudo box backup setup')
 To remove the box and keep the data: box uninstall
 EOF
 }
@@ -758,6 +757,7 @@ main() {
   render
   start
   wire
+  if [ -s "$INSTALL_DIR/backup.env" ]; then BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/backup.sh" timer; fi
   summary
 }
 

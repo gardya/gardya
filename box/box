@@ -19,10 +19,12 @@ usage() {
 box status                     health, address and version of each application
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
-box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos), on this terminal only
+box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
 box pair                       QR codes to set up a phone: home page, then calendars (DAVx5), on this terminal only
 box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
 box invite ADDRESS             let someone open an account in Vaultwarden (passwords)
+box backup [setup | list]      encrypted backup on another disk or remote storage (box backup --help)
+box restore                    put a backup back; what the box holds now is set aside
 box uninstall [--purge]        remove the box; keeps the data and secrets unless --purge
 EOF
 }
@@ -66,6 +68,14 @@ status() {
   local f
   if updating; then printf '\nWARNING: an update is under way, or was interrupted. If none is running: sudo box update\n' >&2; fi
   for f in "$BOX_DIR"/.update/failed-*; do [ ! -d "$f" ] || printf '\nAn update failed and was undone; what it left is in %s and %s\n' "$f" "$DATA_DIR/.update/${f##*/}"; done
+  local last age
+  if [ ! -s "$BOX_DIR/backup.env" ]; then printf '\nWARNING: no backup configured: sudo box backup setup\n' >&2
+  else
+    last=$(cat "$BOX_DIR/backup.last" 2>/dev/null || echo 0); age=$(( ($(date +%s) - last) / 86400 ))
+    if [ "$last" = 0 ]; then printf '\nWARNING: no backup done yet: sudo box backup\n' >&2
+    elif [ "$age" -gt 2 ]; then printf '\nWARNING: last backup %s days ago: sudo box backup, to see why\n' "$age" >&2
+    else printf '\nLast backup: %s\n' "$(date -d "@$last" '+%Y-%m-%d %H:%M')"; fi
+  fi
 }
 updating() { [ -s "$BOX_DIR/.update/phase" ]; }
 not_updating() { ! updating || { echo "an update is under way, or was interrupted. If none is running: sudo box update" >&2; exit 1; }; }
@@ -80,7 +90,8 @@ secrets_show() {
       [ -s "$BOX_DIR/secrets/wallos_password" ] || { echo "no Wallos password kept by the box: Wallos is not installed, or its account was not made by the box" >&2; exit 1; }
       printf 'Subscriptions (Wallos) %s\n  user: %s\n  password: %s\n' "${URL_WALLOS:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/wallos_password")" ;;
     photos) printf 'Photos (Immich) %s\n  e-mail: %s@hearthold.invalid\n  password: %s\n' "${URL_IMMICH:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/immich_password")" ;;
-    *) echo "box secrets show paperless|hearthold|agenda|budget|subscriptions|photos" >&2; exit 2 ;;
+    backup) printf 'Backups\n  password: %s\n' "$(cat "$BOX_DIR/secrets/backup_password")" ;;
+    *) echo "box secrets show paperless|hearthold|agenda|budget|subscriptions|photos|backup" >&2; exit 2 ;;
   esac
 }
 
@@ -111,6 +122,13 @@ pair() {
   printf 'davx5://%s:%s@%s/%s/' "$CAL_USER" "$pw" "${URL_RADICALE#https://}" "$CAL_USER" | qr
 }
 
+no_timer() { # the backups themselves stay where they are
+  [ -f /etc/systemd/system/hearthold-box-backup.timer ] || return 0
+  systemctl disable --now hearthold-box-backup.timer >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/hearthold-box-backup.service /etc/systemd/system/hearthold-box-backup.timer
+  systemctl daemon-reload || true
+}
+
 uninstall() {
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box uninstall" >&2; exit 1; }
   local purge=0; [ "${1:-}" = --purge ] && purge=1
@@ -127,16 +145,16 @@ uninstall() {
     local a; read -r a || a=""
     [ "$a" = supprimer ] || { echo "nothing deleted"; exit 1; }
     compose down --remove-orphans
-    rm -f /usr/local/bin/box
-    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.hearthold-box"
+    rm -f /usr/local/bin/box; no_timer
+    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
-    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log"
+    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked"
     rmdir -- "$BOX_DIR" 2>/dev/null || echo "kept $BOX_DIR: it holds other files"
     echo "box and data deleted"
   else
     compose down --remove-orphans
-    rm -f /usr/local/bin/box
+    rm -f /usr/local/bin/box; no_timer
     echo "box stopped and removed; data kept in $DATA_DIR, secrets and settings in $BOX_DIR (install.sh again finds them)"
   fi
 }
@@ -149,6 +167,8 @@ case "${1:-}" in
   secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
   pair) pair ;;
   invite) shift; invite "$@" ;;
+  backup) shift; exec bash "$BOX_DIR/lib/backup.sh" "$@" ;;
+  restore) shift; exec bash "$BOX_DIR/lib/backup.sh" restore "$@" ;;
   uninstall) shift; uninstall "$@" ;;
   ''|-h|--help|help) usage ;;
   *) usage >&2; exit 2 ;;
