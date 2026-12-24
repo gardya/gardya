@@ -89,6 +89,7 @@ turn_on() {
   else die "give the address: box alerts on --to ADDRESS"; fi
   case "$url" in *[\"\\[:space:]]*) die "this address holds characters that are not accepted" ;; esac
   case "$url" in https://?*/?*) ;; http://?*/?*) local_address "$url" || die "plain http is for the home network only: use https" ;; *) die "an address like https://ntfy.sh/your-topic is expected" ;; esac
+  install -m 600 /dev/null "$TARGET.new"   # not left to umask: a folder with default ACLs ignores it
   printf '%s' "$url" > "$TARGET.new"
   # Tried first: an address that does not work must not replace one that does.
   if ! post "Alerts are on: a message will come here if the box has a problem." "$TARGET.new"; then rm -f -- "$TARGET.new"; die "the message could not be sent: nothing was changed"; fi

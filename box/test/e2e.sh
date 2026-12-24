@@ -187,7 +187,7 @@ box alerts on --to http://127.0.0.1:18999/topic >"$OUT" 2>&1 || fail "box alerts
 [ "$(messages)" = 1 ] || fail "no test message"
 systemctl is-active -q hearthold-box-alerts.timer || fail "the timer of the alerts does not run"
 systemctl stop hearthold-box-alerts.timer
-[ "$(stat -c %a "$BOX/secrets/alert_url")" = 600 ] || fail "the address of the alerts can be read by others"
+[ "$(stat -c %a "$BOX/secrets/alert_url")" = 600 ] || fail "the address of the alerts can be read by others ($(stat -c %A "$BOX/secrets/alert_url"))"
 docker stop "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=wallos)" >/dev/null
 box check >"$OUT" 2>&1 && fail "box check does not see a stopped application"
 grep -q 'wallos does not work' "$OUT" || fail "box check: unexpected message"
