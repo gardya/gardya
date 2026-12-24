@@ -68,6 +68,10 @@ l'installation refuse de repartir sur un dossier vide.
 une (ses données restent).
 Le compte du foyer (`famille` ou `family`) garde son nom si vous changez de langue.
 
+L'installation, les commandes `box`, la page d'accueil et les alertes parlent la langue du système, français ou anglais. Pour
+en changer : `sudo box setup --lang fr` ou `--lang en`. Le rapport de `box report` reste en anglais : il est fait pour être
+joint à une demande d'aide.
+
 ## Adresses
 
 Sans domaine, tout passe par l'adresse de la machine sur le réseau local :

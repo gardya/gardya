@@ -66,6 +66,10 @@ refuses to start again on an empty folder.
 stays).
 The household account (`family` or `famille`) keeps its name if you change the language.
 
+The installation, the `box` commands, the home page and the alerts speak the language of the system, English or French. To
+change it: `sudo box setup --lang en` or `--lang fr`. The report of `box report` stays in English: it is made to go with a
+request for help.
+
 ## Addresses
 
 Without a domain, everything goes through the address of the machine on the local network:
