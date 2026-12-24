@@ -98,12 +98,37 @@ box secrets show photos       # adresse e-mail et mot de passe d'Immich
 box pair                      # QR codes pour régler un téléphone
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
+sudo box update               # installer la dernière version (--check : seulement regarder s'il y en a une)
 sudo box uninstall            # tout retirer en gardant les données et les secrets
 sudo box uninstall --purge    # supprimer aussi les papiers, réglages et secrets de la box (confirmation tapée)
 ```
 
 `--purge` n'efface que ce que la box a créé (les dossiers `paperless`, `caddy` et `hearthold` du dossier de données,
 marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). Elle refuse un dossier sans ce marqueur.
+
+## Mettre à jour
+
+`sudo box update` cherche la dernière version publiée, demande confirmation, puis :
+
+1. télécharge l'archive de la version et vérifie sa signature : elle doit venir du dépôt de Hearthold, pour cette version précise ;
+2. télécharge les nouvelles images pendant que la box fonctionne encore, et lance `box backup` si une sauvegarde est configurée ;
+3. arrête la box et copie sur place les bases, les réglages et les secrets ;
+4. installe la nouvelle version et la contrôle, **fermée au réseau** : chaque application doit répondre, et aucun papier ne doit manquer ;
+5. ouvre la box et supprime la copie.
+
+La box est indisponible quelques minutes. Si une étape échoue, l'ancienne version revient avec ses données d'avant : une base
+convertie par une nouvelle version ne peut pas toujours être relue par l'ancienne. L'état raté est mis de côté, pas effacé ;
+`box status` dit où il est. Après une coupure de courant, relancez `sudo box update` : la box est d'abord remise en ordre.
+
+- **Un disque pour les données ?** Mettez-y tout le dossier de données (`--data-dir`), pas seulement un de ses sous-dossiers (les
+  photos, par exemple) : `box update` refuse de se lancer si un disque est monté à l'intérieur, car il ne pourrait pas revenir en
+  arrière.
+- Les papiers et les photos ne sont pas recopiés, ce serait trop long : la copie partage leurs fichiers (liens physiques). Elle les
+  protège d'un déplacement ou d'une suppression, pas d'une réécriture sur place. Seule une vraie sauvegarde couvre ce cas.
+- Une fois la mise à jour réussie, il n'y a pas de retour en arrière : il effacerait ce que vous avez ajouté depuis.
+- Une nouvelle version majeure de PostgreSQL est refusée tant que la box ne sait pas la convertir.
+- Votre box date d'avant cette commande (0.8 ou plus ancienne) ? Une dernière fois : `git pull` dans le dossier `hearthold`, puis
+  `sudo box/install.sh`.
 
 ## Si l'adresse de la machine a changé
 
@@ -148,7 +173,7 @@ arrêtez la box, ou prenez l'export quotidien d'Immich dans `immich/library/back
 
 - **Pas de sauvegarde automatique** (prévue dans la prochaine version) : copiez `/srv/hearthold-box` et
   `/opt/hearthold-box/secrets` ailleurs.
-- Pas de mise à jour automatique : les versions des images sont figées dans `box/versions.lock`.
+- Les mises à jour ne se lancent pas toutes seules : `sudo box update`, quand vous le voulez.
 - Pas d'accès depuis l'extérieur ni de connexion unique pour l'instant.
 - Sur iPhone, le compte des agendas se saisit encore à la main (le QR code des agendas est pour DAVx5, sur Android).
 

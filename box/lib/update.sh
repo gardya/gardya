@@ -1,0 +1,396 @@
+#!/usr/bin/env bash
+# box update: install a newer release of the box, or put everything back as it was. Run by « box update », as root.
+# New versions convert their databases, and an older image cannot always read them again: going back means restoring the
+# data, not only the images. So: stop, copy, install the new version closed to the network, check, and only then open.
+#
+#   $BOX_DIR/.update/    phase (what is under way), journal, this script, new/ (the archive), before/ (box files), failed-DATE/
+#   $DATA_DIR/.update/   before/ (data), failed-DATE/      on the disk of the data, so that going back is a rename
+set -euo pipefail
+umask 077
+BOX_DIR=${BOX_DIR:-/opt/hearthold-box}
+WORK="$BOX_DIR/.update"
+REPO=hearthold-app/hearthold
+LOCK=/run/hearthold-box.lock
+PROJECT=hearthold-box
+# Files that applications add, move or delete: hard links are enough, and take no room. They do not cover a file rewritten in
+# place. Checked: Paperless 3.6 never rewrites an original (only an archive or thumbnail made again on request); Immich 4.0
+# rewrites its small marker files.
+LINKED="paperless/media paperless/consume paperless/export immich/library"
+SKIPPED="immich/models immich/cache"    # downloaded or computed again
+YES=0 CHECK=0 FORCE=0 SKIP_BACKUP=0 ARCHIVE="" UNSIGNED=0
+
+usage() { cat <<'EOT'
+box update             install the latest release: backup, installation, checks; everything is put back if a check fails
+  --check              only say whether a newer release exists
+  --yes                no question
+  --force              even if an application is not healthy now (the update may be the repair)
+  --skip-backup        even if « box backup » fails (the local copy is still made)
+  --archive FILE       a hearthold-box-VERSION.tar.gz already downloaded, with its .sigstore.json next to it
+  --unsigned           with --archive: do not check the signature (tests only)
+EOT
+}
+# The terminal may be gone (SSH cut): a message that cannot be written must not stop the work.
+# (« >&2 2>/dev/null », in that order: the other way round, the message itself goes to /dev/null.)
+say()  { printf '%s\n' "$*" 2>/dev/null || true; }
+step() { say ""; say "== $*"; }
+warn() { printf 'WARNING: %s\n' "$*" >&2 2>/dev/null || true; }
+die()  { printf 'ERROR: %s\n' "$*" >&2 2>/dev/null || true; exit 1; }
+
+compose() { docker compose --project-directory "$BOX_DIR" -f "$BOX_DIR/compose.yaml" --env-file "$BOX_DIR/.env" "$@"; }
+setting() { sed -n "s/^$1=//p" "$BOX_DIR/.env" | head -n 1; }
+phase() { cat "$WORK/phase" 2>/dev/null || true; }
+set_phase() { sync; printf '%s\n' "$1" > "$WORK/phase.new"; chmod 644 "$WORK/phase.new"; mv "$WORK/phase.new" "$WORK/phase"; sync; }
+pin() { awk -v n="$2" '$1 == n {print $2}' "$1"; }                                        # LOCKFILE NAME → image
+has_word() { case " $1 " in *" $2 "*) return 0 ;; *) return 1 ;; esac; }
+# 0.9.0-alpha.2 < 0.9.0: « ~ » sorts before the end of the line.
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sed 's/-/~/' | sort -V | tail -n 1 | sed 's/~/-/')" = "$1" ]; }
+
+# ---------------------------------------------------------------- state of the box
+# Every service of the applications installed is running, and healthy when it can tell.
+unhealthy() {
+  local svc line all
+  all=$(compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}') || { echo "docker"; return; }
+  for svc in $(compose config --services); do
+    line=$(printf '%s\n' "$all" | grep -m1 "^$svc|" || true)
+    case "$line" in "$svc|running|"|"$svc|running|healthy") ;; *) printf '%s ' "$svc" ;; esac
+  done
+}
+# Papers outside the trash (which Paperless empties by itself). Empty when the database does not answer.
+papers() {
+  compose exec -T paperless-db psql -U paperless -d paperless -Atc \
+    "SELECT count(*) FROM documents_document d WHERE to_jsonb(d)->>'deleted_at' IS NULL" 2>/dev/null </dev/null | tr -d '\r\n' || true
+}
+starts() { docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" | sort | xargs -r docker inspect -f '{{.Name}} {{.State.StartedAt}} {{.RestartCount}}'; }
+stop_all() {
+  local ids
+  ids=$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT") || return 1
+  [ -z "$ids" ] && return 0
+  # shellcheck disable=SC2086  # one word per container
+  docker stop -t 120 $ids >/dev/null && docker rm -f $ids >/dev/null
+}
+
+check_new() {
+  local bad="" before name url code now
+  for _ in $(seq 1 36); do bad=$(unhealthy); [ -z "$bad" ] && break; sleep 5; done
+  [ -z "$bad" ] || { warn "not healthy: $bad"; return 1; }
+  before=$(starts); sleep 15
+  [ "$(starts)" = "$before" ] || { warn "a container keeps restarting"; return 1; }
+  # Through Caddy, which listens on this machine only for now.
+  while read -r name url; do
+    code=$(curl -sk -o /dev/null --max-time 20 --connect-to "::127.0.0.1:" -w '%{http_code}' "$url") || code=000
+    case "$code" in 000|5??) warn "$name does not answer ($url: $code)"; return 1 ;; esac
+  done < <(urls)
+  now=$(papers)
+  if [ -n "$PAPERS" ] && { [ -z "$now" ] || [ "$now" -lt "$PAPERS" ]; }; then warn "Paperless had $PAPERS papers, it now has ${now:-none that can be counted}"; return 1; fi
+}
+urls() { # name and address of what Caddy serves
+  local a v
+  # shellcheck disable=SC1091
+  ( . "$BOX_DIR/state.env"; for a in home hearthold $APPS; do v="URL_$(printf '%s' "$a" | tr '[:lower:]' '[:upper:]')"; [ -z "${!v:-}" ] || printf '%s %s\n' "$a" "${!v}"; done )
+}
+
+# ---------------------------------------------------------------- copy, and way back
+# Folders of the applications in the data folder, as the compose files name them.
+# shellcheck disable=SC2016  # the text ${DATA_DIR}, as written in the file
+data_names() { sed -n 's#^ *- \${DATA_DIR}/\([A-Za-z0-9_-]*\).*#\1#p' "$@" | sort -u; }
+
+copy_data() {
+  local d child rel to="$DATA_DIR/.update/before"
+  mkdir -p "$to"; : > "$WORK/data.old"; : > "$WORK/kept"
+  data_names "$BOX_DIR/compose.yaml" "$WORK/new/compose.yaml" > "$WORK/data.all"
+  while read -r d; do
+    [ -d "$DATA_DIR/$d" ] || continue
+    mkdir "$to/$d"
+    while IFS= read -r -d '' child; do
+      rel="$d/${child##*/}"
+      if has_word "$SKIPPED" "$rel"; then printf '%s\n' "$rel" >> "$WORK/kept"
+      elif has_word "$LINKED" "$rel"; then
+        if ! cp -al -- "$child" "$to/$d/" 2>/dev/null; then
+          rm -rf -- "${to:?}/$rel"; printf '%s\n' "$rel" >> "$WORK/kept"
+          warn "$rel: this disk has no hard links, no local copy of it (the update does not touch these files on purpose)"
+        fi
+      else cp -a --reflink=auto -- "$child" "$to/$d/"; fi
+    done < <(find "$DATA_DIR/$d" -mindepth 1 -maxdepth 1 -print0)
+    chown --reference="$DATA_DIR/$d" "$to/$d"; chmod --reference="$DATA_DIR/$d" "$to/$d"
+    printf '%s\n' "$d" >> "$WORK/data.old"
+  done < "$WORK/data.all"
+}
+copy_box() {
+  mkdir -p "$WORK/before"
+  box_names > "$WORK/box.old"
+  while IFS= read -r d; do cp -a -- "$BOX_DIR/$d" "$WORK/before/"; done < "$WORK/box.old"
+}
+box_names() { find "$BOX_DIR" -mindepth 1 -maxdepth 1 ! -name .update -printf '%f\n' | sort; }
+copied_size_mb() {
+  local x args=()
+  for x in $LINKED $SKIPPED; do args+=("--exclude=$DATA_DIR/$x"); done
+  data_names "$BOX_DIR/compose.yaml" | while read -r d; do [ ! -d "$DATA_DIR/$d" ] || printf '%s\0' "$DATA_DIR/$d"; done \
+    | du -smc "${args[@]}" --files0-from=- | tail -n 1 | cut -f1
+}
+
+# Renames only, never writing into a file: the copy may share files with the state set aside. Can be cut at any point and
+# run again: a name still in BEFORE is not restored yet.
+put_back() { # ROOT BEFORE FAILED OLD_NAMES ALL_NAMES
+  local n
+  mkdir -p "$3" || return 1
+  while IFS= read -r n; do
+    if [ -e "$2/$n" ]; then
+      if [ -e "$1/$n" ]; then mv -T -- "$1/$n" "$3/$n" || return 1; fi
+      mv -T -- "$2/$n" "$1/$n" || return 1
+    elif ! grep -qxF -- "$n" "$4" && [ -e "$1/$n" ]; then mv -T -- "$1/$n" "$3/$n" || return 1; fi
+  done < "$5"
+}
+
+restore() {
+  local failed now
+  failed="failed-$STAMP"
+  if [ "$(phase)" = installing ]; then
+    now=$(papers)
+    stop_all || return 1
+    { box_names; cat "$WORK/box.old"; } | sort -u > "$WORK/box.all" || return 1
+    printf 'PAPERS_LATER=%q\n' "$now" >> "$WORK/journal"; PAPERS_LATER=$now
+    set_phase restoring || return 1
+  fi
+  stop_all || return 1
+  put_back "$DATA_DIR" "$DATA_DIR/.update/before" "$DATA_DIR/.update/$failed" "$WORK/data.old" "$WORK/data.all" || return 1
+  while read -r now; do
+    if [ -e "$DATA_DIR/.update/$failed/$now" ] && [ ! -e "$DATA_DIR/$now" ]; then mv -T -- "$DATA_DIR/.update/$failed/$now" "$DATA_DIR/$now" || return 1; fi
+  done < "$WORK/kept"
+  put_back "$BOX_DIR" "$WORK/before" "$WORK/$failed" "$WORK/box.old" "$WORK/box.all" || return 1
+  install -m 755 "$BOX_DIR/box" /usr/local/bin/box || return 1
+  [ ! -f "$WORK/update.log" ] || cp "$WORK/update.log" "$WORK/$failed/" || return 1
+  set_phase restored
+}
+
+clean() { rm -rf -- "${DATA_DIR:?}/.update/before" "$WORK/before" "$WORK/new" "$WORK/download"; rmdir -- "$DATA_DIR/.update" 2>/dev/null || true; }
+finished() { rm -f -- "$WORK/phase" "$WORK/journal" "$WORK/kept" "$WORK"/data.* "$WORK"/box.*; }
+
+# Bring the box to a sane state from whatever phase was reached. Also run after a power cut, by the next « box update ».
+# The phase is erased last, once the box is open: cut before that, the next run opens it. When opening fails without a cut,
+# the data is in order all the same, so the phase goes too: it would forbid « box up » and install.sh, which are the repair.
+recover() {
+  local p; p=$(phase)
+  unset BOX_BIND
+  case "$p" in
+    copying) # nothing was changed yet
+      step "Starting the box again, unchanged"
+      clean; compose up -d --wait || { warn "the box did not start again: see box status, box logs"; finished; return 1; }
+      finished ;;
+    installing|restoring|restored)
+      step "Putting version ${FROM:-installed before} back, with its data"
+      if [ "$p" != restored ]; then
+        restore || { warn "could not finish: the box is stopped, nothing is deleted. The copy is in $DATA_DIR/.update and $WORK. To try again: sudo box update"; return 1; }
+      fi
+      clean
+      say "The state that failed is kept in $DATA_DIR/.update/failed-$STAMP and $WORK/failed-$STAMP (with update.log)."
+      if [ -n "${PAPERS:-}" ] && [ -n "${PAPERS_LATER:-}" ] && [ "$PAPERS_LATER" -gt "$PAPERS" ]; then
+        warn "$((PAPERS_LATER - PAPERS)) paper(s) came in during the update: find them in $DATA_DIR/.update/failed-$STAMP/paperless/media and add them again"
+      fi
+      say "Once you do not need it: sudo rm -rf '$DATA_DIR/.update' '$WORK'/failed-*"
+      compose up -d --wait || { finished; warn "version ${FROM:-} is back but did not start: see box status, box logs, then sudo box up"; return 1; }
+      finished
+      say "The box runs as before the update." ;;
+    opening) # everything was checked: go on
+      step "Opening the box"
+      compose up -d --wait || { clean; finished; warn "the update is done but the box did not open: see box status, then sudo box up"; return 1; }
+      clean; finished ;;
+  esac
+}
+
+on_exit() {
+  local rc=$?
+  trap '' INT TERM HUP; trap - EXIT; set +e
+  if [ -n "$(phase)" ]; then
+    [ ! -s "$WORK/update.log" ] || [ "$(phase)" != installing ] || { say "--- end of the installation log"; tail -n 30 "$WORK/update.log" >&2 2>/dev/null; say "---"; }
+    recover; [ "$rc" != 0 ] || rc=1
+    printf 'ERROR: the update was not done\n' >&2 2>/dev/null
+  else rm -rf -- "$WORK/new" "$WORK/download"; fi
+  exit "$rc"
+}
+
+# ---------------------------------------------------------------- new version
+latest() { # newest release holding a signed archive; pre-releases only for a box already on one
+  local list v best=""
+  list=$(curl -fsSL --proto '=https' --max-time 30 "https://api.github.com/repos/$REPO/releases?per_page=30") || die "cannot reach GitHub to look for a new release"
+  list=$(printf '%s' "$list" | grep -oE '"browser_download_url": *"[^"]+"' | sed -E 's/.*"([^"]+)"$/\1/') || true
+  for v in $(printf '%s\n' "$list" | sed -nE "s#^https://github.com/$REPO/releases/download/v([0-9][0-9A-Za-z.-]*)/hearthold-box-\1\.tar\.gz\$#\1#p"); do
+    printf '%s\n' "$list" | grep -qxF "https://github.com/$REPO/releases/download/v$v/hearthold-box-$v.tar.gz.sigstore.json" || continue
+    case "$v:$FROM" in *-*:*-*|*-*:) ;; *-*:*) continue ;; esac
+    if [ -z "$best" ] || newer "$v" "$best"; then best=$v; fi
+  done
+  printf '%s' "$best"
+}
+
+unpack() {
+  local cosign f
+  rm -rf -- "$WORK/new"; mkdir -p "$WORK/new"
+  if [ "$UNSIGNED" = 0 ]; then
+    cosign=$(pin "$BOX_DIR/versions.lock" COSIGN)
+    bash "$BOX_DIR/lib/verify-bundle.sh" "$ARCHIVE" "$TO" "$cosign" || die "the signature of the archive is not valid: nothing was changed"
+    docker image rm "$cosign" >/dev/null 2>&1 || true   # 200 MB, only used here
+  else warn "signature not checked (--unsigned)"; fi
+  tar -xzf "$ARCHIVE" -C "$WORK/new" --strip-components=1 --no-same-owner
+  [ "$(cat "$WORK/new/VERSION" 2>/dev/null)" = "$TO" ] || die "the archive is not version $TO: nothing was changed"
+  for f in install.sh compose.yaml versions.lock box; do [ -s "$WORK/new/$f" ] || die "the archive has no $f"; done
+}
+
+# compose, as the new version will be: its file and its images, with the settings of the box.
+new_compose() {
+  ( while read -r name image _; do case "$name" in ''|'#'*) ;; *) export "IMG_$name=$image" ;; esac; done < "$WORK/new/versions.lock"
+    docker compose --project-directory "$BOX_DIR" -f "$WORK/new/compose.yaml" --env-file "$BOX_DIR/.env" "$@" )
+}
+
+major() { printf '%s' "$1" | sed -E 's/@.*//; s/.*://; s/^([0-9]+).*/\1/'; }
+check_databases() { # PostgreSQL does not read the files of another major version
+  local name dir a b
+  while read -r name dir; do
+    a=$(pin "$BOX_DIR/versions.lock" "$name"); b=$(pin "$WORK/new/versions.lock" "$name")
+    if [ -z "$a" ] || [ -z "$b" ] || [ ! -d "$DATA_DIR/$dir" ]; then continue; fi
+    [ "$(major "$a")" = "$(major "$b")" ] || die "version $TO moves the database of ${dir%/db} from PostgreSQL $(major "$a") to $(major "$b"): this command cannot convert it. Nothing was changed"
+  done <<< $'POSTGRES paperless/db\nIMMICHDB immich/db'
+}
+
+free_mb() { df -Pm "$1" | awk 'NR==2 {print $4}'; }
+check_room() {
+  local copy images=0 image root
+  copy=$(( $(copied_size_mb) + 1024 ))
+  for image in $(new_compose config --images | sort -u); do docker image inspect "$image" >/dev/null 2>&1 || images=$((images + 1536)); done
+  root=$(docker info -f '{{.DockerRootDir}}'); [ -d "$root" ] || root=/
+  if [ "$(stat -c %d "$root")" = "$(stat -c %d "$DATA_DIR")" ]; then copy=$((copy + images)); images=0; fi
+  [ "$(free_mb "$DATA_DIR")" -ge "$copy" ] || die "$copy MB needed in $DATA_DIR, $(free_mb "$DATA_DIR") free: nothing was changed"
+  [ "$images" = 0 ] || [ "$(free_mb "$root")" -ge "$images" ] || die "$images MB needed in $root for the new images, $(free_mb "$root") free: nothing was changed"
+}
+
+backup() {
+  local rc=0
+  if [ -f "$BOX_DIR/lib/backup.sh" ]; then bash "$BOX_DIR/box" backup || rc=$?; else rc=3; fi
+  case "$rc" in
+    0) say "backup done" ;;
+    3) warn "no backup is configured: only a copy on this machine protects your data during the update" ;;
+    *) [ "$SKIP_BACKUP" = 1 ] || die "« box backup » failed ($rc): nothing was changed (--skip-backup to go on without it)"
+       warn "« box backup » failed ($rc), going on (--skip-backup)" ;;
+  esac
+}
+
+main() {
+  local bad a old_images
+  # shellcheck disable=SC1091
+  . "$BOX_DIR/state.env"
+  FROM=${BOX_VERSION:-}; DATA_DIR=$(setting DATA_DIR)
+  if [ -z "$DATA_DIR" ] || [ ! -e "$DATA_DIR/.hearthold-box" ]; then die "the data of the box is not in « $DATA_DIR »: is its disk mounted?"; fi
+
+  if [ -n "$ARCHIVE" ]; then
+    [ -f "$ARCHIVE" ] || die "no such file: $ARCHIVE"
+    a=${ARCHIVE##*/}; TO=${a#hearthold-box-}; TO=${TO%.tar.gz}
+    [ "$a" = "hearthold-box-$TO.tar.gz" ] || die "--archive: a file named hearthold-box-VERSION.tar.gz is expected"
+  else TO=$(latest); fi
+  if [ -z "$TO" ] || { [ -n "$FROM" ] && ! newer "$TO" "$FROM"; }; then say "The box is up to date (version ${FROM:-unknown})."; return 0; fi
+  say "Version $TO is available (installed: ${FROM:-unknown})."
+  say "What changes: https://github.com/$REPO/releases/tag/v$TO"
+  [ "$CHECK" = 0 ] || return 0
+
+  bad=$(unhealthy)
+  if [ -n "$bad" ]; then
+    [ "$FORCE" = 1 ] || die "not healthy now: $bad(see box status, box logs). Repair first, or use --force if the update is the repair"
+    warn "not healthy now: $bad"
+  fi
+  # Going back renames these folders, which a disk mounted inside would prevent.
+  a=$(awk -v d="$(printf '%s' "$DATA_DIR/" | sed 's/ /\\040/g')" 'index($2, d) == 1 {print $2; exit}' /proc/mounts)
+  [ -z "$a" ] || die "a disk is mounted inside the data folder ($a): this command cannot go back safely in that case. Nothing was changed"
+
+  if [ -z "$ARCHIVE" ]; then
+    mkdir -p "$WORK/download"
+    ARCHIVE="$WORK/download/hearthold-box-$TO.tar.gz"
+    for a in "" .sigstore.json; do
+      curl -fsSL --proto '=https' --max-time 300 -o "$ARCHIVE$a" "https://github.com/$REPO/releases/download/v$TO/hearthold-box-$TO.tar.gz$a" || die "download failed: nothing was changed"
+    done
+  fi
+  unpack
+  check_databases
+  check_room
+  if [ "$YES" = 0 ]; then
+    [ -t 0 ] || die "no terminal to ask: use --yes"
+    say "The box will be unavailable for a few minutes. If something fails, it comes back as it is now."
+    read -r -p "Update now? [O/n] " a || a=n
+    case "${a:-o}" in [oOyY]*) ;; *) say "Nothing was changed."; return 0 ;; esac
+  fi
+
+  step "Downloading the new images (the box keeps running)"
+  for a in 10 20 40 0; do # a registry that limits its traffic stops the download at once; what is there is kept
+    new_compose pull -q --policy missing && break
+    [ "$a" != 0 ] || die "download failed: nothing was changed"
+    say "download interrupted, trying again in $a seconds"; sleep "$a"
+  done
+  step "Backup"
+  backup
+
+  step "Copying the data (the box is stopped)"
+  PAPERS=$(papers)
+  STAMP=$(date -u +%Y%m%d-%H%M%S)
+  rm -rf -- "${DATA_DIR:?}/.update/before" "$WORK/before" "$WORK/update.log"
+  mkdir -p "$DATA_DIR/.update"; chmod 700 "$DATA_DIR/.update"
+  printf '%s=%q\n' DATA_DIR "$DATA_DIR" FROM "$FROM" TO "$TO" STAMP "$STAMP" PAPERS "$PAPERS" > "$WORK/journal"
+  set_phase copying
+  stop_all
+  copy_data
+  copy_box
+  old_images=$(sed -n 's/^IMG_[A-Z]*=//p' "$BOX_DIR/.env")
+
+  step "Installing version $TO (closed to the network until it is checked)"
+  set_phase installing
+  export BOX_BIND=127.0.0.1
+  bash "$WORK/new/install.sh" --yes --install-dir "$BOX_DIR" > "$WORK/update.log" 2>&1 </dev/null || die "the installation of version $TO failed"
+  step "Checking"
+  check_new || die "version $TO does not work as it should"
+
+  set_phase opening
+  unset BOX_BIND
+  recover || { trap - EXIT; exit 1; }
+  for a in $old_images; do grep -qF -- "=$a" "$BOX_DIR/.env" || docker image rm "$a" >/dev/null 2>&1 || true; done
+  say ""; say "The box is up to date: version $TO."
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --yes|-y) YES=1 ;; --check) CHECK=1 ;; --force) FORCE=1 ;; --skip-backup) SKIP_BACKUP=1 ;; --unsigned) UNSIGNED=1 ;;
+    --archive) ARCHIVE=$(realpath -- "${2:?}"); shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+[ "$UNSIGNED" = 0 ] || [ -n "$ARCHIVE" ] || die "--unsigned goes with --archive"
+[ "$(id -u)" = 0 ] || die "run it as root: sudo box update"
+[ -f "$BOX_DIR/versions.lock" ] || [ -n "$(phase)" ] || die "no box in $BOX_DIR"
+
+# The installation replaces the scripts of the box, and bash reads a script as it goes: run from a copy.
+if [ "$(realpath -- "${BASH_SOURCE[0]}")" != "$(realpath -m -- "$WORK/update.sh")" ]; then
+  mkdir -p "$WORK"; chmod 755 "$WORK"
+  args=(); [ "$YES" = 0 ] || args+=(--yes); [ "$CHECK" = 0 ] || args+=(--check); [ "$FORCE" = 0 ] || args+=(--force)
+  [ "$SKIP_BACKUP" = 0 ] || args+=(--skip-backup); [ -z "$ARCHIVE" ] || args+=(--archive "$ARCHIVE"); [ "$UNSIGNED" = 0 ] || args+=(--unsigned)
+  exec 9> "$LOCK"
+  flock -n 9 || { echo "ERROR: another command is working on the box (installation, backup or update)" >&2; exit 4; }
+  if [ -z "$(phase)" ]; then install -m 600 "${BASH_SOURCE[0]}" "$WORK/update.sh"; fi
+  export BOX_DIR BOX_LOCK_HELD=1
+  exec bash "$WORK/update.sh" "${args[@]}"
+fi
+if [ "${BOX_LOCK_HELD:-}" != 1 ]; then
+  exec 9> "$LOCK"
+  flock -n 9 || { echo "ERROR: another command is working on the box (installation, backup or update)" >&2; exit 4; }
+  export BOX_LOCK_HELD=1
+fi
+
+if [ -n "$(phase)" ]; then # cut by a power failure or a kill
+  # shellcheck disable=SC1091
+  . "$WORK/journal"
+  say "The last update (to version $TO) was interrupted."
+  trap '' INT TERM HUP
+  recover || exit 1
+  say "To update: sudo box update"
+  exit 0
+fi
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap '' HUP    # a cut SSH session does not stop an update half-way
+main
