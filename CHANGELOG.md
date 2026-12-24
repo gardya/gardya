@@ -6,9 +6,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [0.11.0-alpha.1] - 2026-12-24
 
-Le jour où la machine lâche. Brancher un disque USB suffit pour sauvegarder, et une box neuve retrouve ses sauvegardes toute seule. **Pour l'installer :** `sudo box update`.
+**Si la machine lâche, vos papiers et vos photos se retrouvent.** C'est une version d'essai : gardez une autre copie de ce qui compte.
 
-**In English.** The day the machine dies. Plugging in a USB disk is enough to back up, and a new box finds its backups by itself ([My box is dead](https://github.com/hearthold-app/hearthold/blob/v0.11.0-alpha.1/docs/box-morte.en.md)). The box can also have a name, as a trial (`--name`). To install it: `sudo box update`.
+- **Sauvegarder** : branchez un disque USB, puis tapez `sudo box backup setup`. La box montre les disques et règle le reste. Vos fichiers déjà présents sur le disque restent. Notez sur papier le mot de passe affiché : sans lui, personne ne peut lire les sauvegardes.
+- **Tout retrouver sur une autre machine** : installez la box, branchez ce disque, tapez `sudo box restore`. Le guide, pas à pas : [Ma box est morte](https://github.com/hearthold-app/hearthold/blob/v0.11.0-alpha.1/docs/box-morte.md).
+- **À l'essai, un nom au lieu d'une adresse** : après `sudo box setup --name hearthold`, la box s'ouvre aussi à `https://hearthold.local`. Il faudra relier de nouveau les téléphones, les agendas et l'assistant IA. Pas encore vérifié sur tous les téléphones.
+
+**Pour mettre à jour :** `sudo box update`. Si la commande finit par « bad array subscript », la mise à jour est faite quand même : ce défaut de la 0.10 en français est corrigé ici.
+
+**In English.** **If the machine dies, your papers and photos can be found again.** This is a trial version: keep another copy of what matters.
+
+- **Back up**: plug in a USB disk, then type `sudo box backup setup`. The box shows the disks and does the rest. The files already on the disk stay. Write the password it shows on paper: without it, nobody can read the backups.
+- **Get everything back on another machine**: install the box, plug in that disk, type `sudo box restore`. The guide, step by step: [My box is dead](https://github.com/hearthold-app/hearthold/blob/v0.11.0-alpha.1/docs/box-morte.en.md).
+- **On trial, a name instead of an address**: after `sudo box setup --name hearthold`, the box also opens at `https://hearthold.local`. Phones, calendars and the AI assistant must then be connected again. Not yet checked on every phone.
+
+**To update:** `sudo box update`. The details below are in French.
 
 ### Ajouté
 
