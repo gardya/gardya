@@ -13,6 +13,8 @@ Une page pour le téléphone, à l'adresse `/home/` de Hearthold : les rendez-vo
 
 `public_url` est l'adresse HTTPS de Hearthold vue du téléphone. **HTTPS est obligatoire** : sans lui, le navigateur refuse de garder la clé.
 
+`"budget": true` ajoute le budget du mois : dépensé, reçu et budgets dépassés. Seuls les téléphones reliés avec `--household` le voient. C'est éteint par défaut, car un écran de téléphone se montre facilement. Les catégories masquées comptent dans le total, sans être nommées.
+
 ## Relier un téléphone
 
 ```

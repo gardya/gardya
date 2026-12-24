@@ -3,12 +3,12 @@ const fr = (navigator.language || 'fr').toLowerCase().startsWith('fr');
 document.documentElement.lang = fr ? 'fr' : 'en';
 const T = fr ? {
   today: "Aujourd'hui", tomorrow: 'Demain', week: 'Cette semaine', nothing: 'Rien de prévu ces 7 prochains jours.', tasks: 'À faire', due: 'Échéances', none: 'Aucune échéance dans les 30 jours.', late: 'en retard',
-  secret: 'Papier confidentiel', busy: 'Occupé', all: 'journée', links: 'Applications', down: 'Indisponible pour le moment.', offline: 'La box est injoignable. Êtes-vous sur le Wi-Fi de la maison ?', retry: 'Réessayer',
+  secret: 'Papier confidentiel', busy: 'Occupé', all: 'journée', budget: 'Budget du mois', spent: 'dépensé', received: 'reçu', over: 'dépassé', asof: 'Chiffres au', links: 'Applications', down: 'Indisponible pour le moment.', offline: 'La box est injoignable. Êtes-vous sur le Wi-Fi de la maison ?', retry: 'Réessayer',
   pair: 'Relier cet appareil', how: 'Pour garder Hearthold sur votre écran d\'accueil, ajoutez-le d\'abord (menu du navigateur, « Ajouter à l\'écran d\'accueil »), ouvrez-le, puis tapez le code ici.', code: 'Code', go: 'Relier',
   bad: 'Code refusé : il ne sert qu\'une fois et pendant 5 minutes. Demandez-en un nouveau sur la box.', leave: 'Ne plus relier cet appareil', sure: 'Toucher encore pour confirmer',
 } : {
   today: 'Today', tomorrow: 'Tomorrow', week: 'This week', nothing: 'Nothing planned in the next 7 days.', tasks: 'To do', due: 'Deadlines', none: 'No deadline in the next 30 days.', late: 'late',
-  secret: 'Confidential paper', busy: 'Busy', all: 'all day', links: 'Applications', down: 'Not available for now.', offline: 'The box cannot be reached. Are you on the home Wi-Fi?', retry: 'Try again',
+  secret: 'Confidential paper', busy: 'Busy', all: 'all day', budget: 'Budget this month', spent: 'spent', received: 'received', over: 'exceeded', asof: 'Figures as of', links: 'Applications', down: 'Not available for now.', offline: 'The box cannot be reached. Are you on the home Wi-Fi?', retry: 'Try again',
   pair: 'Connect this device', how: 'To keep Hearthold on your home screen, add it first (browser menu, "Add to Home Screen"), open it, then type the code here.', code: 'Code', go: 'Connect',
   bad: 'Code refused: it works once, for 5 minutes. Ask the box for a new one.', leave: 'Disconnect this device', sure: 'Tap again to confirm',
 };
@@ -41,11 +41,21 @@ function deadlines(d) {
   return [el('h2', { textContent: T.due }), !d.deadlines ? note(T.down) : !d.deadlines.length ? note(T.none)
     : el('ul', {}, ...d.deadlines.map((e) => row(day(e.date, { day: 'numeric', month: 'short' }), link(e.link, e.title ?? T.secret), e.date < d.today)))];
 }
+function budget(d) {
+  if (d.budget === undefined) return [];
+  const b = d.budget, out = [el('h2', { textContent: T.budget })];
+  if (!b) return [...out, note(T.down)];
+  const money = (n) => new Intl.NumberFormat(fr ? 'fr-FR' : 'en-GB', { style: 'currency', currency: b.currency, maximumFractionDigits: 0 }).format(n);
+  out.push(el('ul', {}, row(T.spent, el('span', { textContent: money(b.spent) })), row(T.received, el('span', { textContent: money(b.received) })),
+    ...b.over.map((c) => row(T.over, el('span', { textContent: `${c.name} (+${money(c.by)})` }), true))));
+  if (b.as_of && b.as_of < d.today) out.push(note(`${T.asof} ${day(b.as_of, { day: 'numeric', month: 'long' })}`));
+  return out;
+}
 function screen(d) {
   let armed = false;
   const leave = el('button', { type: 'button', className: 'quiet', textContent: T.leave });
   leave.addEventListener('click', async () => { if (!armed) { armed = true; leave.textContent = T.sure; return; } try { await post('leave'); load(); } catch { offline(); } });
-  show(el('h1', { textContent: long(d.today) }), ...agenda(d), ...deadlines(d),
+  show(el('h1', { textContent: long(d.today) }), ...agenda(d), ...deadlines(d), ...budget(d),
     d.links.length ? el('h2', { textContent: T.links }) : null, d.links.length ? el('div', { className: 'links' }, ...d.links.map((l) => link(l.url, l.name))) : null, leave);
 }
 function offline() {

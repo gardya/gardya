@@ -15,9 +15,10 @@ const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.lengt
 
 export function parseHome(raw = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('home: an object is expected');
-  const h = { enabled: false, state_dir: 'home-state', public_url: null, links: [], ...raw };
-  for (const k of Object.keys(h)) if (!['enabled', 'state_dir', 'public_url', 'links'].includes(k)) throw new Error(`home: unknown setting "${k}"`);
+  const h = { enabled: false, state_dir: 'home-state', public_url: null, links: [], budget: false, ...raw };
+  for (const k of Object.keys(h)) if (!['enabled', 'state_dir', 'public_url', 'links', 'budget'].includes(k)) throw new Error(`home: unknown setting "${k}"`);
   if (typeof h.enabled !== 'boolean') throw new Error('home.enabled: true or false');
+  if (typeof h.budget !== 'boolean') throw new Error('home.budget: true or false');
   if (typeof h.state_dir !== 'string' || !h.state_dir) throw new Error('home.state_dir: a folder is expected');
   const web = (u, what) => { let x; try { x = new URL(u); } catch { throw new Error(`${what}: a web address is expected`); } if (!['http:', 'https:'].includes(x.protocol)) throw new Error(`${what}: http or https only`); return x; };
   if (h.public_url !== null) { const u = web(h.public_url, 'home.public_url'); if (u.protocol !== 'https:') throw new Error('home.public_url: https is required (the phone keeps its key in a cookie)'); h.public_url = u.origin; }
@@ -97,6 +98,12 @@ const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosnif
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" };
 const deviceName = (ua) => (/iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'other');
 
+/** The month in three figures and the budgets exceeded, by name unless the rules hide the category. */
+function month({ months: [m], currency, data_as_of }) {
+  return { currency, as_of: data_as_of ? String(data_as_of).slice(0, 10) : null, spent: m.expenses, received: m.income,
+    over: m.expenses_by_category.filter((c) => c.budgeted > 0 && c.left <= -1 && c.category !== '(masked)').map((c) => ({ name: c.category, by: -c.left })) };
+}
+
 /** `principals`: the household (id null) and each member of the configuration, with their own sources. */
 export function createHome({ home, principals, policy, audit, log = () => {} }) {
   const devices = new Devices(home.state_dir);
@@ -107,12 +114,15 @@ export function createHome({ home, principals, policy, audit, log = () => {} }) 
     const { sources } = who, seen = audit.forClient(`home:${who.id || 'household'}`);
     const part = async (f) => { try { return await f(); } catch (e) { log(`home: ${e.message}`); return null; } }; // one source down: the rest still shows
     const cal = buildTools({ calendar: sources.calendar, policy, audit: seen }).find((t) => t.name === 'upcoming_events');
-    const [week, due] = await Promise.all([
+    const spending = home.budget && who.id === null && sources.finances ? buildTools({ finances: sources.finances, policy, audit: seen }).find((t) => t.name === 'spending_by_category') : null;
+    const [week, due, money] = await Promise.all([
       cal ? part(() => cal.run({ days: 7 })) : undefined,
-      sources.documents || sources.subscriptions ? part(() => collectDeadlines({ ...sources, policy }, addDays(today(), -7), addDays(today(), 30))) : undefined]);
+      sources.documents || sources.subscriptions ? part(() => collectDeadlines({ ...sources, policy }, addDays(today(), -7), addDays(today(), 30))) : undefined,
+      spending ? part(() => spending.run({ months: 1 })) : undefined]);
     if (due) seen.record({ tool: 'home_deadlines', args: {}, shown: due.filter((e) => e.document_id).map((e) => e.document_id) });
     return { today: today(), events: week && week.events, tasks: week && week.tasks,
-      deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, link: e.link || undefined })), links: home.links };
+      deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, link: e.link || undefined })),
+      budget: money && month(money), links: home.links };
   }
 
   return async function handle(req, res, url) {
