@@ -54,9 +54,28 @@ restic() {
   [ ! -s "$env$NEW" ] || env="$env$NEW"
   [ ! -s "$env" ] || args+=(--env-file "$env")
   [ ! -t 1 ] || args+=(-t)
+  [ -z "$DRAWN" ] || args+=(-e RESTIC_PROGRESS_FPS=0.5)
   if [ -n "$LIMIT" ]; then docker "${args[@]}" --entrypoint timeout "$(pin RESTIC)" "$LIMIT" restic "$@"
   else docker "${args[@]}" "$(pin RESTIC)" "$@"; fi
 }
+# The same for what lasts: somebody at the keyboard reads our words, and restic's own go to the journal alone (at night, no terminal).
+TOLD="" DRAWN=""   # DRAWN: its progress, drawn here on one line
+tell() { # OPTIONS OF restic…; on failure, WHY holds what it said last
+  local rc=0; TOLD=$(mktemp); [ ! -t 1 ] || DRAWN=1
+  { restic "$@" 2>&1 >&3 3>&- | listen; } 3> >(progress) || rc=$?
+  wait "$!" 2>/dev/null || true
+  WHY=$(tail -n 20 "$TOLD"); rm -f -- "$TOLD"; TOLD="" DRAWN=""
+  return "$rc"
+}
+listen() {
+  local line waiting=0
+  while IFS= read -r line; do
+    printf '%s\n' "$line" >> "$TOLD"
+    if [ ! -t 2 ]; then printf '%s\n' "$line" >&2
+    elif [ "$waiting" = 0 ] && [[ $line == *'retrying after'* ]]; then waiting=1; say '\nThe storage does not answer any more: the box tries again, for a quarter of an hour or so.' >&2; fi
+  done
+}
+progress() { if [ -t 1 ]; then awk '/^\[[0-9:]+\]/ {printf "\r%s\033[K", substr($0, 1, 78); bar = 1; fflush(); next} {if (bar) print ""; bar = 0; print; fflush()} END {if (bar) print ""}'; else cat; fi; }
 LIMIT=""   # seconds; without it, restic tries for a quarter of an hour, in silence, a storage that refuses its keys
 # Is the storage open? Same codes as restic (0 yes, 10 nothing there yet, 12 wrong password); WHY holds what it said.
 WHY=""
@@ -75,6 +94,7 @@ why() { # what restic said, for somebody who does not know it; its own words whe
     *'Host key verification failed'*|*'HOST IDENTIFICATION HAS CHANGED'*) say 'The machine at this address is not the one of the first time. If you replaced it: sudo box backup setup, with the same address.' ;;
     *[Pp]'ermission denied'*) say 'This account may not write in this folder: choose another one.' ;;
     *'no such host'*|*'not resolve'*|*'Name or service not known'*) say 'This address is not known: look at its spelling, and at the Internet connection.' ;;
+    *'no space left'*|*'disk quota exceeded'*|*QuotaExceeded*) say 'There is no room left on this storage.' ;;
     *x509*|*certificate*) say 'The certificate of this storage is not a trusted one.' ;;
     *'no route to host'*|*'No route to host'*|*'connection refused'*|*'Connection refused'*|*'i/o timeout'*|*'timed out'*|*unreachable*|*'connection reset'*|*'Connection closed'*) say 'The storage does not answer: is it on, and connected?' ;;
     *) printf '%s\n' "$WHY" | tr -d '\r' | grep -v '^$' | grep -v 'context canceled\|signal terminated' | tail -n 3 || true ;;
@@ -363,8 +383,8 @@ run() {
     [ ! -e "$DATA_DIR/$f" ] || args+=("/data/$f")
   done
   say 'Copying to %s' "$BACKUP_REPO"
-  rc=0; restic backup --tag hearthold-box "${args[@]}" /box || rc=$?
-  [ "$rc" = 0 ] || die 'the backup is not complete (restic: %s)' "$rc"
+  rc=0; tell backup --tag hearthold-box "${args[@]}" /box || rc=$?
+  [ "$rc" = 0 ] || { why; die 'the backup is not complete (restic: %s)' "$rc"; }
   date +%s > "$LAST"; chmod 644 "$LAST"
 
   restic forget --tag hearthold-box --group-by host,tags --keep-daily 7 --keep-weekly 4 --keep-monthly 12 >/dev/null || warn 'old backups could not be removed'
@@ -372,7 +392,7 @@ run() {
   if [ $((now - $(cat "$CHECKED" 2>/dev/null || echo 0))) -gt 604800 ]; then
     say 'Weekly check of the backups'
     restic prune >/dev/null || warn 'the space of old backups could not be freed'
-    restic check >/dev/null || die 'this backup is done, but the weekly check of %s failed: storage out of reach, or damaged backups. See the message above; if it comes back, start again in another folder (box backup setup)' "$BACKUP_REPO"
+    tell check >/dev/null || { why; die 'this backup is done, but the weekly check of %s failed: storage out of reach, or damaged backups. See the message above; if it comes back, start again in another folder (box backup setup)' "$BACKUP_REPO"; }
     date +%s > "$CHECKED"
   fi
   say 'Backup done.'
@@ -459,7 +479,7 @@ restore() {
     read -r a || a=""; [ "$a" = restaurer ] || die 'nothing was changed'
   fi
   say 'Reading the backup (the box keeps running)'
-  MODE=rw restic restore "$id" --tag hearthold-box --target /data/.restore || die 'the backup could not be read: nothing was changed'
+  MODE=rw tell restore "$id" --tag hearthold-box --target /data/.restore || { why; die 'the backup could not be read: nothing was changed'; }
   [ -s "$FROM/data/.backup/paperless.sql" ] || die 'this backup holds no database: nothing was changed'
   [ -z "$(find "$FROM/box" -type l | head -1)" ] || die 'this backup holds links among the settings of the box, which never makes any: nothing was changed'
   stage_sqlite || die 'the databases of this backup do not fit its folders: nothing was changed'
