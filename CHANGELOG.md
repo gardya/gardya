@@ -12,6 +12,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : `sudo box pair --iphone` règle les agendas d'un iPhone ou d'un iPad par QR code (profil de configuration, proposé cinq minutes au plus, puis effacé).
 - Box : **accès depuis l'extérieur (Tailscale)**, seulement si demandé (`--apps …,tailscale`) : aucun port à ouvrir, mêmes adresses qu'à la maison. `sudo box remote` affiche le QR code de connexion, puis ce qu'il reste à faire.
 - Triage : `triage.schedule` lance le triage chaque jour à heure fixe depuis `hearthold serve --http`, éteint par défaut, avec un plafond de documents par passage. Toujours des propositions seulement (docs/triage.md).
+- Outil `check_subscriptions`, éteint par défaut (`privacy.finances.subscription_checks`) : compare les abonnements de Wallos aux paiements d'Actual et signale les hausses de prix, les doubles paiements, les abonnements déclarés deux fois et les paiements réguliers sans abonnement. Sans IA, en lecture seule ; le nom des bénéficiaires non déclarés reste masqué sauf avec `"all"`.
 
 ### Sécurité
 - Box : chaque application n'atteint plus que ce dont elle a besoin. Les bases de données ne sont joignables que par leur application, et Vaultwarden seulement par la page web de la box. Avant, toutes les applications partageaient un même réseau.

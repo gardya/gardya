@@ -54,6 +54,13 @@
     {"name": "Salle de sport", "payer": "Dominique", "price": 34.90, "currency": "EUR", "cycle": "monthly", "every": 1, "next_in_days": 15, "category": "Sport", "auto_renew": true, "cancellation_in_days": 40}
   ],
   "finances": {
+    "payments": [
+      { "payee": "PRLV SEPA BOX INTERNET 4411", "day": 6, "amount": 29.99 },
+      { "payee": "Forfait mobile", "day": 11, "amount": 19.98 },
+      { "payee": "Streaming Vidéo", "day": 2, "amount": 13.49, "was": 11.99, "changed_months_ago": 2, "account": "Compte Dominique" },
+      { "payee": "Salle de sport", "day": 15, "amount": 34.9, "account": "Compte Dominique" },
+      { "payee": "Stockage Nuage", "day": 9, "amount": 2.99 }
+    ],
     "budget": "Foyer Martin (démo)",
     "accounts": [
       {"name": "Compte joint Banque Pivoine", "balance": 1843.27, "scheduled": -29.99},

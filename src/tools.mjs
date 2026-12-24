@@ -1,6 +1,7 @@
 // The MCP tools. Each tool returns only what the privacy policy allows, and records an audit entry.
 import { clean } from './privacy.mjs';
 import { addDays, addMonths, today, isDate, nextOccurrence, monthlyCost } from './dates.mjs';
+import { subscriptionChecksTool } from './price-watch.mjs';
 
 const MAX_RESULTS = 8;
 const MASKED = '(masked)';
@@ -151,6 +152,8 @@ export function buildTools({ documents, subscriptions, finances, calendar, photo
       });
     }
   }
+
+  if (subscriptions && finances && policy.rules.finances.subscription_checks !== 'off') tools.push(subscriptionChecksTool({ subscriptions, finances, policy, audit }));
 
   if (calendar) {
     const cal = policy.rules.calendar;

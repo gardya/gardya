@@ -122,6 +122,10 @@ export function scopeSources(sources, cfg, memberId, { log = () => {} } = {}) {
         return { ...snap, rows: mark(dups, snap.rows, (r) => r.account).filter(see('row')),
           accounts: mark(dups, snap.accounts, (a) => a.name).filter((a) => see('row')({ account: a.name, ambiguous: a.ambiguous })) };
       },
+      async payments() {
+        const [p, snap] = await Promise.all([f.payments(), f.snapshot()]);
+        return { ...p, payments: mark(accountDuplicates(snap), p.payments, (x) => x.account).filter(see('row')) };
+      },
     };
   }
   if (sources.calendar) {

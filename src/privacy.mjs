@@ -50,7 +50,9 @@ export const DEFAULT_POLICY = {
   max_chars: 6000,
   reminders: { default_days: 7, by_type: {}, subscription_days: 3, monthly_subscriptions: false },
   // Budget figures (Actual): monthly totals per category only, never a transaction, a payee or a note.
-  finances: { balances: false, hidden_categories: [], max_months: 12 },
+  // subscription_checks: compare subscriptions with payments. "declared": prices paid for declared ones, and only the number
+  // and total of other regular payments; "all": who those are paid to as well.
+  finances: { balances: false, hidden_categories: [], max_months: 12, subscription_checks: 'off' },
   // Calendars (CalDAV): titles and times; descriptions never. Private events and calendars show as « busy » only.
   calendar: { private_calendars: [], show_location: false, max_days: 90 },
   // Photos (Immich): date, town and links only; never an image, a caption, GPS coordinates or a file name.
@@ -93,6 +95,7 @@ export class Policy {
     if (typeof f.balances !== 'boolean') throw new Error('privacy.finances.balances must be true or false');
     if (!Array.isArray(f.hidden_categories) || f.hidden_categories.some((c) => typeof c !== 'string')) throw new Error('privacy.finances.hidden_categories must be a list of category names');
     if (!(Number.isInteger(f.max_months) && f.max_months >= 1 && f.max_months <= 24)) throw new Error('privacy.finances.max_months must be an integer in 1..24');
+    if (!['off', 'declared', 'all'].includes(f.subscription_checks)) throw new Error('privacy.finances.subscription_checks must be "off", "declared" or "all"');
     this.hiddenCats = new Set(f.hidden_categories.map(foldName));
     const c = p.calendar;
     if (!Array.isArray(c.private_calendars) || c.private_calendars.some((x) => typeof x !== 'string')) throw new Error('privacy.calendar.private_calendars must be a list of calendar names');
@@ -171,7 +174,8 @@ export class Policy {
       masked_in_text: REDACTION_ORDER.filter((k) => this.rules.redact[k]),
       max_characters_per_document: this.rules.max_chars,
       budget: {
-        shown: 'monthly totals per category and budgeted amounts only; never a transaction, a payee or a note',
+        shown: 'monthly totals per category and budgeted amounts only; never a transaction, a payee or a note'
+          + { off: '', declared: ', except the prices paid for the subscriptions declared in Wallos', all: ', except the prices paid for subscriptions, and who receives the other regular payments' }[this.rules.finances.subscription_checks],
         hidden_categories: this.rules.finances.hidden_categories.length
           ? `${this.rules.finances.hidden_categories.join(', ')} (categories or whole groups): merged into one masked line` : 'none',
         account_balances: this.rules.finances.balances ? 'shown' : 'withheld',

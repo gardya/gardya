@@ -37,8 +37,16 @@ test('tools/list exposes the read-only tools', async () => {
   const { server } = app();
   const r = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const names = r.result.tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ['list_subscriptions', 'privacy_rules', 'read_document', 'search_documents', 'search_photos', 'spending_by_category', 'upcoming_deadlines', 'upcoming_events']);
+  assert.deepEqual(names, ['check_subscriptions', 'list_subscriptions', 'privacy_rules', 'read_document', 'search_documents', 'search_photos', 'spending_by_category', 'upcoming_deadlines', 'upcoming_events']);
   assert.ok(r.result.tools.every((t) => t.annotations.readOnlyHint));
+});
+
+test('subscriptions compared with the budget: the increase is found, the undeclared payee is only counted', async () => {
+  const { server } = app();
+  const r = (await call(server, 'check_subscriptions')).structuredContent;
+  assert.deepEqual(r.price_increases.map((p) => [p.name, p.before, p.now]), [['Streaming vidéo', 11.99, 13.49]]);
+  assert.equal(r.regular_payments_without_subscription.count, 1);
+  assert.ok(!JSON.stringify(r).includes('Nuage'));
 });
 
 test('search hides confidential documents and says how many', async () => {
