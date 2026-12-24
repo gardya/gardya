@@ -88,7 +88,7 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
     if (!u) throw new Error(`notify.enabled needs ${ENV_PREFIX}NOTIFY_URL (the ntfy topic, Discord webhook or webhook URL)`);
     cfg.notify.url = checkNotifyUrl(u);
   }
-  cfg.home = parseHome(raw.home);
+  cfg.home = parseHome(raw.home ?? (demo ? { enabled: true, budget: true } : {}));
   cfg.home.state_dir = path.resolve(base, cfg.home.state_dir);
   cfg.household = parseMembers(cfg.members, cfg.shared, cfg.members_unassigned);
 

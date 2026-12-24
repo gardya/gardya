@@ -17,6 +17,8 @@ Then ask: *"When does my home insurance renew?"*, *"Find my last property tax no
 
 > ⚠️ **Alpha.** Extracted from a service in daily use in a homelab since November 2026; interfaces and configuration may still change. Feedback welcome.
 
+<p align="center"><img src="docs/img/accueil.en.png" width="300" alt="The household's screen on a phone: appointments of the week, things to do, deadlines, budget of the month (invented household)"></p>
+
 ## Where to start
 
 - **Nothing installed at home, or new to this?** Take [the box](#the-box-preview): a machine of its own, one command. Never used Linux? [Before you start](docs/avant-de-commencer.en.md) begins with an old PC.
@@ -59,7 +61,9 @@ Node.js 22.13+ or Docker. **No npm dependency.**
 
 ```sh
 git clone https://github.com/hearthold-app/hearthold && cd hearthold
-node src/cli.mjs serve --http --demo   # prints a demo token; MCP on http://127.0.0.1:8765/mcp
+node src/cli.mjs serve --http --demo
+# → open http://127.0.0.1:8765/home/: the week, the deadlines and the budget of the household
+# → for your AI assistant: the token shown, and the MCP server on http://127.0.0.1:8765/mcp
 ```
 
 ```sh

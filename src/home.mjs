@@ -105,8 +105,9 @@ function month({ months: [m], currency, data_as_of }) {
     over: m.expenses_by_category.filter((c) => c.budgeted > 0 && c.left <= -1 && c.category !== '(masked)').map((c) => ({ name: c.category, by: -c.left })) };
 }
 
-/** `principals`: the household (id null) and each member of the configuration, with their own sources. */
-export function createHome({ home, principals, policy, audit, depositTo = null, log = () => {}, fetchImpl }) {
+/** `principals`: the household (id null) and each member of the configuration, with their own sources. `demo`: the household is
+ *  invented, the screen opens to anyone, without a code or a cookie. */
+export function createHome({ home, principals, policy, audit, demo = false, depositTo = null, log = () => {}, fetchImpl }) {
   const devices = new Devices(home.state_dir);
   const files = Object.fromEntries(Object.entries(FILES).map(([k, [f, type]]) => [k, { type, body: fs.readFileSync(new URL(`./home/${f}`, import.meta.url)) }]));
   const deposit = home.deposit && depositTo ? createDeposit({ ...depositTo, audit: audit.forClient('home'), log, fetchImpl }) : null;
@@ -127,8 +128,8 @@ export function createHome({ home, principals, policy, audit, depositTo = null, 
       spending ? part(() => spending.run({ months: 1 })) : undefined]);
     if (due) seen.record({ tool: 'home_deadlines', args: {}, shown: due.filter((e) => e.document_id).map((e) => e.document_id) });
     return { today: today(), events: week && week.events, tasks: week && week.tasks,
-      deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, link: e.link || undefined })),
-      budget: money && month(money), links: home.links, deposit: deposit && device.deposit ? (who.id === null ? 'household' : 'member') : undefined };
+      deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, link: (!demo && e.link) || undefined })),
+      budget: money && month(money), links: home.links, demo: demo || undefined, deposit: deposit && device.deposit ? (who.id === null ? 'household' : 'member') : undefined };
   }
 
   return async function handle(req, res, url) {
@@ -158,6 +159,7 @@ export function createHome({ home, principals, policy, audit, depositTo = null, 
     }
     if (name === 'data' || name === 'leave' || name === 'deposit') {
       const given = String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
+      if (demo) return name === 'data' ? send(200, await data(principals[0], {})) : send(403, { error: 'not in the demo' }, { Connection: 'close' });
       const d = devices.find(given);
       // The member is looked up every time: once out of the configuration, their devices open nothing.
       const who = d && principals.find((p) => p.id === d.member);

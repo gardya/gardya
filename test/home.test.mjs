@@ -127,8 +127,30 @@ test('home: the budget only when asked for, hidden categories never named', asyn
 });
 
 test('home: off by default, settings checked', () => {
-  assert.equal(loadConfig({ demo: true }).home.enabled, false);
+  const file = path.join(dir, 'real.json');
+  fs.writeFileSync(file, JSON.stringify({ wallos: { db: 'wallos.db' } }));
+  assert.equal(loadConfig({ file }).home.enabled, false);
   assert.throws(() => parseHome({ public_url: 'http://box' }), /https/);
   assert.throws(() => parseHome({ links: [{ name: 'x', url: 'javascript:alert(1)' }] }), /http or https/);
   assert.throws(() => parseHome({ enable: true }), /unknown setting/);
+});
+
+test('demo: the screen opens without a code, on the invented household only, and nothing can be sent to it', async () => {
+  const cfg = loadConfig({ demo: true });
+  assert.equal(cfg.home.enabled, true);
+  const demo = buildApp(cfg, { log: () => {} });
+  const s = createHttpServer({ server: demo.server, token: TOKEN, sources: demo.sources, cfg, home: createHome({ home: cfg.home, principals: demo.principals, policy: cfg.policy, audit: demo.audit, demo: true }) });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${s.address().port}`;
+  try {
+    const r = await fetch(at + '/home/data'), d = await r.json();
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('set-cookie'), null);
+    assert.equal(d.demo, true);
+    assert.ok(d.deadlines.length && d.budget.spent);
+    assert.ok(d.deadlines.every((e) => !e.link), 'the addresses of the demo lead nowhere');
+    const p = await fetch(at + '/home/deposit', { method: 'POST', headers: { Origin: at, 'Content-Type': 'application/octet-stream' }, body: 'x' });
+    assert.equal(p.status, 403);
+    assert.equal((await fetch(at + '/mcp', { method: 'POST' })).status, 401, 'the AI still needs its token');
+  } finally { s.close(); }
 });

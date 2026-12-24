@@ -5,12 +5,12 @@ const T = fr ? {
   today: "Aujourd'hui", tomorrow: 'Demain', week: 'Cette semaine', nothing: 'Rien de prévu ces 7 prochains jours.', tasks: 'À faire', due: 'Échéances', none: 'Aucune échéance dans les 30 jours.', late: 'en retard',
   secret: 'Papier confidentiel', busy: 'Occupé', all: 'journée', budget: 'Budget du mois', spent: 'dépensé', received: 'reçu', over: 'dépassé', asof: 'Chiffres au', links: 'Applications', down: 'Indisponible pour le moment.', offline: 'La box est injoignable. Êtes-vous sur le Wi-Fi de la maison ?', retry: 'Réessayer',
   pair: 'Relier cet appareil', how: 'Pour garder Hearthold sur votre écran d\'accueil, ajoutez-le d\'abord (menu du navigateur, « Ajouter à l\'écran d\'accueil »), ouvrez-le, puis tapez le code ici.', code: 'Code', go: 'Relier',
-  bad: 'Code refusé : il ne sert qu\'une fois et pendant 5 minutes. Demandez-en un nouveau sur la box.', leave: 'Ne plus relier cet appareil', sure: 'Toucher encore pour confirmer',
+  bad: 'Code refusé : il ne sert qu\'une fois et pendant 5 minutes. Demandez-en un nouveau sur la box.', leave: 'Ne plus relier cet appareil', sure: 'Toucher encore pour confirmer', demo: 'Démonstration : ce foyer est inventé.',
 } : {
   today: 'Today', tomorrow: 'Tomorrow', week: 'This week', nothing: 'Nothing planned in the next 7 days.', tasks: 'To do', due: 'Deadlines', none: 'No deadline in the next 30 days.', late: 'late',
   secret: 'Confidential paper', busy: 'Busy', all: 'all day', budget: 'Budget this month', spent: 'spent', received: 'received', over: 'exceeded', asof: 'Figures as of', links: 'Applications', down: 'Not available for now.', offline: 'The box cannot be reached. Are you on the home Wi-Fi?', retry: 'Try again',
   pair: 'Connect this device', how: 'To keep Hearthold on your home screen, add it first (browser menu, "Add to Home Screen"), open it, then type the code here.', code: 'Code', go: 'Connect',
-  bad: 'Code refused: it works once, for 5 minutes. Ask the box for a new one.', leave: 'Disconnect this device', sure: 'Tap again to confirm',
+  bad: 'Code refused: it works once, for 5 minutes. Ask the box for a new one.', leave: 'Disconnect this device', sure: 'Tap again to confirm', demo: 'Demonstration: this household is invented.',
 };
 const { depositSection, dropShared } = await import('./deposit.mjs'); // after the language is known
 const main = document.getElementById('main');
@@ -57,7 +57,7 @@ function screen(d) {
   const leave = el('button', { type: 'button', className: 'quiet', textContent: T.leave });
   leave.addEventListener('click', async () => { if (!armed) { armed = true; leave.textContent = T.sure; return; } try { await post('leave'); load(); } catch { offline(); } });
   show(el('h1', { textContent: long(d.today) }), ...agenda(d), ...(d.deposit ? depositSection(d.deposit) : dropShared()), ...deadlines(d), ...budget(d),
-    d.links.length ? el('h2', { textContent: T.links }) : null, d.links.length ? el('div', { className: 'links' }, ...d.links.map((l) => link(l.url, l.name))) : null, leave);
+    d.links.length ? el('h2', { textContent: T.links }) : null, d.links.length ? el('div', { className: 'links' }, ...d.links.map((l) => link(l.url, l.name))) : null, d.demo ? note(T.demo) : leave);
 }
 function offline() {
   const again = el('button', { type: 'button', textContent: T.retry });

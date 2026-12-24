@@ -17,6 +17,8 @@ On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Ret
 
 > ⚠️ **Version alpha.** Le code vient d'un service utilisé au quotidien dans un homelab depuis novembre 2026, mais l'interface et la configuration peuvent encore changer. Retours bienvenus.
 
+<p align="center"><img src="docs/img/accueil.png" width="300" alt="L'écran du foyer sur un téléphone : rendez-vous de la semaine, choses à faire, échéances, budget du mois (foyer fictif)"></p>
+
 ## Par où commencer
 
 - **Rien d'installé chez vous, ou vous débutez ?** Prenez [la box](#la-box-préversion) : une machine à part, une commande. Jamais utilisé Linux ? [Avant de commencer](docs/avant-de-commencer.md) part d'un vieux PC.
@@ -60,7 +62,8 @@ Il faut Node.js 22.13 ou plus récent, ou Docker. **Aucune dépendance npm.**
 ```sh
 git clone https://github.com/hearthold-app/hearthold && cd hearthold
 node src/cli.mjs serve --http --demo
-# → affiche un jeton d'accès de démo ; serveur MCP sur http://127.0.0.1:8765/mcp
+# → ouvrez http://127.0.0.1:8765/home/ : la semaine, les échéances et le budget du foyer
+# → pour votre assistant IA : le jeton affiché, et le serveur MCP sur http://127.0.0.1:8765/mcp
 ```
 
 ou avec Docker :

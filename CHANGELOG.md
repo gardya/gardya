@@ -5,6 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ## [Unreleased]
 
 ### Ajouté
+- Démo : `serve --http --demo` ouvre aussi l'écran du foyer dans le navigateur (`/home/`), avec une famille inventée : plus besoin d'un assistant IA pour voir à quoi sert Hearthold.
 - Box : **Claude Desktop en trois gestes** : télécharger `hearthold.mcpb` sur la page d'accueil, double-cliquer, coller le jeton. Ni Docker ni certificat à installer. Le fichier ne contient pas le jeton et ne parle qu'à cette box ([docs/clients.md](docs/clients.md)).
 - Guide « Avant de commencer », d'un vieux PC à une machine prête pour la box, sans rien savoir de Linux ([français](docs/avant-de-commencer.md), [anglais](docs/avant-de-commencer.en.md)).
 - Écran d'accueil : ajouter un papier dans Paperless depuis un téléphone (photo, fichier, « Partager » d'Android). Éteint par défaut, autorisé téléphone par téléphone, avec un compte Paperless à part ; l'IA reste en lecture seule (docs/accueil.md). Sur la box : `sudo box devices add --deposit`.
