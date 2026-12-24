@@ -49,6 +49,7 @@ events=$(curl -fsS "${CA[@]}" -H "Authorization: Bearer $(cat "$T/secrets/hearth
 echo "$events" | grep -q 'Upgrade e2e' || fail "Hearthold does not see the event: $events"
 [ "$(sed -n 's/^COMPOSE_PROFILES=//p' "$BOX/.env")" = "$OLD_APPS" ] || fail "applications added or removed without being asked"
 st=$(box status 2>&1 || true); echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
+[ -z "$(find "$BOX/hearthold" ! -user root)" ] || fail "hearthold/ still belongs to another account"
 ok "upgraded: papers, calendar, accounts, passwords, certificate and applications are the same"
 
 # The first real « box update » can now find the releases.

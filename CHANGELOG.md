@@ -4,6 +4,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.9.0-alpha.1] - 2026-12-24
+
+La box garde aussi les photos et les mots de passe, bloque les pubs si on le demande, se met à jour en une commande et se sauvegarde chaque nuit une fois la destination choisie.
+
+**Depuis la 0.8 :** cette fois encore, relancez `install.sh` à la main (docs/box.md, « Mettre à jour »). Ensuite, `sudo box update` suffit.
+
 ### Ajouté
 - Box : **photos (Immich)**, avec le compte du foyer et une clé en lecture seule pour Hearthold créés d'office (`box secrets show photos`). Installé par défaut sur les machines de 8 Go ou plus ; une box existante ne le reçoit que si on le demande (`--apps`). Voir docs/box.md.
 - Box : `sudo box update` installe la dernière version publiée, après vérification de sa signature. Si une application ne redevient pas saine, l'ancienne version revient avec ses données d'avant ; une mise à jour coupée (panne de courant) est remise en ordre au lancement suivant (docs/box.md).
@@ -11,7 +17,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : `sudo box backup setup` choisit un dossier (disque USB, NAS monté) ou un stockage distant, puis la box se sauvegarde chaque nuit, chiffrée, sans s'arrêter (restic). `sudo box restore` remet une sauvegarde en place, sur la même box ou sur une nouvelle ; ce que la box contenait est mis de côté. Sur une machine à une autre adresse, les liens donnés par l'assistant suivent (docs/box.md).
 - Box : **blocage des pubs (AdGuard Home)**, seulement si demandé (`--apps …,adguard`). Réglé pour un foyer : réseau local seulement, un jour d'historique au lieu de 90, serveur DNS européen avec un secours. Rien ne change à la maison tant que la box internet ne l'utilise pas comme DNS.
 
+### Sécurité
+- Box : le dossier `/opt/hearthold-box/hearthold` appartient maintenant à root seul. Depuis la 0.6, il appartenait au compte de numéro 1000 (souvent le premier créé sur la machine), qui pouvait y placer un lien et faire écraser un fichier du système au prochain `install.sh`. Il fallait déjà un compte sur la machine ; rien n'était possible par le réseau. Relancer `install.sh` en 0.9 corrige une box existante.
+- Box : `box restore` prépare tout dans un dossier fermé aux autres comptes avant de le mettre en place, pour la même raison.
+
 ### Corrigé
+- Box : à la première installation, une base de données pouvait être annoncée prête juste avant de redémarrer, et l'application démarrer sans elle.
 - Box : après une mise à jour coupée, `box update` refuse de remettre en ordre une box dont le disque de données n'est pas monté (elle repartait vide).
 - Box : une machine de 3 Go n'est plus signalée comme trop petite (elle annonce un peu moins de 3 Go utilisables).
 - Box : quand l'adresse ou le domaine de la box change, les liens donnés par l'assistant suivent ; une adresse changée à la main dans `hearthold.json` est gardée.

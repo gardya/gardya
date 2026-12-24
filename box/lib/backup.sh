@@ -239,6 +239,27 @@ load_pg() { # SERVICE NAME: into a database just created, before its application
     | compose exec -T "$1" psql --username="$2" --dbname="$2" --single-transaction --set ON_ERROR_STOP=on --quiet > /dev/null
 }
 
+# Everything is prepared in .restore, closed to other accounts, then only renamed: in the folders of the applications, which
+# belong to their own accounts, root would follow a link put there meanwhile. File by file: the folders of the copy belong
+# to root, those of the applications must keep their owner.
+stage_sqlite() {
+  local f to
+  while IFS= read -r f; do
+    to="$FROM/data/$f"
+    [ "$(realpath -m -- "${to%/*}")" = "$(realpath -m -- "$FROM/data")/${f%/*}" ] && [ -d "${to%/*}" ] || return 1
+    cp -a --remove-destination -- "$FROM/data/.backup/sqlite/$f" "$to" || return 1
+  done < "$FROM/data/.backup/sqlite.list"
+}
+# Folders that the backup leaves out: empty again, with the owner and mode they have now.
+stage_folders() { # APP
+  local f
+  [ -d "$DATA_DIR/$1" ] || return 0
+  ( cd "$DATA_DIR/$1" && find . -mindepth 1 -maxdepth 1 -type d -print0 ) | while IFS= read -r -d '' f; do
+    if [ -e "$FROM/data/$1/$f" ] || [ -L "$FROM/data/$1/$f" ]; then continue; fi
+    mkdir "$FROM/data/$1/$f"; chown --reference="$DATA_DIR/$1/$f" "$FROM/data/$1/$f"; chmod --reference="$DATA_DIR/$1/$f" "$FROM/data/$1/$f"
+  done
+}
+
 STOPPED=0
 restore_notice() {
   local rc=$?
@@ -275,9 +296,11 @@ restore() {
   if [ -n "$BOX_VERSION" ] && [ -n "$BOX_VERSION_HERE" ] && newer "$BOX_VERSION" "$BOX_VERSION_HERE"; then
     die "this backup comes from version $BOX_VERSION, the box is in $BOX_VERSION_HERE: update the box first. Nothing was changed"
   fi
+  [ -z "$(find "$FROM/box" -type l | head -1)" ] || die "this backup holds links among the settings of the box, which never makes any: nothing was changed"
   for a in $APPS; do
     case " $installed " in *" $a "*) ;; *) die "the backup holds « $a », which is not installed: run install.sh --apps $(printf '%s' "${APPS#paperless }" | tr ' ' ',') first. Nothing was changed" ;; esac
   done
+  stage_sqlite || die "the databases of this backup do not fit its folders: nothing was changed"
   if [ "$yes" = 0 ]; then
     [ -t 0 ] || die "no terminal to ask: use --yes"
     printf 'The box goes back to this backup (%s papers). What it holds now is set aside in %s, not deleted. Type « restaurer » to go on: ' "$PAPERS" "$ASIDE"
@@ -290,17 +313,10 @@ restore() {
   mkdir -m 700 "$ASIDE" "$ASIDE/box"
   for d in $APPS hearthold caddy; do
     [ -d "$FROM/data/$d" ] || continue
+    stage_folders "$d"
     [ ! -e "$DATA_DIR/$d" ] || mv -T -- "$DATA_DIR/$d" "$ASIDE/$d"
     mv -T -- "$FROM/data/$d" "$DATA_DIR/$d"
-    # Folders that the backup leaves out: empty again, with the owner and mode they had.
-    if [ -d "$ASIDE/$d" ]; then
-      ( cd "$ASIDE/$d" && find . -mindepth 1 -maxdepth 1 -type d -print0 ) | while IFS= read -r -d '' f; do
-        [ -e "$DATA_DIR/$d/$f" ] || { mkdir "$DATA_DIR/$d/$f"; chown --reference="$ASIDE/$d/$f" "$DATA_DIR/$d/$f"; chmod --reference="$ASIDE/$d/$f" "$DATA_DIR/$d/$f"; }
-      done
-    fi
   done
-  # File by file: the folders of the copy belong to root, those of the applications must keep their owner.
-  while IFS= read -r f; do cp -a -- "$FROM/data/.backup/sqlite/$f" "$DATA_DIR/$f"; done < "$FROM/data/.backup/sqlite.list"
   # Accounts and keys go with the data. The settings of this machine (address, domain, versions) stay.
   for d in secrets radicale hearthold home; do
     [ -d "$FROM/box/$d" ] || continue
@@ -319,6 +335,7 @@ restore() {
     [ -e "$FROM/box/hearthold/written.json" ] || [ ! -e "$FROM/box/hearthold/extra.json" ] || cp -a -- "$FROM/box/hearthold/extra.json" "$FROM/box/hearthold/written.json"
     rm -f -- "$FROM/box/hearthold/extra.json"
     cp -a -- "$FROM/box/hearthold/." "$BOX_DIR/hearthold/"
+    chown -Rh root:root "$BOX_DIR/hearthold"   # see root_only in install.sh; up to 0.8 it belonged to the uid of Hearthold
   fi
   if [ -f "$FROM/box/home/hearthold-box-root.crt" ] && [ -f "$BOX_DIR/home/hearthold-box-root.crt" ]; then cp -a -- "$FROM/box/home/hearthold-box-root.crt" "$BOX_DIR/home/"; fi
   [ "$CAL_USER" = "$CAL_USER_HERE" ] || sed -i "s/^CAL_USER=.*/CAL_USER=$CAL_USER/" "$BOX_DIR/state.env"
@@ -326,7 +343,7 @@ restore() {
   say "Loading the databases"
   load_pg paperless-db paperless || die "the database of Paperless could not be loaded"
   if has immich; then load_pg immich-db immich || die "the database of Immich could not be loaded"; fi
-  compose run --rm --no-deps -T -v "$BOX_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
+  compose run --rm --no-deps -T --user 0:0 -v "$BOX_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
     -e BOX_WRITTEN=/out/written.json hearthold box-wire config < /dev/null || warn "the links given by the assistant may lead to the former address: run install.sh again to correct them"
   say "Starting the box"
   compose up -d --wait || die "an application does not start: see box logs"

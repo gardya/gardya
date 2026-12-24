@@ -45,7 +45,8 @@ services:
     volumes:
       - ${DATA_DIR}/paperless/db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U paperless -d paperless"]
+      # Over TCP: the temporary server of the very first start answers on the socket only, then stops.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U paperless -d paperless"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -233,7 +234,7 @@ services:
     volumes:
       - ${DATA_DIR}/immich/db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U immich -d immich"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U immich -d immich"]
       interval: 10s
       timeout: 5s
       retries: 20

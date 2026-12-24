@@ -47,7 +47,7 @@ node src/cli.mjs serve --http --demo   # prints a demo token; MCP on http://127.
 ```
 
 ```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.8.0-alpha.1 serve --http --demo
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 serve --http --demo
 ```
 
 The demo household deliberately contains a payslip, a bank statement, a medical letter, an ID card and recovery codes. Ask your AI for them: it will not get them. An English privacy profile is in `config/privacy.en.json`.
@@ -57,7 +57,7 @@ The demo household has three fictional members, Camille, Dominique and their chi
 ## Install
 
 1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, tags, custom fields) and its API token.
-2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see docs/installation.md, in French). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.8.0-alpha.1 token` makes tokens).
+2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see docs/installation.md, in French). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 token` makes tokens).
 3. **Adapt the privacy file to your own Paperless document types.** It is the list of what the AI may see. Check it with `hearthold check`.
 4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.md](docs/clients.md).
 
@@ -101,13 +101,25 @@ Phone calendar: subscribe to `https://your-host/calendar.ics?key=<HEARTHOLD_CALE
 
 Report a vulnerability: [SECURITY.md](SECURITY.md).
 
+## The box (preview)
+
+Nothing installed at home yet? The box puts Hearthold and the household apps on a Debian or Ubuntu machine, already connected to each other: papers, photos, calendars, budget, subscriptions, passwords. It answers the local network only, updates with one command, and backs itself up every night once you have chosen where.
+
+```sh
+git clone https://github.com/hearthold-app/hearthold && cd hearthold && sudo box/install.sh
+```
+
+This is a preview: keep your data somewhere else too. Requirements and details (in French): [docs/box.md](docs/box.md).
+
 ## Roadmap
 
 - **0.1–0.4** (released): Paperless, Wallos, deadlines and privacy rules; Actual Budget, Immich, CalDAV; household members; AI triage of new papers.
 - **0.5**: guided setup (`hearthold init`).
 - **0.6**: deadline notifications (ntfy, Discord, webhook); preview of the household box.
 - **0.7**: the box also installs calendars (Radicale), budget (Actual) and subscriptions (Wallos).
-- **Next**: a household box installed in one command (Hearthold plus the apps it connects), then packages for existing platforms.
+- **0.8**: phones set up with QR codes (`box pair`), the box notices a change of address and remembers its settings.
+- **0.9**: the box adds photos (Immich), passwords (Vaultwarden) and optional ad blocking (AdGuard Home); one-command updates (`box update`), encrypted nightly backups and restore (`box backup`, `box restore`). *(you are here)*
+- **Next**: packages for existing platforms, a security and privacy dashboard for the household.
 
 ## License
 
