@@ -87,6 +87,19 @@ export class Paperless {
     return d && this.normalize(m, d);
   }
 
+  /** The file itself, as Paperless serves it (the PDF with its text layer when there is one). For `hearthold dossier`, never for the AI. */
+  async download(id, max) {
+    const r = await this.fetch(new URL(`${this.api}/documents/${id}/download/`), { headers: { Authorization: 'Token ' + this.token }, redirect: 'error' });
+    if (!r.ok) throw new Error(`Paperless HTTP ${r.status} on the file of document ${id}`);
+    const parts = [];
+    let size = 0;
+    for await (const c of r.body ?? []) {
+      if ((size += c.length) > max) throw new Error(`document ${id} is larger than ${max >> 20} MB`);
+      parts.push(c);
+    }
+    return { data: Buffer.concat(parts), mime: String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() };
+  }
+
   /** Every document, without its content (for `hearthold member report`, never for the AI). */
   async inventory() {
     const m = await this.names();
