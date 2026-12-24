@@ -12,9 +12,11 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT=${2:-}; [ -n "$OUT" ] || { echo "--out FILE" >&2; exit 2; }; ASK=0; shift 2 ;;
     -h|--help) cat <<'EOT'
-box report [--out FILE]   what to join to a request for help: versions, memory, disk, state of the applications, number of
+box report [--out FILE | --share]
+                          what to join to a request for help: versions, memory, disk, state of the applications, number of
                           errors in their logs. No name, address, domain, password, paper title or line of a log.
                           It is shown first, then saved if you say so. Nothing is sent.
+                          --share: on a page of the box, for 5 minutes, with a button to copy it.
 EOT
       exit 0 ;;
     *) echo "box report [--out FILE]" >&2; exit 2 ;;

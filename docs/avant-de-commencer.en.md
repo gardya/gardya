@@ -69,7 +69,7 @@ If the connection is refused or never answers: check the address, that both mach
 
 ```sh
 sudo apt update
-sudo apt install -y curl git
+sudo apt install -y curl
 ```
 
 `sudo` means "as administrator" and asks for **your** password.

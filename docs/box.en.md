@@ -144,8 +144,8 @@ turns this off.
 
 `sudo box report` prepares a text to join to a request for help: versions, memory, disk, state of the applications and the **number** of
 errors in their logs. It holds no name, address, domain, password, paper title or line of a log. It is shown first, then saved if you
-say so; nothing is sent. If the installation failed before its end: `sudo hearthold/box/lib/report.sh`. To try the box and tell us what you
-think: [tester-la-box.md](tester-la-box.md).
+say so; nothing is sent. `sudo box report --share` puts it on a page of the box, for 5 minutes, with a button to copy it. If the installation
+fails, `get.sh` shows this report by itself. To try the box and tell us what you think: [tester-la-box.md](tester-la-box.md).
 
 ## Update
 

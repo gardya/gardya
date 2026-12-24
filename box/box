@@ -9,7 +9,7 @@ if [ "${1:-}" = update ]; then
   [ -f "$updater" ] || { echo "no box in $BOX_DIR (install it with install.sh)" >&2; exit 1; }
   export BOX_DIR; exec bash "$updater" "$@"
 fi
-if [ "${1:-}" = report ]; then shift; export BOX_DIR; exec bash "$BOX_DIR/lib/report.sh" "$@"; fi   # even when the box is broken
+if [ "${1:-}" = report ] && [ "${2:-}" != --share ]; then shift; export BOX_DIR; exec bash "$BOX_DIR/lib/report.sh" "$@"; fi   # even when the box is broken
 [ -f "$BOX_DIR/state.env" ] || { echo "no box in $BOX_DIR (install it with install.sh)" >&2; exit 1; }
 # shellcheck disable=SC1091
 . "$BOX_DIR/state.env"
@@ -22,7 +22,7 @@ box check                      what is wrong now, if anything (exit code 1)
 box alerts on | off | test     a message on your phone (ntfy, Discord) when something goes wrong
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
-box report                     what to join to a request for help: nothing about your household in it, nothing sent
+box report [--share]           what to join to a request for help: nothing about your household in it, nothing sent (--share: on a page, to copy it)
 box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
 box secrets share [APP…]       the same passwords on a page of the box, for 5 minutes: to copy them to a phone or a computer
 box pair [--iphone]            QR codes to set up a phone: home page, then calendars (DAVx5, or --iphone), on this terminal only
@@ -128,7 +128,7 @@ secrets_show() {
 
 # To another device without copying by hand: a page of the box, in memory, for 5 minutes, at an address nobody can guess.
 secrets_share() {
-  local a r names=("$@") page=() kept=0 code
+  local a r names=("$@") page=() kept=0
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box secrets share" >&2; exit 1; }
   [ $# -gt 0 ] || names=(paperless agenda budget subscriptions photos dns)   # neither the token of the AI nor the backups, unless named
   for a in "${names[@]}"; do case " $SECRETS_KNOWN " in *" $a "*) ;; *) echo "unknown name « $a » (among: $SECRETS_KNOWN)" >&2; exit 2 ;; esac; done
@@ -139,26 +139,61 @@ secrets_share() {
     page+=("$(printf '%s\n' "${r[0]}" "${r[1]}" "${r[2]}" "$(cat "${r[3]}")")"); kept=$((kept + 1))
   done
   [ "$kept" -gt 0 ] || { echo "no password to share" >&2; exit 1; }
-  code=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' < /dev/urandom 2>/dev/null | head -c 12 || true)   # typed by hand on a computer: no 0/o, 1/l/i
-  [ "${#code}" = 12 ] || { echo "no random numbers on this machine" >&2; exit 1; }
-  brief_at "/srv/pair/$code"
-  printf '%s\n' "${page[@]}" | secrets_page | brief index.html || exit 1
-  printf 'On the home network, scan this code or open this address:\n\n  %s/pair/%s/\n\n' "${URL_HOME%/}" "$code"
-  printf '%s/pair/%s/' "${URL_HOME%/}" "$code" | qr
+  printf '%s\n' "${page[@]}" | secrets_page | open_page
   printf '\nThis page shows the passwords to whoever has its address, for 5 minutes. Save them in your password manager.\nEnter to close it now: '
   read -r -t 290 _ || true
   printf '\nThe page is closed.\n'
 }
-secrets_page() { # lines of secret_of, with the password itself, four by four
-  local t u n p fr=0 w
-  [ "$(env_of BOX_LANG)" != fr ] || fr=1
-  tr_() { if [ "$fr" = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
-  html() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
+# The report, on a page with a button to copy it: no file to fetch from this machine. Shown here first.
+report_share() {
+  [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box report --share" >&2; exit 1; }
+  local text
+  text=$(bash "$BOX_DIR/lib/report.sh" </dev/null) || exit 1
+  printf '%s\n\n' "$text"
+  printf '%s\n' "$text" | report_page | open_page
+  printf '\nNothing has been sent. Read the report, copy it, then paste it in your request for help.\nThe page closes in 5 minutes. Enter to close it now: '
+  read -r -t 290 _ || true
+  printf '\nThe page is closed.\n'
+}
+# A page from the standard input, at an address nobody can guess, shown on this terminal.
+open_page() {
+  local code
+  code=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' < /dev/urandom 2>/dev/null | head -c 12 || true)   # typed by hand on a computer: no 0/o, 1/l/i
+  [ "${#code}" = 12 ] || { echo "no random numbers on this machine" >&2; exit 1; }
+  brief_at "/srv/pair/$code"
+  brief index.html || exit 1
+  printf 'On the home network, scan this code or open this address:\n\n  %s/pair/%s/\n\n' "${URL_HOME%/}" "$code"
+  printf '%s/pair/%s/' "${URL_HOME%/}" "$code" | qr
+}
+tr_() { if [ "$(env_of BOX_LANG)" = fr ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+html() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
+page_head() { # TITLE
   cat <<EOT
 <!doctype html><html lang="$(tr_ fr en)"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hearthold</title>
 <style>body{font:1.05rem/1.5 system-ui,sans-serif;max-width:34rem;margin:1.5rem auto;padding:0 1rem;color-scheme:light dark}h2{margin:1.6rem 0 .2rem;font-size:1.15rem}
-p{margin:.3rem 0}code{font-size:1rem;overflow-wrap:anywhere;user-select:all}button{font:inherit;padding:.35rem .9rem;margin-left:.5rem}</style>
-<h1>$(tr_ "Mots de passe de la box" "Passwords of the box")</h1>
+p{margin:.3rem 0}code{font-size:1rem;overflow-wrap:anywhere;user-select:all}button{font:inherit;padding:.35rem .9rem;margin-left:.5rem}pre{overflow-x:auto;font-size:.8rem;border:1px solid;padding:.6rem}</style>
+<h1>$(html "$1")</h1>
+EOT
+}
+page_copy() { # the buttons copy what is just before them
+  cat <<EOT
+<script>for (const b of document.querySelectorAll('button')) b.onclick = async () => {
+  const c = b.previousElementSibling;
+  try { await navigator.clipboard.writeText(c.textContent); b.textContent = '$(tr_ "Copié" "Copied")'; } catch { getSelection().selectAllChildren(c); }
+};</script></html>
+EOT
+}
+report_page() { # the report, from the standard input
+  page_head "$(tr_ "Rapport de la box" "Report of the box")"
+  printf '<p>%s</p>\n<pre>%s</pre><button>%s</button>\n' \
+    "$(tr_ "Rien n'a été envoyé. Relisez ce texte, copiez-le, puis collez-le dans votre demande d'aide." "Nothing has been sent. Read this text, copy it, then paste it in your request for help.")" \
+    "$(html "$(cat)")" "$(tr_ Copier Copy)"
+  page_copy
+}
+secrets_page() { # lines of secret_of, with the password itself, four by four
+  local t u n p w
+  page_head "$(tr_ "Mots de passe de la box" "Passwords of the box")"
+  cat <<EOT
 <p>$(tr_ "Cette page se ferme d'elle-même en 5 minutes. Enregistrez-les dans votre gestionnaire de mots de passe." "This page closes by itself in 5 minutes. Save them in your password manager.")</p>
 EOT
   while IFS= read -r t && IFS= read -r u && IFS= read -r n && IFS= read -r p; do
@@ -166,12 +201,7 @@ EOT
     [ -z "$u" ] || printf '<p><a href="%s" target="_blank" rel="noreferrer">%s</a></p>\n' "$(html "$u")" "$(html "$u")"
     for w in "$n" "$p"; do [ -z "$w" ] || printf '<p><code>%s</code><button>%s</button></p>\n' "$(html "$w")" "$(tr_ Copier Copy)"; done
   done
-  cat <<EOT
-<script>for (const b of document.querySelectorAll('button')) b.onclick = async () => {
-  const c = b.previousElementSibling;
-  try { await navigator.clipboard.writeText(c.textContent); b.textContent = '$(tr_ "Copié" "Copied")'; } catch { getSelection().selectAllChildren(c); }
-};</script></html>
-EOT
+  page_copy
 }
 # A folder in the memory of Caddy, taken away after 5 minutes whatever happens here, and as soon as this command ends.
 brief_at() {
@@ -377,6 +407,7 @@ case "${1:-}" in
   down) not_updating; warn_dns; compose down; touch "$BOX_DIR/stopped" ;;    # wanted: nothing to tell about
   logs) shift; compose logs --tail 100 "$@" ;;
   secrets) case "${2:-}" in show) secrets_show "${3:-}" ;; share) shift 2; secrets_share "$@" ;; *) usage >&2; exit 2 ;; esac ;;
+  report) report_share ;;
   pair) shift; pair "$@" ;;
   devices) shift; devices "$@" ;;
   invite) shift; invite "$@" ;;

@@ -69,7 +69,7 @@ Si la connexion est refusée ou n'aboutit pas : vérifiez l'adresse, que les deu
 
 ```sh
 sudo apt update
-sudo apt install -y curl git
+sudo apt install -y curl
 ```
 
 `sudo` veut dire « en tant qu'administrateur » et demande **votre** mot de passe.

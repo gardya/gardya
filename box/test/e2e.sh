@@ -254,6 +254,14 @@ for w in "$IP" e2e-facture Rendez-vous famille "$DATA_DIR" "$ADMIN" "$TOKEN" "$R
   if grep -qiF -- "$w" <<< "$rep"; then fail "box report holds something private (word of ${#w} letters)"; fi
 done
 ok "box report: the state of the box, nothing of the household"
+mkfifo "$OUT.in"; box report --share <"$OUT.in" >"$OUT" 2>&1 & SHARE=$!
+exec 9>"$OUT.in"   # held open: the page stays until Enter
+P=""; for _ in $(seq 90); do P=$(docker exec "$CADDY" find /srv/pair -name index.html -size +0 | head -n 1); [ -n "$P" ] && break; kill -0 "$SHARE" 2>/dev/null || break; sleep 1; done
+[ -n "$P" ] || { cat "$OUT"; fail "box report --share makes no page"; }
+curl -fsS "${CA[@]}" "https://$IP/pair/$(basename "$(dirname "$P")")/" | grep -Eq '^hearthold +running +healthy ' || fail "the page of the report does not hold it"
+echo >&9; exec 9>&-; rm -f "$OUT.in"
+wait "$SHARE" || fail "box report --share"
+ok "box report --share: the report on a page, to copy it"
 
 # The household's screen: a phone is connected with a one-time code, then cut off.
 HOME_URL="https://$IP:8444/home"; JAR=$(mktemp); OUT=$(mktemp)

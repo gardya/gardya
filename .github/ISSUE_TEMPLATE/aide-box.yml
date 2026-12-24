@@ -30,8 +30,8 @@ body:
     attributes:
       label: "`sudo box report`"
       description: |
-        Collez le texte affiché, après l'avoir relu. Si l'installation a échoué : `sudo hearthold/box/lib/report.sh`.
-        Paste the text shown, after reading it. If the installation failed: `sudo hearthold/box/lib/report.sh`.
+        Collez le texte affiché, après l'avoir relu (`sudo box report --share` : sur une page, avec un bouton pour copier). Si l'installation a échoué, elle l'a affiché à la fin.
+        Paste the text shown, after reading it (`sudo box report --share`: on a page, with a button to copy). If the installation failed, it showed it at the end.
       render: text
     validations: { required: true }
   - type: checkboxes

@@ -100,7 +100,7 @@ Ces noms doivent pointer vers la box, et le port 80 doit être joignable depuis 
 certificats** (et à rediriger vers HTTPS). Les applications restent limitées au réseau local, sauf avec `--public`.
 N'ouvrez pas le port 443 si vous n'avez pas choisi `--public` : il ne servirait à rien.
 
-Une box déjà installée peut passer à un domaine : `sudo ./install.sh --domain maison.example.org`. Les données, les comptes, les
+Une box déjà installée peut passer à un domaine : `sudo box setup --domain maison.example.org`. Les données, les comptes, les
 mots de passe et les liens donnés par l'assistant suivent. Restent à changer, sur chaque appareil, les adresses déjà
 enregistrées (applications, agendas : `box pair` redonne les QR codes) et celle de Hearthold dans votre assistant IA. Le
 certificat de la box installé sur les téléphones ne sert plus, mais gardez-le si vous pensez revenir en arrière
@@ -140,8 +140,9 @@ marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). El
 
 `sudo box report` prépare un texte à joindre à une demande d'aide : versions, mémoire, disque, état des applications et **nombre**
 d'erreurs dans leurs journaux. Il ne contient ni nom, ni adresse, ni domaine, ni mot de passe, ni titre de papier, ni ligne de
-journal. Il s'affiche d'abord, puis s'enregistre si vous le voulez ; rien n'est envoyé. Si l'installation a échoué avant la fin :
-`sudo hearthold/box/lib/report.sh`. Pour essayer la box et donner votre avis : [tester-la-box.md](tester-la-box.md).
+journal. Il s'affiche d'abord, puis s'enregistre si vous le voulez ; rien n'est envoyé. `sudo box report --share`
+le met sur une page de la box, pendant 5 minutes, avec un bouton pour le copier. Si l'installation échoue, `get.sh` affiche ce
+rapport tout seul. Pour essayer la box et donner votre avis : [tester-la-box.md](tester-la-box.md).
 ### La semaine sur le téléphone
 
 `box devices add` affiche un QR code : le téléphone qui le scanne voit les rendez-vous des 7 jours et les échéances des 30 jours, sans

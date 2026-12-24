@@ -44,6 +44,11 @@ main() {
   tar -xzf "$TMP/archive" -C "$TMP" --no-same-owner
   # The installer keeps a copy of itself with the box: nothing is left here. Its questions need the terminal.
   if [ ! -t 0 ] && { : < /dev/tty; } 2>/dev/null; then bash "$TMP/$name/install.sh" "$@" < /dev/tty || rc=$?; else bash "$TMP/$name/install.sh" "$@" || rc=$?; fi
+  if [ "$rc" = 1 ] && [ -f "$TMP/$name/lib/report.sh" ]; then   # these files go away: the report is made now
+    printf '\nThe installation stopped. If you ask for help, copy the message above and this report (nothing has been sent):\n\n' >&2
+    bash "$TMP/$name/lib/report.sh" </dev/null >&2 || true
+    printf '\nAsk for help: https://github.com/%s/issues/new?template=aide-box.yml\n' "$REPO" >&2
+  fi
   exit "$rc"
 }
 main "$@"
