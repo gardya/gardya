@@ -129,9 +129,7 @@ test('zip writer: accents, several entries, an empty one, read back by an indepe
   const buf = fs.readFileSync(file);
   assert.deepEqual(zipEntries(buf), ['01 - Pièce.txt', 'vide', 'gros.bin']);
   assert.deepEqual(zipRead(buf, 'gros.bin'), big);
-  let out;
-  try { out = execFileSync('unzip', ['-t', file], { encoding: 'utf8' }); } catch (e) { if (e.code === 'ENOENT') return t.skip('unzip not installed'); throw e; }
-  assert.match(out, /No errors detected/);
+  try { execFileSync('unzip', ['-t', file], { stdio: 'pipe' }); } catch (e) { if (e.code === 'ENOENT') return t.skip('unzip not installed'); throw e; }
 });
 
 test('dossier: lists of the household, validated', () => {
