@@ -1,0 +1,43 @@
+name: Aide pour la box / Help with the box
+description: L'installation ou une application de la box ne marche pas / The box or one of its applications does not work
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **Cette page est publique.** Ne collez ni mot de passe, ni adresse, ni nom, ni titre de papier, ni journal brut.
+        ⚠️ **This page is public.** No password, address, name, paper title or raw log.
+  - type: textarea
+    id: what
+    attributes:
+      label: Ce que vous faisiez, et ce qui s'est passé / What you were doing, and what happened
+      description: Copiez le message affiché, sans vos données. / Copy the message shown, without your data.
+    validations: { required: true }
+  - type: dropdown
+    id: when
+    attributes:
+      label: À quel moment / When
+      options:
+        - Pendant l'installation / During the installation
+        - Pendant une mise à jour / During an update
+        - En reliant un téléphone ou un ordinateur / Connecting a phone or a computer
+        - En utilisant une application / Using an application
+        - Sauvegarde ou restauration / Backup or restoration
+        - Autre / Other
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes:
+      label: "`sudo box report`"
+      description: |
+        Collez le texte affiché, après l'avoir relu. Si l'installation a échoué : `sudo hearthold/box/lib/report.sh`.
+        Paste the text shown, after reading it. If the installation failed: `sudo hearthold/box/lib/report.sh`.
+      render: text
+    validations: { required: true }
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Vie privée / Privacy
+      options:
+        - label: J'ai relu ce message, il ne contient rien de privé. / I have read this message again, it holds nothing private.
+          required: true

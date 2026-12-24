@@ -229,6 +229,16 @@ code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "$PURL"); [ "$code" = 4
 [ -z "$(find "$BOX" "$DATA_DIR" -name "*.mobileconfig")" ] || fail "the profile was written on the disk"
 ok "box pair --iphone: calendar profile offered for the time of the command only"
 
+# What to join to a request for help: useful, and nothing of this household in it.
+rep=$(box report </dev/null) || fail "box report"
+printf '%s\n' "$rep"
+grep -Eq '^hearthold +running +healthy ' <<< "$rep" || fail "box report does not show the applications"
+grep -Eq '^paperless-db +running +healthy +0 +0 +no +17 +[0-9]' <<< "$rep" || fail "box report does not show a version, or the errors in the logs"
+for w in "$IP" e2e-facture Rendez-vous famille "$DATA_DIR" "$ADMIN" "$TOKEN" "$RO" "$CALPW"; do
+  if grep -qiF -- "$w" <<< "$rep"; then fail "box report holds something private (word of ${#w} letters)"; fi
+done
+ok "box report: the state of the box, nothing of the household"
+
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
 echo "$st" | grep -q 'no longer an address' && fail "box status: false alarm on the address: $st"

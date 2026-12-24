@@ -9,6 +9,7 @@ if [ "${1:-}" = update ]; then
   [ -f "$updater" ] || { echo "no box in $BOX_DIR (install it with install.sh)" >&2; exit 1; }
   export BOX_DIR; exec bash "$updater" "$@"
 fi
+if [ "${1:-}" = report ]; then shift; export BOX_DIR; exec bash "$BOX_DIR/lib/report.sh" "$@"; fi   # even when the box is broken
 [ -f "$BOX_DIR/state.env" ] || { echo "no box in $BOX_DIR (install it with install.sh)" >&2; exit 1; }
 # shellcheck disable=SC1091
 . "$BOX_DIR/state.env"
@@ -21,6 +22,7 @@ box check                      what is wrong now, if anything (exit code 1)
 box alerts on | off | test     a message on your phone (ntfy, Discord) when something goes wrong
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
+box report                     what to join to a request for help: nothing about your household in it, nothing sent
 box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
 box pair [--iphone]            QR codes to set up a phone: home page, then calendars (DAVx5, or --iphone), on this terminal only
 box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
