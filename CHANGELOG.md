@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+
+- `sudo box backup setup` montre les disques branchés et s'occupe du reste : ouvrir le disque choisi à chaque démarrage, préparer un disque neuf après confirmation. Un disque débranché puis rebranché sert de nouveau tout seul.
+
 ## [0.10.1-alpha.1] - 2026-12-24
 
 Une version de correction. **Pour l'installer :** `sudo box update`.

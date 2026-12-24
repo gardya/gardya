@@ -213,7 +213,11 @@ entière s'arrête, elle ne peut plus prévenir : il faudrait qu'une autre la su
 
 ## Sauvegarder et restaurer
 
-`sudo box backup setup --to /mnt/disque-usb/hearthold` choisit un dossier sur **un autre disque** : disque USB ou NAS déjà monté.
+Branchez un disque USB, puis tapez `sudo box backup setup` : la commande montre les disques branchés et demande lequel utiliser.
+Vos fichiers déjà présents sur ce disque restent. Un disque neuf et vide est préparé après votre confirmation ; le disque du
+système n'est jamais proposé. Le disque choisi s'ouvre ensuite tout seul à chaque démarrage.
+
+Pour un NAS déjà monté, donnez son dossier : `sudo box backup setup --to /mnt/nas/hearthold`.
 Pour un stockage distant, donnez son adresse au format de [restic](https://restic.readthedocs.io/) et ses clés dans un fichier :
 `sudo box backup setup --repo s3:https://… --env-file cles.env`.
 
@@ -234,7 +238,7 @@ aucun disque monté à l'intérieur du dossier de données.
 **Machine perdue ?** Installez la box sur une nouvelle machine, avec les mêmes applications et une version au moins aussi récente, puis :
 
 ```sh
-sudo box backup setup --to /mnt/disque-usb/hearthold    # le mot de passe noté est demandé
+sudo box backup setup    # choisissez le disque des sauvegardes ; le mot de passe noté est demandé
 sudo box restore
 ```
 

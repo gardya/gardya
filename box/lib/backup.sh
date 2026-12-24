@@ -7,13 +7,15 @@
 set -euo pipefail
 umask 077   # not enough alone: rights inherited from a folder (default ACL) win over it, so what is private also gets its mode
 BOX_DIR=${BOX_DIR:-/opt/hearthold-box}
-CONF="$BOX_DIR/backup.env"            # BACKUP_REPO (and BACKUP_LOCAL=1 for a folder); an address may hold a password (rest:https://user:…)
+CONF="$BOX_DIR/backup.env"            # BACKUP_REPO (and BACKUP_LOCAL=1 for a folder, BACKUP_MOUNT its disk); an address may hold a password (rest:https://user:…)
 LAST="$BOX_DIR/backup.last"           # date of the last backup that worked, seconds
 CHECKED="$BOX_DIR/backup.checked"     # same, for the weekly check
 UNIT=/etc/systemd/system/hearthold-box-backup
 
 # shellcheck source=box/lib/i18n.sh
 . "${BASH_SOURCE[0]%/*}/i18n.sh"; load_lang "$(sed -n 's/^BOX_LANG=//p' "$BOX_DIR/state.env" 2>/dev/null || true)"
+# shellcheck source=box/lib/disk.sh
+. "${BASH_SOURCE[0]%/*}/disk.sh"
 compose() { docker compose --project-directory "$BOX_DIR" -f "$BOX_DIR/compose.yaml" --env-file "$BOX_DIR/.env" "$@"; }
 pin() { awk -v n="$1" '$1 == n {print $2}' "$BOX_DIR/versions.lock"; }
 setting() { sed -n "s/^$1=//p" "$BOX_DIR/.env" | head -n 1; }
@@ -57,6 +59,7 @@ load_conf() {
 }
 # The repository must be the one made by « setup »: never made again here, or an unplugged disk would fill the system one.
 open_repo() {
+  mount_again
   if [ "${BACKUP_LOCAL:-}" = 1 ] && [ ! -f "$BACKUP_REPO/config" ]; then die 'no backup in %s: is the disk plugged in and mounted?' "$BACKUP_REPO"; fi
   restic cat config --no-lock >/dev/null || die 'the backup in %s cannot be opened (storage out of reach, or wrong password)' "$BACKUP_REPO"
 }
@@ -71,19 +74,23 @@ own_repo() {
 
 # ---------------------------------------------------------------- setup
 setup() {
-  local to="" repo="" env="" pwfile="" yes=0 a rc pw="$BOX_DIR/secrets/backup_password"
+  local to="" repo="" env="" pwfile="" yes=0 a rc disk="" PLACE="" pw="$BOX_DIR/secrets/backup_password"
   while [ $# -gt 0 ]; do
     case "$1" in
-      --to) to=${2:?}; shift ;; --repo) repo=${2:?}; shift ;; --env-file) env=${2:?}; shift ;;
+      --to) to=${2:?}; shift ;; --disk) disk=${2:?}; shift ;; --repo) repo=${2:?}; shift ;; --env-file) env=${2:?}; shift ;;
       --password-file) pwfile=${2:?}; shift ;; --yes) yes=1 ;;
       *) die 'unknown option: %s (see box backup --help)' "$1" ;;
     esac
     shift
   done
   take_lock; data_there
-  if [ -z "$to$repo" ]; then
+  if [ -n "$disk" ]; then   # one that « setup » would offer, by its name: /dev/sdb1
+    a=$(find_disks | awk -F "$DISK_SEP" -v d="$disk" '$2 == d && $1 != "no"' | head -n 1)
+    [ -n "$a" ] || die '--disk: %s is not a disk that can be used here (see box backup setup without options)' "$disk"
+    use_disk "$a"; to=$PLACE
+  elif [ -z "$to$repo" ]; then
     [ -t 0 ] || die 'give the destination: --to FOLDER, or --repo ADDRESS'
-    read -r -p "$(t "Folder for the backups, on another disk (for example /mnt/usb/hearthold): ")" to || to=""
+    choose_disk; to=$PLACE
   fi
   if [ -n "$to" ]; then
     case "$to" in /*[!/]*) ;; *) die '--to: an absolute path is expected' ;; esac
@@ -95,9 +102,11 @@ setup() {
     [ -f "$to/config" ] || [ -z "$(ls -A "$to")" ] || die '%s already holds other files: choose an empty folder' "$to"
     [ "$(stat -c %d "$to")" != "$(stat -c %d "$DATA_DIR")" ] || warn '%s is on the same disk as the data: it does not protect from a disk failure or a theft' "$to"
     BACKUP_REPO=$to BACKUP_LOCAL=1
+    BACKUP_MOUNT=$(findmnt -no TARGET -T "$to" 2>/dev/null) || true
+    if [ "$BACKUP_MOUNT" = / ] || ! findmnt -snro TARGET -M "$BACKUP_MOUNT" >/dev/null 2>&1; then BACKUP_MOUNT=""; fi   # only one that « mount » can open again
   else
     case "$repo" in s3:*|rest:https://*|b2:*|azure:*|gs:*) ;; *) die '--repo: an address of restic is expected (s3:…, rest:https://…, b2:…, azure:…)' ;; esac
-    BACKUP_REPO=$repo BACKUP_LOCAL=0
+    BACKUP_REPO=$repo BACKUP_LOCAL=0 BACKUP_MOUNT=""
   fi
   # Tried first, kept only once the storage is open: a typing error must not break backups that work.
   NEW=.new
@@ -123,7 +132,7 @@ setup() {
   [ ! -f "$BOX_DIR/secrets/backup_env.new" ] || mv -- "$BOX_DIR/secrets/backup_env.new" "$BOX_DIR/secrets/backup_env"
   NEW=""
   install -m 600 /dev/null "$CONF"
-  printf 'BACKUP_REPO=%q\nBACKUP_LOCAL=%q\n' "$BACKUP_REPO" "$BACKUP_LOCAL" > "$CONF"
+  printf 'BACKUP_REPO=%q\nBACKUP_LOCAL=%q\nBACKUP_MOUNT=%q\n' "$BACKUP_REPO" "$BACKUP_LOCAL" "$BACKUP_MOUNT" > "$CONF"
   say 'Password of the backups: %s' "$(cat "$pw")"
   say 'WRITE IT DOWN OUTSIDE THE BOX (paper, phone): without it, nobody can read the backups, not even you.'
   if [ "$yes" = 0 ] && [ -t 0 ]; then
@@ -361,8 +370,9 @@ restore() {
 usage() {
   if [ "$MSG_LANG" = fr ]; then cat <<'EOF'
 box backup                     sauvegarde maintenant (chaque nuit toute seule, une fois réglée)
-box backup setup               choisir où vont les sauvegardes, et les démarrer
-    --to FOLDER                un dossier sur un autre disque (USB, NAS déjà monté)
+box backup setup               choisir où vont les sauvegardes, et les démarrer ; montre les disques branchés
+    --disk DEVICE              un de ces disques, par son nom (/dev/sdb1)
+    --to FOLDER                un dossier sur un autre disque (NAS déjà monté)
     --repo ADDRESS             un stockage distant, écrit comme pour restic (s3:…, rest:https://…, b2:…, azure:…)
     --env-file FILE            clés du stockage distant (AWS_ACCESS_KEY_ID=…), gardées dans les secrets de la box
     --password-file FILE       mot de passe de sauvegardes qui existent déjà
@@ -374,8 +384,9 @@ box restore                    remet la dernière sauvegarde ; ce que la box con
 EOF
   else cat <<'EOF'
 box backup                     back up now (every night by itself, once set up)
-box backup setup               choose where backups go, and start them
-    --to FOLDER                a folder on another disk (USB, NAS already mounted)
+box backup setup               choose where backups go, and start them; shows the disks plugged in
+    --disk DEVICE              one of these disks, by its name (/dev/sdb1)
+    --to FOLDER                a folder on another disk (NAS already mounted)
     --repo ADDRESS             a remote storage, as restic names it (s3:…, rest:https://…, b2:…, azure:…)
     --env-file FILE            keys of the remote storage (AWS_ACCESS_KEY_ID=…), kept in the secrets of the box
     --password-file FILE       password of backups that exist already

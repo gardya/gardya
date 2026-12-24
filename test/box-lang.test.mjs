@@ -42,7 +42,7 @@ test('messages of the box: the check sees what is forgotten', () => {
 
 const SCRIPTS = ['install.sh', 'box', ...fs.readdirSync(path.join(box, 'lib')).filter((f) => f.endsWith('.sh') && !['i18n.sh', 'fr.sh'].includes(f)).map((f) => `lib/${f}`)];
 test('messages of the box: all in French', { skip: !fs.existsSync(path.join(box, 'lib/fr.sh')) }, () => {
-  const translated = SCRIPTS.filter((f) => /^\s*\. .*i18n\.sh/m.test(read(f)));
+  const translated = SCRIPTS.filter((f) => f === 'lib/disk.sh' || /^\s*\. .*i18n\.sh/m.test(read(f))); // disk.sh: sourced by backup.sh
   assert.deepEqual(check(Object.fromEntries(translated.map((f) => [f, read(f)])), fs.existsSync(path.join(box, 'lib/fr.sh')) ? read('lib/fr.sh') : ''), []);
 });
 

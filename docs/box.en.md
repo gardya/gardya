@@ -204,7 +204,11 @@ longer tell you: another machine would have to watch it.
 
 ## Back up and restore
 
-`sudo box backup setup --to /mnt/usb-disk/hearthold` chooses a folder on **another disk**: a USB disk, or a NAS already mounted.
+Plug in a USB disk, then type `sudo box backup setup`: it shows the disks plugged in and asks which one to use.
+The files already on that disk stay. A new, empty disk is prepared after you confirm; the disk of the system is never offered.
+The chosen disk then opens by itself at each start.
+
+For a NAS already mounted, give its folder: `sudo box backup setup --to /mnt/nas/hearthold`.
 For remote storage, give its address in the format of [restic](https://restic.readthedocs.io/) and its keys in a file:
 `sudo box backup setup --repo s3:https://… --env-file keys.env`.
 
@@ -226,7 +230,7 @@ data folder.
 **Machine lost?** Install the box on a new machine, with the same applications and a version at least as recent, then:
 
 ```sh
-sudo box backup setup --to /mnt/usb-disk/hearthold    # asks for the password you wrote down
+sudo box backup setup    # choose the disk of the backups; it asks for the password you wrote down
 sudo box restore
 ```
 
