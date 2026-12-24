@@ -29,18 +29,16 @@ curl -fsS "${CA[@]}" "https://$IP/" | grep -q 'Paperless' || fail "home page"
 curl -fsS "${CA[@]}" -o /dev/null "https://$IP/hearthold-box-root.crt" || fail "root certificate on the home page"
 ok "home page and certificate"
 
-if [ "$IMAGE" != release ]; then  # the image pinned until the next release does not do it yet
-  # The extension for Claude Desktop, as downloaded: its bridge reaches this box with the box's certificate and the token.
-  EXT=$(mktemp -d); curl -fsS "${CA[@]}" -o "$EXT/h.mcpb" "https://$IP/hearthold.mcpb" || fail "Claude Desktop extension on the home page"
-  python3 -m zipfile -e "$EXT/h.mcpb" "$EXT/x"
-  grep -rqF -- "$(cat "$BOX/secrets/hearthold_token")" "$EXT/x" && fail "the Claude Desktop extension holds the token"
-  chmod -R a+rX "$EXT"
-  printf '%s' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | docker run --rm -i --network host -v "$EXT/x:/x:ro" --entrypoint node \
-    -e HEARTHOLD_TOKEN="$(cat "$BOX/secrets/hearthold_token")" "$IMAGE" /x/server/index.js \
-    | grep -q search_documents || fail "Claude Desktop extension: no answer from the box"
-  rm -rf -- "$EXT"
-  ok "Claude Desktop extension: reaches the box, without the token inside"
-fi
+# The extension for Claude Desktop, as downloaded: its bridge reaches this box with the box's certificate and the token.
+EXT=$(mktemp -d); curl -fsS "${CA[@]}" -o "$EXT/h.mcpb" "https://$IP/hearthold.mcpb" || fail "Claude Desktop extension on the home page"
+python3 -m zipfile -e "$EXT/h.mcpb" "$EXT/x"
+grep -rqF -- "$(cat "$BOX/secrets/hearthold_token")" "$EXT/x" && fail "the Claude Desktop extension holds the token"
+chmod -R a+rX "$EXT"
+printf '%s' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | docker run --rm -i --network host -v "$EXT/x:/x:ro" --entrypoint node \
+  -e HEARTHOLD_TOKEN="$(cat "$BOX/secrets/hearthold_token")" "$(sed -n 's/^IMG_HEARTHOLD=//p' "$BOX/.env")" /x/server/index.js \
+  | grep -q search_documents || fail "Claude Desktop extension: no answer from the box"
+rm -rf -- "$EXT"
+ok "Claude Desktop extension: reaches the box, without the token inside"
 
 # Paperless: the read-only account reads, and cannot write.
 RO=$(cat "$BOX/secrets/paperless_chat_ro")
@@ -370,10 +368,8 @@ warned=$(box pair </dev/null 2>&1 >/dev/null || true)
 echo "$warned" | grep -q 'no longer an address' || fail "box pair does not see a changed address: $warned"
 "$HERE/install.sh" --yes "${IMG_FLAG[@]}" >/dev/null   # the command shown: no option, the settings are remembered
 grep -qx "BOX_IP=$IP" "$BOX/.env" || fail "install.sh did not find the new address"
-if [ "$IMAGE" != release ]; then  # the image pinned until the next release does not do it yet
-  grep -q "https://$IP:8443" "$BOX/hearthold/config/hearthold.json" || fail "Hearthold keeps giving links to the old address"
-  grep -q '203.0.113.99' "$BOX/hearthold/config/hearthold.json" && fail "the old address is still in the configuration of Hearthold"
-fi
+grep -q "https://$IP:8443" "$BOX/hearthold/config/hearthold.json" || fail "Hearthold keeps giving links to the old address"
+grep -q '203.0.113.99' "$BOX/hearthold/config/hearthold.json" && fail "the old address is still in the configuration of Hearthold"
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q 'no longer an address' && fail "box status still warns after the repair: $st"
 curl -fsS "${CA[@]}" -o /dev/null "https://$IP/" || fail "home page after a change of address"
