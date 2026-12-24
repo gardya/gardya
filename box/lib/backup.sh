@@ -306,14 +306,28 @@ restore() {
     [ -d "$FROM/box/$d" ] || continue
     cp -a -- "$BOX_DIR/$d" "$ASIDE/box/$d"
   done
-  for f in "$FROM"/box/secrets/*; do case "${f##*/}" in backup_password|backup_env) ;; *) cp -a -- "$f" "$BOX_DIR/secrets/" ;; esac; done
-  for d in radicale hearthold; do [ ! -d "$FROM/box/$d" ] || cp -a -- "$FROM/box/$d/." "$BOX_DIR/$d/"; done
+  # An application that this box has and the backup has not keeps its data, so its passwords too (files named APP_…).
+  for f in "$FROM"/box/secrets/*; do
+    a=${f##*/}; a=${a%%_*}
+    case " backup $installed " in *" $a "*) case " paperless hearthold $APPS " in *" $a "*) ;; *) continue ;; esac ;; esac
+    cp -a -- "$f" "$BOX_DIR/secrets/"
+  done
+  if has radicale && [ -d "$FROM/box/radicale" ]; then cp -a -- "$FROM/box/radicale/." "$BOX_DIR/radicale/"; fi
+  if [ -d "$FROM/box/hearthold" ]; then
+    # extra.json holds the addresses of the machine: this one's stay. written.json tells which addresses in the
+    # configuration were written by the box, so that they follow this machine and those changed by hand stay.
+    [ -e "$FROM/box/hearthold/written.json" ] || [ ! -e "$FROM/box/hearthold/extra.json" ] || cp -a -- "$FROM/box/hearthold/extra.json" "$FROM/box/hearthold/written.json"
+    rm -f -- "$FROM/box/hearthold/extra.json"
+    cp -a -- "$FROM/box/hearthold/." "$BOX_DIR/hearthold/"
+  fi
   if [ -f "$FROM/box/home/hearthold-box-root.crt" ] && [ -f "$BOX_DIR/home/hearthold-box-root.crt" ]; then cp -a -- "$FROM/box/home/hearthold-box-root.crt" "$BOX_DIR/home/"; fi
   [ "$CAL_USER" = "$CAL_USER_HERE" ] || sed -i "s/^CAL_USER=.*/CAL_USER=$CAL_USER/" "$BOX_DIR/state.env"
 
   say "Loading the databases"
   load_pg paperless-db paperless || die "the database of Paperless could not be loaded"
   if has immich; then load_pg immich-db immich || die "the database of Immich could not be loaded"; fi
+  compose run --rm --no-deps -T -v "$BOX_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
+    -e BOX_WRITTEN=/out/written.json hearthold box-wire config < /dev/null || warn "the links given by the assistant may lead to the former address: run install.sh again to correct them"
   say "Starting the box"
   compose up -d --wait || die "an application does not start: see box logs"
   STOPPED=0
