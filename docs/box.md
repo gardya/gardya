@@ -76,8 +76,9 @@ Sans domaine, tout passe par l'adresse de la machine sur le réseau local :
 | Blocage des pubs (AdGuard Home), si demandé | `https://<adresse>:8450` |
 
 **La box ne répond qu'au réseau local** : une connexion venant d'une adresse publique est coupée avant d'atteindre
-Paperless ou Hearthold, même si un port est ouvert sur la box internet. `--public` lève cette limite (avec un
-avertissement) : les mots de passe et les jetons restent alors la seule protection de vos papiers.
+les applications, même si un port est ouvert sur la box internet. `--public` lève cette limite pour toutes, sauf pour
+l'administration d'AdGuard (avec un avertissement) : les mots de passe et les jetons restent alors la seule protection de
+vos papiers, de vos photos et du reste.
 
 Les certificats viennent d'une autorité propre à la box. La page d'accueil propose son certificat racine et explique
 comment l'installer une fois par appareil (Android, iPhone et iPad, Windows, macOS). Sans lui, les navigateurs préviennent

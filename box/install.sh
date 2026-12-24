@@ -316,8 +316,8 @@ settings() {
     valid_domain "$DOMAIN" || die "--domain: a domain name is expected (like maison.example.org), not « $DOMAIN »"
   fi
   if [ "$PUBLIC" = 1 ]; then
-    warn "--public: Paperless and Hearthold will answer anyone who reaches this machine, from the Internet too if a port is open."
-    warn "Their passwords and tokens are then all that protects your papers."
+    warn "--public: every application but the administration of AdGuard will answer anyone who reaches this machine, from the Internet too if a port is open."
+    warn "Their passwords and tokens are then all that protects your papers, photos and other data."
   fi
   choose_apps
   if [ -n "$DOMAIN" ]; then URL_HOME="https://$DOMAIN"; else URL_HOME="https://$BOX_IP"; fi
@@ -490,7 +490,8 @@ app_sites() {
   while read -r name port sub upstream; do
     enabled "$name" || continue
     if [ -n "$DOMAIN" ]; then printf '%s.%s {\n' "$sub" "$DOMAIN"; else printf 'https://%s:%s {\n' "$BOX_IP" "$port"; fi
-    local_only_import; [ "$PUBLIC" = 1 ] || printf '\n'
+    if [ "$name" = adguard ]; then printf '\timport local_only\n'   # the DNS of the home is never managed from outside
+    else local_only_import; [ "$PUBLIC" = 1 ] || printf '\n'; fi
     [ -z "$DOMAIN" ] && printf '\ttls internal\n'
     [ "$name" = vaultwarden ] && printf '\t@admin path /admin /admin/*\n\trespond @admin 404\n'
     printf '\treverse_proxy %s\n}\n' "$upstream"
@@ -555,7 +556,7 @@ EOF
 
 # Local network only, unless --public: anything from outside the private ranges is cut before reaching an application.
 local_only_snippet() {
-  [ "$PUBLIC" = 1 ] && return 0
+  [ "$PUBLIC" = 1 ] && ! enabled adguard && return 0
   printf '(local_only) {\n\t@outside not remote_ip private_ranges\n\tabort @outside\n}\n'
 }
 local_only_import() { [ "$PUBLIC" = 1 ] || printf '\timport local_only'; }  # its own line in the template

@@ -96,7 +96,7 @@ test('--public opens every site to all, with a warning; malformed --ip, --domain
   const run = (...a) => spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), ...a], { encoding: 'utf8' });
   let r = run('--ip', '192.168.1.10', '--domain', 'Maison.Example.org', '--public');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /--public: Paperless and Hearthold will answer anyone/);
+  assert.match(r.stderr, /--public: every application but the administration of AdGuard will answer anyone/);
   const caddy = fs.readFileSync(path.join(dir, 'caddy/Caddyfile'), 'utf8');
   assert.doesNotMatch(caddy, /local_only/);
   assert.match(caddy, /^maison\.example\.org \{/m, 'domain lower-cased');
@@ -195,4 +195,14 @@ test('dry run: a link in hearthold/ is refused, what it points to is neither rea
   assert.notEqual(r.status, 0); assert.match(r.stderr, /is not a plain file/);
   assert.equal(fs.readFileSync(target, 'utf8'), 'keep'); assert.equal(fs.statSync(target).mode & 0o777, 0o600);
   assert.ok(!fs.existsSync(path.join(dir, 'hearthold', 'written.json')));
+});
+
+test('dry run: --public opens the applications, never the administration of AdGuard', { skip }, () => {
+  const { read, out } = dryRun('--public', '--apps', 'wallos,adguard');
+  const caddy = read('caddy/Caddyfile');
+  assert.equal(caddy.match(/^\timport local_only$/gm).length, 1);
+  assert.match(caddy, /:8450 \{\n\timport local_only\n\ttls internal\n\treverse_proxy adguard:80/);
+  assert.match(caddy, /^\(local_only\) \{/m);
+  assert.ok(out);
+  assert.doesNotMatch(dryRun('--public', '--apps', 'wallos').read('caddy/Caddyfile'), /local_only/);
 });
