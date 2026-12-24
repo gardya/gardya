@@ -4,6 +4,7 @@
 # CI runs one scenario per machine, all at once; they do not depend on each other. « good » purges the box: keep it last.
 # The new versions are archives made here from this folder, some of them broken on purpose.
 set -euo pipefail
+export BOX_MESSAGES=en; systemctl set-environment BOX_MESSAGES=en 2>/dev/null || true   # messages are read here in English, whatever --lang
 IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci}
 shift; [ $# -gt 0 ] || set -- refused failed papers cut auto good
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

@@ -39,14 +39,31 @@ immich 8448 photos immich:2283
 vaultwarden 8449 vault vaultwarden:80
 adguard 8450 dns adguard:80"
 
-usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; cat <<'EOF'
+usage() {
+  sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+  if [ "$MSG_LANG" = fr ]; then cat <<'EOF'
+Options :
+  --yes                  réponses proposées d'office, aucune question
+  --data-dir DIR         où vont les données (d'office /srv/hearthold-box)
+  --domain NAME          votre nom de domaine (certificats HTTPS de Let's Encrypt) ; sans lui : certificats locaux
+  --local                revient au réseau de la maison seulement, après --public
+  --public               répond aussi hors du réseau de la maison (d'office : réseau de la maison seulement, même avec un domaine)
+  --lang fr|en           langue des messages et des types de documents de départ (d'office : celle du système)
+  --apps LIST            applications en plus de Paperless, parmi radicale,actual,wallos,vaultwarden,immich,adguard,tailscale (d'office : toutes sauf adguard et tailscale, immich seulement à partir de 8 Go de mémoire ; « none » pour aucune)
+  --no-install-docker    n'installe jamais Docker (s'arrête s'il manque)
+  --dry-run              écrit seulement les fichiers (sans administrateur ni Docker) ; avec --install-dir et --ip
+  --install-dir DIR      où vont les fichiers de la box (d'office /opt/hearthold-box)
+  --ip ADDRESS           adresse de la box sur le réseau de la maison (d'office : trouvée toute seule)
+  --hearthold-image IMAGE   image de Hearthold à utiliser à la place de celle prévue (essais)
+EOF
+  else cat <<'EOF'
 Options:
   --yes                  default answers, no questions
   --data-dir DIR         where the data goes (default /srv/hearthold-box)
   --domain NAME          your own domain (HTTPS certificates from Let's Encrypt); without it: local certificates
   --local                back to the local network only, after --public
   --public               also answer outside the local network (default: local network only, even with a domain)
-  --lang fr|en           language of the starter document types (default: from the system locale)
+  --lang fr|en           language of the messages and of the starter document types (default: from the system locale)
   --apps LIST            applications besides Paperless, among radicale,actual,wallos,vaultwarden,immich,adguard,tailscale (default: all but adguard and tailscale, immich on 8 GB machines only; « none » for none)
   --no-install-docker    never install Docker (stop if it is missing)
   --dry-run              write the files only (no root, no Docker); with --install-dir and --ip
@@ -54,6 +71,7 @@ Options:
   --ip ADDRESS           address of the box on the local network (default: detected)
   --hearthold-image IMAGE   Hearthold image to use instead of the pinned one (tests)
 EOF
+  fi
 }
 
 while [ $# -gt 0 ]; do
@@ -625,20 +643,24 @@ local_only_snippet() {
 }
 local_only_import() { [ "$PUBLIC" = 1 ] || printf '\timport local_only'; }  # its own line in the template
 
+card() { printf '<a class="app" href="%s"><b>%s</b><small>%s</small></a>' "$1" "$2" "$3"; }    # ADDRESS TITLE TEXT
 render_home() {
   local cert="" state=""
   # Filled in from status.json, written every 15 minutes by lib/alerts.sh; not on a box open to the Internet.
-  [ "$PUBLIC" = 1 ] || state=$(cat <<'EOF'
-<div id="state" role="status" hidden></div>
+  [ "$PUBLIC" = 1 ] || state=$(
+    printf '<div id="state" role="status" hidden'
+    printf ' data-%s="%s"' ok "$(t 'All is well')" bad "$(t 'Something needs your attention')" now "$(t 'checked just now')" \
+      min "$(t 'checked # min ago')" hours "$(t 'The box has not checked itself for # hours')" days "$(t 'The box has not checked itself for # days')"
+    printf '></div>\n'
+    cat <<'EOF'
 <script>
 fetch('status.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((s) => {
   if (!s) return;
-  const box = document.getElementById('state'), minutes = Math.max(0, Math.round((Date.now() / 1000 - s.checked) / 60));
+  const box = document.getElementById('state'), say = (key, n) => box.dataset[key].replace('#', n), minutes = Math.max(0, Math.round((Date.now() / 1000 - s.checked) / 60));
   const old = minutes > 60, bad = old || s.problems.length > 0, title = document.createElement('b');
-  title.textContent = old ? 'The box has not checked itself for ' + (minutes < 2880 ? Math.round(minutes / 60) + ' hours' : Math.round(minutes / 1440) + ' days')
-    : bad ? 'Something needs your attention' : 'All is well';
+  title.textContent = old ? (minutes < 2880 ? say('hours', Math.round(minutes / 60)) : say('days', Math.round(minutes / 1440))) : say(bad ? 'bad' : 'ok');
   box.append(title);
-  if (!old) box.append(' (checked ' + (minutes < 1 ? 'just now' : minutes + ' min ago') + ')');
+  if (!old) box.append(' (' + (minutes < 1 ? say('now') : say('min', minutes)) + ')');
   if (s.problems.length) {
     const list = document.createElement('ul');
     for (const p of s.problems) { const li = document.createElement('li'); li.textContent = p; list.append(li); }
@@ -650,15 +672,15 @@ fetch('status.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)
 </script>
 EOF
 )
-  [ -z "$DOMAIN" ] && cert=$(cat <<'EOF'
+  [ -z "$DOMAIN" ] && cert=$(cat <<EOF
 <section>
-<h2>Install the certificate of the box (once per device)</h2>
-<p>Without it, browsers warn that the connection is not private. <a href="hearthold-box-root.crt" download>Download the certificate</a>, then:</p>
+<h2>$(t 'Install the certificate of the box (once per device)')</h2>
+<p>$(t 'Without it, browsers warn that the connection is not private.') <a href="hearthold-box-root.crt" download>$(t 'Download the certificate')</a></p>
 <ul>
-<li><b>Android</b>: Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.</li>
-<li><b>iPhone, iPad</b>: open the file, Settings → Profile downloaded → Install; then Settings → General → About → Certificate trust settings → turn it on.</li>
-<li><b>Windows</b>: double-click → Install certificate → Local machine → Trusted Root Certification Authorities.</li>
-<li><b>macOS</b>: double-click (Keychain Access) → the certificate → Trust → Always trust.</li>
+<li><b>Android</b> $(t 'Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.')</li>
+<li><b>iPhone, iPad</b> $(t 'Open the file, Settings → Profile downloaded → Install; then Settings → General → About → Certificate trust settings → turn it on.')</li>
+<li><b>Windows</b> $(t 'Double-click → Install certificate → Local machine → Trusted Root Certification Authorities.')</li>
+<li><b>macOS</b> $(t 'Double-click (Keychain Access) → the certificate → Trust → Always trust.')</li>
 </ul>
 </section>
 EOF
@@ -674,19 +696,19 @@ a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}
 <body>
 <h1>Hearthold box</h1>
 $state
-<a class="app" href="$URL_PAPERLESS"><b>Paperless</b><small>Household papers: scan, search, deadlines</small></a>
-$(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: sudo box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
-$(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: sudo box secrets show budget</small></a>' "$URL_ACTUAL")
-$(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: sudo box secrets show subscriptions</small></a>' "$URL_WALLOS")
-$(enabled vaultwarden && printf '<a class="app" href="%s"><b>Passwords</b><small>Vaultwarden. On phones: the Bitwarden app, « self-hosted », with this address. To open an account: sudo box invite ADDRESS</small></a>' "$URL_VAULTWARDEN")
-$(enabled adguard && printf '<a class="app" href="%s"><b>Ad blocking</b><small>AdGuard Home. User and password: sudo box secrets show dns</small></a>' "$URL_ADGUARD")
-$(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: sudo box secrets show photos</small></a>' "$URL_IMMICH")
-<a class="app" href="guest-sheet.html?lang=$BOX_LANG"><b>Sheet for a babysitter or a guest</b><small>Fill in, print. What you type stays on your device</small></a>
-<a class="app" href="${URL_HEARTHOLD%/mcp}/home/"><b>The week, on your phone</b><small>Appointments and deadlines. To connect a phone: box devices add</small></a>
-$([ -s "$INSTALL_DIR/home/hearthold.mcpb" ] && printf '<a class="app" href="hearthold.mcpb" download><b>Claude Desktop</b><small>Windows and macOS: download, double-click, then paste the token: sudo box secrets share hearthold. If the address of the box changes, download it again here</small></a>')
-<a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
+$(card "$URL_PAPERLESS" "Paperless" "$(t 'Household papers: scan, search, deadlines')")
+$(enabled radicale && card "$URL_RADICALE" "$(t 'Calendars')" "$(t 'On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: sudo box secrets show agenda' "$URL_RADICALE" "$CAL_USER")")
+$(enabled actual && card "$URL_ACTUAL" "$(t 'Budget')" "$(t 'Actual. Server password: sudo box secrets show budget')")
+$(enabled wallos && card "$URL_WALLOS" "$(t 'Subscriptions')" "$(t 'Wallos. User and password: sudo box secrets show subscriptions')")
+$(enabled vaultwarden && card "$URL_VAULTWARDEN" "$(t 'Passwords')" "$(t 'Vaultwarden. On phones: the Bitwarden app, « self-hosted », with this address. To open an account: sudo box invite ADDRESS')")
+$(enabled adguard && card "$URL_ADGUARD" "$(t 'Ad blocking')" "$(t 'AdGuard Home. User and password: sudo box secrets show dns')")
+$(enabled immich && card "$URL_IMMICH" "Photos" "$(t 'Immich. On phones: the Immich app, with this address. E-mail and password: sudo box secrets show photos')")
+$(card "guest-sheet.html?lang=$BOX_LANG" "$(t 'Sheet for a babysitter or a guest')" "$(t 'Fill in, print. What you type stays on your device')")
+$(card "${URL_HEARTHOLD%/mcp}/home/" "$(t 'The week, on your phone')" "$(t 'Appointments and deadlines. To connect a phone: box devices add')")
+$([ -s "$INSTALL_DIR/home/hearthold.mcpb" ] && printf '<a class="app" href="hearthold.mcpb" download><b>Claude Desktop</b><small>%s</small></a>' "$(t 'Windows and macOS: download, double-click, then paste the token: sudo box secrets share hearthold. If the address of the box changes, download it again here')")
+$(card "https://github.com/hearthold-app/hearthold#readme" "Hearthold" "$(t 'For your AI assistant (MCP): %s' "$URL_HEARTHOLD")")
 $cert
-<p><small>Backups: sudo box backup setup, then box status shows the last one.</small></p>
+<p><small>$(t 'Backups: sudo box backup setup, then box status shows the last one.')</small></p>
 </body></html>
 EOF
   cp "$HERE/lib/guest-sheet.html" "$INSTALL_DIR/home/guest-sheet.html"
@@ -700,7 +722,7 @@ claude_desktop() {
   if [ -r "$crt" ] && compose run --rm --no-deps -T -e BOX_HEARTHOLD_URL="$URL_HEARTHOLD" -e BOX_LANG="$BOX_LANG" hearthold box-wire claude-desktop < "$crt" > "$out.new" && [ -s "$out.new" ]; then
     chmod 644 "$out.new"; mv -- "$out.new" "$out"
   else
-    rm -f -- "$out.new" "$out"; warn "the extension for Claude Desktop could not be prepared: docs/clients.md tells how to do without it"
+    rm -f -- "$out.new" "$out"; warn 'the extension for Claude Desktop could not be prepared: docs/clients.md tells how to do without it'
   fi
   render_home
 }

@@ -3,6 +3,7 @@
 #   box/test/e2e-backup.sh IMAGE      (a local build of Hearthold, e.g. hearthold:ci)
 # Back up, purge everything, install again, restore: what the family had must be there, with the same passwords.
 set -euo pipefail
+export BOX_MESSAGES=en; systemctl set-environment BOX_MESSAGES=en 2>/dev/null || true   # messages are read here in English, whatever --lang
 IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 BOX=/opt/hearthold-box

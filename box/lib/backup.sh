@@ -358,7 +358,21 @@ restore() {
   say "What it held before is in %s. Once you do not need it: sudo rm -rf '%s'" "$ASIDE" "$ASIDE"
 }
 
-usage() { cat <<'EOF'
+usage() {
+  if [ "$MSG_LANG" = fr ]; then cat <<'EOF'
+box backup                     sauvegarde maintenant (chaque nuit toute seule, une fois réglée)
+box backup setup               choisir où vont les sauvegardes, et les démarrer
+    --to FOLDER                un dossier sur un autre disque (USB, NAS déjà monté)
+    --repo ADDRESS             un stockage distant, écrit comme pour restic (s3:…, rest:https://…, b2:…, azure:…)
+    --env-file FILE            clés du stockage distant (AWS_ACCESS_KEY_ID=…), gardées dans les secrets de la box
+    --password-file FILE       mot de passe de sauvegardes qui existent déjà
+    --yes                      aucune question
+box backup list                sauvegardes disponibles
+box restore                    remet la dernière sauvegarde ; ce que la box contient maintenant est mis de côté
+    --snapshot ID              une autre sauvegarde de la liste
+    --yes                      aucune question
+EOF
+  else cat <<'EOF'
 box backup                     back up now (every night by itself, once set up)
 box backup setup               choose where backups go, and start them
     --to FOLDER                a folder on another disk (USB, NAS already mounted)
@@ -371,6 +385,7 @@ box restore                    put the latest backup back; what the box holds no
     --snapshot ID              another backup of the list
     --yes                      no question
 EOF
+  fi
 }
 
 case "${1:-run}" in

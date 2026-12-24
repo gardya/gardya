@@ -5,9 +5,9 @@
 # The terminal may be gone (SSH cut): a message that cannot be written must not stop the work.
 declare -A FR=()
 MSG_LANG=en
-load_lang() { # fr|en, or nothing: the language of the system
+load_lang() { # fr|en, or nothing: the language of the system. BOX_MESSAGES wins (tests)
   local table="${BASH_SOURCE[0]%/*}/fr.sh"
-  case "${1:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in fr*) ;; *) MSG_LANG=en; return 0 ;; esac
+  case "${BOX_MESSAGES:-${1:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}}" in fr*) ;; *) MSG_LANG=en; return 0 ;; esac
   # shellcheck source=/dev/null
   if [ -r "$table" ] && . "$table"; then MSG_LANG=fr; fi
 }

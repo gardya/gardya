@@ -45,3 +45,17 @@ test('messages of the box: all in French', { skip: !fs.existsSync(path.join(box,
   const translated = SCRIPTS.filter((f) => /^\s*\. .*i18n\.sh/m.test(read(f)));
   assert.deepEqual(check(Object.fromEntries(translated.map((f) => [f, read(f)])), fs.existsSync(path.join(box, 'lib/fr.sh')) ? read('lib/fr.sh') : ''), []);
 });
+
+test('help of the commands: the same options in both languages', () => {
+  for (const f of ['box', 'install.sh', 'lib/backup.sh', 'lib/update.sh']) {
+    const [fr, en] = [...read(f).split('usage() {')[1].split('\n}')[0].matchAll(/<<'(EO[FT])'\n([\s\S]*?)\n\1/g)]
+      .map((m) => m[2].split('\n').map((l) => l.replace(/ :$/, ':').split(/(?<=\S) {2,}/)[0]));
+    assert.deepEqual(fr, en, f);
+  }
+});
+
+test('a French warning of the installation is still told after an update', () => {
+  const pattern = /grep -aE '([^']+)'/.exec(read('lib/update.sh'))[1];
+  assert.match('ATTENTION : x', new RegExp(pattern)); assert.match('WARNING: x', new RegExp(pattern));
+  assert.match(read('lib/fr.sh'), /^FR\['WARNING: '\]='ATTENTION : '$/m);
+});

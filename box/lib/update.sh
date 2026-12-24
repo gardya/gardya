@@ -21,7 +21,18 @@ UNIT=/etc/systemd/system/hearthold-box-update
 WAIT_DAYS=3    # automatic updates: a bad release has time to be withdrawn
 AUTO=0 AUTO_SET="" YES=0 CHECK=0 FORCE=0 SKIP_BACKUP=0 ARCHIVE="" UNSIGNED=0
 
-usage() { cat <<'EOT'
+usage() {
+  if [ "$MSG_LANG" = fr ]; then cat <<'EOT'
+box update             installe la dernière version : sauvegarde, installation, contrôles ; tout est remis si un contrôle échoue
+  auto on | off        toute seule, la nuit, 3 jours après une version (demande « box backup setup ») ; box status dit le résultat
+  --check              dit seulement si une version plus récente existe
+  --yes                aucune question
+  --force              même si une application ne va pas bien maintenant (la mise à jour est peut-être la réparation)
+  --skip-backup        même si « box backup » échoue (la copie locale est faite quand même)
+  --archive FILE       un hearthold-box-VERSION.tar.gz déjà téléchargé, avec son .sigstore.json à côté
+  --unsigned           avec --archive : ne vérifie pas la signature (essais seulement)
+EOT
+  else cat <<'EOT'
 box update             install the latest release: backup, installation, checks; everything is put back if a check fails
   auto on | off        by itself, at night, 3 days after a release (needs « box backup setup »); box status tells the result
   --check              only say whether a newer release exists
@@ -31,6 +42,7 @@ box update             install the latest release: backup, installation, checks;
   --archive FILE       a hearthold-box-VERSION.tar.gz already downloaded, with its .sigstore.json next to it
   --unsigned           with --archive: do not check the signature (tests only)
 EOT
+  fi
 }
 # shellcheck source=box/lib/i18n.sh
 . "${BASH_SOURCE[0]%/*}/i18n.sh"; load_lang "$(sed -n 's/^BOX_LANG=//p' "$BOX_DIR/state.env" 2>/dev/null || true)"
@@ -272,7 +284,7 @@ auto_result() {
 auto_notice() { # on the home page, until an update works: nobody reads the logs of the night
   local page="$BOX_DIR/home/index.html"
   [ "$AUTO" = 1 ] && [ -f "$page" ] || return 0
-  sed -i -e '/class="notice"/d' -e "s|^<h1>.*|&\n<p class=\"notice\"><b>The update to version $TO did not work</b> and was undone on $(date '+%Y-%m-%d'). The box runs as before. Details: sudo box status</p>|" "$page" || true
+  sed -i -e '/class="notice"/d' -e "s|^<h1>.*|&\n<p class=\"notice\"><b>$(t 'The update to version %s did not work' "$TO")</b>. $(t 'It was undone on %s. The box runs as before. Details: sudo box status' "$(date '+%Y-%m-%d')")</p>|" "$page" || true
 }
 auto() {
   local u data
@@ -444,7 +456,7 @@ main() {
   for a in $old_images; do grep -qF -- "=$a" "$BOX_DIR/.env" || docker image rm "$a" >/dev/null 2>&1 || true; done
   say ''; say 'The box is up to date: version %s.' "$TO"
   # The installation wrote to its log only: what it warned about must not stay there.
-  a=$(grep -aF 'WARNING: ' "$WORK/update.log" | sort -u | head -n 10) || true
+  a=$(grep -aE '(WARNING|ATTENTION ?): ' "$WORK/update.log" | sort -u | head -n 10) || true
   [ -z "$a" ] || { say ''; say 'The installation warned about this:'; say '%s' "$a"; }
 }
 

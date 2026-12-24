@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const SCRIPT = new URL('../box/install.sh', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+process.env.BOX_MESSAGES = 'en';    // messages are read here in English, whatever the language of the box
 const bash = spawnSync('bash', ['--version']);
 const skip = bash.error ? 'bash not available' : false;
 // Git Bash on Windows wants /c/... paths

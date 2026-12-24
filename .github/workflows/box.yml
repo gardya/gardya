@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.10.0 box/install.sh box/box box/test/e2e.sh box/get.sh box/scripts/pin.sh box/scripts/bundle.sh box/lib/verify-bundle.sh box/lib/update.sh box/test/e2e-update.sh box/test/e2e-upgrade.sh box/test/e2e-domain.sh box/lib/backup.sh box/lib/alerts.sh box/lib/report.sh box/lib/i18n.sh box/lib/paperless-shell.sh box/test/e2e-backup.sh
+      - run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.10.0 box/install.sh box/box box/test/e2e.sh box/get.sh box/scripts/pin.sh box/scripts/bundle.sh box/lib/verify-bundle.sh box/lib/update.sh box/test/e2e-update.sh box/test/e2e-upgrade.sh box/test/e2e-domain.sh box/lib/backup.sh box/lib/alerts.sh box/lib/report.sh box/lib/i18n.sh box/lib/fr.sh box/lib/paperless-shell.sh box/test/e2e-backup.sh
 
   # A real installation on a fresh machine (the runner is a VM with Docker): install, use, re-install, uninstall.
   # « build »: the Hearthold image of this commit; « release »: the image pinned in versions.lock, as a family gets it.

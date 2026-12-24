@@ -3,6 +3,7 @@
 #   box/test/e2e-upgrade.sh VERSION IMAGE      (VERSION: a published release, e.g. 0.8.0-alpha.1; IMAGE: a local build of Hearthold)
 # What a family does by hand to leave a version without « box update »: run the install.sh of the new one over the box.
 set -euo pipefail
+export BOX_MESSAGES=en; systemctl set-environment BOX_MESSAGES=en 2>/dev/null || true   # messages are read here in English, whatever --lang
 OLD=${1:?published version, e.g. 0.8.0-alpha.1}; IMAGE=${2:?Hearthold image to test, e.g. hearthold:ci}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 BOX=/opt/hearthold-box

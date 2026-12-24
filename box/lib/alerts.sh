@@ -93,7 +93,7 @@ turn_on() {
   install -m 600 /dev/null "$TARGET.new"   # not left to umask: a folder with default ACLs ignores it
   printf '%s' "$url" > "$TARGET.new"
   # Tried first: an address that does not work must not replace one that does.
-  if ! post "Alerts are on: a message will come here if the box has a problem." "$TARGET.new"; then rm -f -- "$TARGET.new"; die 'the message could not be sent: nothing was changed'; fi
+  if ! post "$(t 'Alerts are on: a message will come here if the box has a problem.')" "$TARGET.new"; then rm -f -- "$TARGET.new"; die 'the message could not be sent: nothing was changed'; fi
   mv -- "$TARGET.new" "$TARGET"; rm -f -- "$STATE"
   timer
   say 'Alerts are on: a test message was just sent. The box is checked every 15 minutes.'
@@ -143,7 +143,7 @@ watch() {
   done <<< "$now"
   if grep -q '^sent ' "$STATE"; then was=1; fi
   if [ -n "$lines" ]; then post "${lines%$'\n'}"; for key in $new; do printf 'sent %s\n' "$key" >> "$STATE.new"; done
-  elif [ -n "$was" ] && [ -z "$now" ]; then post "All is well again."; fi
+  elif [ -n "$was" ] && [ -z "$now" ]; then post "$(t 'All is well again.')"; fi
   # Something was told and all is not well yet: « all is well » is still due.
   if [ -n "$now" ] && [ -n "$was$lines" ]; then printf 'sent open\n' >> "$STATE.new"; fi
   mv -- "$STATE.new" "$STATE"    # only after a message that went out: otherwise it is tried again
@@ -153,7 +153,7 @@ case "${1:-}" in
   check) p=$(problems); publish "$p" || true; if [ -z "$p" ]; then say 'All is well.'; else printf '%s\n' "$p" | cut -d'|' -f2-; exit 1; fi ;;
   on) shift; turn_on "$@" ;;
   off) turn_off ;;
-  test) [ -s "$TARGET" ] || die 'alerts are off: sudo box alerts on'; post "Test: alerts work."; say 'Sent.' ;;
+  test) [ -s "$TARGET" ] || die 'alerts are off: sudo box alerts on'; post "$(t 'Test: alerts work.')"; say 'Sent.' ;;
   watch) watch ;;
   timer) timer ;;
   *) say 'box alerts on [--to ADDRESS] | off | test' >&2; exit 2 ;;

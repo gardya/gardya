@@ -3,6 +3,7 @@
 #   box/test/e2e.sh IMAGE      (a local build, e.g. hearthold:ci; « release » = the image pinned in versions.lock)
 # Installs, checks what a family would use, re-installs (idempotent), uninstalls (data kept), re-installs, purges.
 set -euo pipefail
+export BOX_MESSAGES=en; systemctl set-environment BOX_MESSAGES=en 2>/dev/null || true   # messages are read here in English, whatever --lang
 IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci, or release}
 IMG_FLAG=(); [ "$IMAGE" = release ] || IMG_FLAG=(--hearthold-image "$IMAGE")
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -508,6 +509,9 @@ box apps add nonsense >/dev/null 2>&1 && fail "box apps accepts an unknown appli
 box apps remove wallos radicale adguard tailscale "${IMG_FLAG[@]}" >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
 grep -qxF COMPOSE_PROFILES=paperless,actual "$BOX/.env" || fail "box apps remove: $(grep COMPOSE_PROFILES "$BOX/.env")"
 [ "$(box apps | awk '$2 == "installed" {print $1}' | xargs)" = "paperless actual" ] || fail "box apps: $(box apps)"
+env -u BOX_MESSAGES box apps | grep -Eq "^wallos +pas installé$" || fail "a box installed in French does not speak French"
+env -u BOX_MESSAGES box check | grep -qx "Tout va bien." || fail "box check in French"
+ok "messages in the language of the box"
 grep -q 'AdGuard is taken out' "$OUT" || fail "no warning when AdGuard is taken out"
 [ -z "$(ss -Hlnu "src $IP and sport = :53")" ] || fail "port 53 still open without AdGuard"
 ok "AdGuard: resolves, blocks advertising, protected by a password; a warning when it is taken out"

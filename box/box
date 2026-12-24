@@ -9,6 +9,7 @@ else   # no box here, or an update cut half-way
   # shellcheck disable=SC2059
   t() { printf -- "$@"; }
   say() { t "$@"; echo; }
+  MSG_LANG=en
 fi
 # Before anything else: an update cut half-way may have left the other files of the box incomplete.
 if [ "${1:-}" = update ]; then
@@ -24,7 +25,28 @@ if [ "${1:-}" = report ] && [ "${2:-}" != --share ]; then shift; export BOX_DIR;
 compose() { docker compose --project-directory "$BOX_DIR" -f "$BOX_DIR/compose.yaml" --env-file "$BOX_DIR/.env" "$@"; }
 
 usage() {
-  cat <<'EOF'
+  if [ "$MSG_LANG" = fr ]; then cat <<'EOF'
+box status                     santé, adresse et version de chaque application
+box check                      ce qui ne va pas maintenant, s'il y a quelque chose (code de sortie 1)
+box alerts on | off | test     un message sur votre téléphone (ntfy, Discord) quand quelque chose ne va pas
+box up | down                  tout démarrer ou tout arrêter (les données restent)
+box logs [SERVICE]             dernières lignes des journaux (paperless, hearthold, caddy…)
+box report [--share]           ce qu'il faut joindre à une demande d'aide : rien sur votre foyer, rien n'est envoyé (--share : sur une page, pour le copier)
+sudo box secrets show APP      montre un mot de passe ou un jeton (paperless, hearthold, agenda, budget, subscriptions, photos, backup), sur ce terminal seulement
+sudo box secrets share [APP…]  les mêmes mots de passe sur une page de la box, pendant 5 minutes : pour les copier vers un téléphone ou un ordinateur
+box pair [--iphone]            QR codes pour régler un téléphone : page d'accueil, puis agendas (DAVx5, ou --iphone), sur ce terminal seulement
+box devices [add | remove ID]   téléphones qui montrent la semaine et les échéances (add --member ID : ce que cette personne peut voir ; add --deposit : peut ajouter des papiers à Paperless)
+box update [--check]           installe la dernière version ; tout est remis si elle ne marche pas (box update --help)
+box update auto on | off       installe les versions toute seule, la nuit (demande une sauvegarde)
+box apps [add | remove APP…]   applications installées ; en ajouter, ou en arrêter (leurs données restent)
+box setup [OPTIONS]            relance l'installation : réparer, nouvelle adresse de la machine, ou --domain, --local… (box setup --help)
+box remote                     accès depuis l'extérieur (Tailscale) : relier la box à votre compte, ou voir ce qu'il reste à faire
+box invite ADDRESS             permet à quelqu'un d'ouvrir un compte dans Vaultwarden (mots de passe)
+box backup [setup | list]      sauvegarde chiffrée sur un autre disque ou un stockage distant (box backup --help)
+box restore                    remet une sauvegarde ; ce que la box contient maintenant est mis de côté
+box uninstall [--purge]        retire la box ; garde les données et les secrets, sauf avec --purge
+EOF
+  else cat <<'EOF'
 box status                     health, address and version of each application
 box check                      what is wrong now, if anything (exit code 1)
 box alerts on | off | test     a message on your phone (ntfy, Discord) when something goes wrong
@@ -45,6 +67,7 @@ box backup [setup | list]      encrypted backup on another disk or remote storag
 box restore                    put a backup back; what the box holds now is set aside
 box uninstall [--purge]        remove the box; keeps the data and secrets unless --purge
 EOF
+  fi
 }
 
 url_of() {
@@ -112,12 +135,12 @@ secret_of() {
   case "$1" in
     paperless) row=("Paperless" "$URL_PAPERLESS" admin "$f/paperless_admin_password") ;;
     hearthold) row=("Hearthold" "$URL_HEARTHOLD" "" "$f/hearthold_token") ;;
-    agenda) row=("Calendars" "${URL_RADICALE:-}" "${CAL_USER:-}" "$f/radicale_family_password") ;;
-    budget) row=("Budget (Actual)" "${URL_ACTUAL:-}" "" "$f/actual_password") ;;
-    subscriptions) row=("Subscriptions (Wallos)" "${URL_WALLOS:-}" "${CAL_USER:-}" "$f/wallos_password") ;;
-    photos) row=("Photos (Immich)" "${URL_IMMICH:-}" "${CAL_USER:-}@hearthold.invalid" "$f/immich_password") ;;
-    dns) row=("Ad blocking (AdGuard Home)" "${URL_ADGUARD:-}" "${CAL_USER:-}" "$f/adguard_password") ;;
-    backup) row=("Backups" "" "" "$f/backup_password") ;;
+    agenda) row=("$(t 'Calendars')" "${URL_RADICALE:-}" "${CAL_USER:-}" "$f/radicale_family_password") ;;
+    budget) row=("$(t 'Budget (Actual)')" "${URL_ACTUAL:-}" "" "$f/actual_password") ;;
+    subscriptions) row=("$(t 'Subscriptions (Wallos)')" "${URL_WALLOS:-}" "${CAL_USER:-}" "$f/wallos_password") ;;
+    photos) row=("$(t 'Photos (Immich)')" "${URL_IMMICH:-}" "${CAL_USER:-}@hearthold.invalid" "$f/immich_password") ;;
+    dns) row=("$(t 'Ad blocking (AdGuard Home)')" "${URL_ADGUARD:-}" "${CAL_USER:-}" "$f/adguard_password") ;;
+    backup) row=("$(t 'Backups')" "" "" "$f/backup_password") ;;
     *) say 'unknown name « %s » (among: %s)' "$1" "$SECRETS_KNOWN" >&2; exit 2 ;;
   esac
   [ ! -s "${row[3]}" ] || printf '%s\n' "${row[@]}"
@@ -131,8 +154,8 @@ secrets_show() {
   case " $SECRETS_KNOWN " in *" $1 "*) ;; *) exit 2 ;; esac
   [ "${#r[@]}" = 4 ] || { say 'the box keeps no password for « %s »: not installed, or its account was not made by the box' "$1" >&2; exit 1; }
   printf '%s %s\n' "${r[0]}" "${r[1]}"
-  [ -z "${r[2]}" ] || printf '  user: %s\n' "${r[2]}"
-  printf '  %s: %s\n' "$([ "$1" = hearthold ] && say 'token (Authorization: Bearer …)' || echo password)" "$(cat "${r[3]}")"
+  [ -z "${r[2]}" ] || t '  user: %s\n' "${r[2]}"
+  if [ "$1" = hearthold ]; then t '  token (Authorization: Bearer …): %s\n' "$(cat "${r[3]}")"; else t '  password: %s\n' "$(cat "${r[3]}")"; fi
 }
 
 # To another device without copying by hand: a page of the box, in memory, for 5 minutes, at an address nobody can guess.
@@ -175,11 +198,10 @@ open_page() {
   t 'On the home network, scan this code or open this address:\n\n  %s/pair/%s/\n\n' "${URL_HOME%/}" "$code"
   printf '%s/pair/%s/' "${URL_HOME%/}" "$code" | qr
 }
-tr_() { if [ "$(env_of BOX_LANG)" = fr ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 html() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
 page_head() { # TITLE
   cat <<EOT
-<!doctype html><html lang="$(tr_ fr en)"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hearthold</title>
+<!doctype html><html lang="$MSG_LANG"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hearthold</title>
 <style>body{font:1.05rem/1.5 system-ui,sans-serif;max-width:34rem;margin:1.5rem auto;padding:0 1rem;color-scheme:light dark}h2{margin:1.6rem 0 .2rem;font-size:1.15rem}
 p{margin:.3rem 0}code{font-size:1rem;overflow-wrap:anywhere;user-select:all}button{font:inherit;padding:.35rem .9rem;margin-left:.5rem}pre{overflow-x:auto;font-size:.8rem;border:1px solid;padding:.6rem}</style>
 <h1>$(html "$1")</h1>
@@ -189,27 +211,27 @@ page_copy() { # the buttons copy what is just before them
   cat <<EOT
 <script>for (const b of document.querySelectorAll('button')) b.onclick = async () => {
   const c = b.previousElementSibling;
-  try { await navigator.clipboard.writeText(c.textContent); b.textContent = '$(tr_ "Copié" "Copied")'; } catch { getSelection().selectAllChildren(c); }
+  try { await navigator.clipboard.writeText(c.textContent); b.textContent = '$(t 'Copied')'; } catch { getSelection().selectAllChildren(c); }
 };</script></html>
 EOT
 }
 report_page() { # the report, from the standard input
-  page_head "$(tr_ "Rapport de la box" "Report of the box")"
+  page_head "$(t 'Report of the box')"
   printf '<p>%s</p>\n<pre>%s</pre><button>%s</button>\n' \
-    "$(tr_ "Rien n'a été envoyé. Relisez ce texte, copiez-le, puis collez-le dans votre demande d'aide." "Nothing has been sent. Read this text, copy it, then paste it in your request for help.")" \
-    "$(html "$(cat)")" "$(tr_ Copier Copy)"
+    "$(t 'Nothing has been sent. Read this text, copy it, then paste it in your request for help.')" \
+    "$(html "$(cat)")" "$(t 'Copy')"
   page_copy
 }
 secrets_page() { # lines of secret_of, with the password itself, four by four
   local t u n p w
-  page_head "$(tr_ "Mots de passe de la box" "Passwords of the box")"
+  page_head "$(t 'Passwords of the box')"
   cat <<EOT
-<p>$(tr_ "Cette page se ferme d'elle-même en 5 minutes. Enregistrez-les dans votre gestionnaire de mots de passe." "This page closes by itself in 5 minutes. Save them in your password manager.")</p>
+<p>$(t 'This page closes by itself in 5 minutes. Save them in your password manager.')</p>
 EOT
   while IFS= read -r t && IFS= read -r u && IFS= read -r n && IFS= read -r p; do
     printf '<h2>%s</h2>\n' "$(html "$t")"
     [ -z "$u" ] || printf '<p><a href="%s" target="_blank" rel="noreferrer">%s</a></p>\n' "$(html "$u")" "$(html "$u")"
-    for w in "$n" "$p"; do [ -z "$w" ] || printf '<p><code>%s</code><button>%s</button></p>\n' "$(html "$w")" "$(tr_ Copier Copy)"; done
+    for w in "$n" "$p"; do [ -z "$w" ] || printf '<p><code>%s</code><button>%s</button></p>\n' "$(html "$w")" "$(t 'Copy')"; done
   done
   page_copy
 }
