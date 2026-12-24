@@ -119,6 +119,11 @@ test('--public opens every site to all, with a warning; malformed --ip, --domain
   r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(other), '--ip', '192.168.1.10'], { encoding: 'utf8' });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /already holds files not made by the box/);
+  // An installation stopped early leaves its secrets only: the next one goes on.
+  fs.rmSync(path.join(other, 'not-ours.txt')); fs.mkdirSync(path.join(other, 'secrets'));
+  fs.writeFileSync(path.join(other, 'secrets', 'paperless_db_password'), 'x\n'); fs.writeFileSync(path.join(other, 'avahi-daemon.conf.before'), '');
+  r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(other), '--ip', '192.168.1.10'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
   r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', 'relative/dir', '--ip', '192.168.1.10'], { encoding: 'utf8' });
   assert.match(r.stderr, /absolute path/);
   fs.rmSync(dir, { recursive: true, force: true });
