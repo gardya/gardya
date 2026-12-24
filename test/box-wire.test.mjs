@@ -158,6 +158,14 @@ test('configuration: a new address of the box is followed, an address changed by
   const home = (ip, n = 1) => ({ ...urls('10.0.0.2'), home: { enabled: true, public_url: `https://${ip}:8444`, links: [{ name: 'Papiers', url: `https://${ip}:8443` }, { name: 'Photos', url: `https://${ip}:8448` }].slice(0, n) } });
   put('extra', home('10.0.0.2')); assert.deepEqual(run().added, ['home']);
   put('extra', home('10.0.0.2', 2)); assert.deepEqual(run().moved, ['home']); assert.equal(get('cfg').home.links.length, 2);
+  const mine = [{ name: 'Papiers', url: 'https://10.0.0.2:8443' }, { name: 'Photos', url: 'https://photos.mine.org' }, { name: 'École', url: 'https://ecole.example.org' }];
+  put('cfg', { ...get('cfg'), home: { ...get('cfg').home, links: mine } });
+  const next = home('10.0.0.8', 2); next.home.links.push({ name: 'Budget', url: 'https://10.0.0.8:8446' });
+  put('extra', next); assert.deepEqual(run().moved, ['home']);
+  assert.deepEqual(get('cfg').home.links, [{ name: 'Papiers', url: 'https://10.0.0.8:8443' }, mine[1], mine[2], { name: 'Budget', url: 'https://10.0.0.8:8446' }],
+    'one link changed by hand does not hold back the others');
+  put('extra', home('10.0.0.8', 1)); run();
+  assert.deepEqual(get('cfg').home.links.map((l) => l.name), ['Papiers', 'Photos', 'École'], 'an application taken out takes its link away, not those of the family');
   put('cfg', { ...get('cfg'), home: { ...get('cfg').home, enabled: false, links: [] } });
   put('extra', home('10.0.0.9', 2)); assert.deepEqual(run().moved, ['home']);
   assert.deepEqual(get('cfg').home, { enabled: false, public_url: 'https://10.0.0.9:8444', links: [] }, 'turned off and emptied by hand: kept');

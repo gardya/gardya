@@ -261,11 +261,16 @@ export function mergeMissing({ configFile, extraFile, writtenFile, log = () => {
   for (const k of added) cfg[k] = extra[k];
   for (const k of moved) cfg[k].public_url = extra[k].public_url;
   const save = (file, data) => { fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 2) + '\n', { mode: 0o644 }); fs.renameSync(file + '.tmp', file); };
-  // The links of the home screen follow too, unless someone changed them.
-  const links = (o) => JSON.stringify(o?.home?.links);
-  if (!added.includes('home') && written.home && links(cfg) === links(written) && links(cfg) !== links(extra) && extra.home) {
-    cfg.home.links = extra.home.links;
-    if (!moved.includes('home')) moved.push('home');
+  // The links of the home screen follow too, one by one: those the box wrote, not those changed or added by hand.
+  const list = (o) => (Array.isArray(o?.home?.links) ? o.home.links : []);
+  if (!added.includes('home') && list(cfg).length && list(written).length && extra.home) {
+    const own = (l) => list(written).find((w) => w.name === l.name && w.url === l.url);
+    const links = [...list(cfg).flatMap((l) => (own(l) ? list(extra).filter((e) => e.name === l.name) : [l])),
+      ...list(extra).filter((e) => !list(written).some((w) => w.name === e.name) && !list(cfg).some((l) => l.name === e.name))];
+    if (JSON.stringify(links) !== JSON.stringify(cfg.home.links)) {
+      cfg.home.links = links;
+      if (!moved.includes('home')) moved.push('home');
+    }
   }
   if (added.length || moved.length) save(configFile, cfg);
   if (writtenFile) save(writtenFile, extra);
