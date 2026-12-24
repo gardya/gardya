@@ -253,6 +253,7 @@ if [ -e "$DATA_DIR/paperless" ] || [ -e "$DATA_DIR/.hearthold-box" ]; then fail 
 ok "purge deletes the box's folders only"
 
 # A data folder that already holds other files: the box uses a subfolder, and its purge leaves the rest.
+OUT=$(mktemp)
 NAS="/srv/family nas"   # a space in the name, on purpose
 mkdir -p "$NAS" && echo family > "$NAS/photos.txt"
 "$HERE/install.sh" --yes --lang en --apps actual "${IMG_FLAG[@]}" --data-dir "$NAS" >/dev/null
@@ -269,7 +270,7 @@ st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status with a space in the data folder: $st"
 ok "settings are remembered by a re-run"
 # An application added later is served, and read by Hearthold.
-"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps radicale,actual,wallos >/dev/null
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps radicale,actual,wallos,adguard >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "applications added later"; }
 TOKEN=$(cat "$BOX/secrets/hearthold_token")
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -u "family:$(cat "$BOX/secrets/radicale_family_password")" -X PUT -H 'Content-Type: text/calendar' --data-binary "$EVENT" "https://$IP:8445/family/family/e2e.ics")
 [ "$code" = 201 ] || fail "calendars added later are not served ($code)"
@@ -277,6 +278,20 @@ events=$(mcp upcoming_events '{"days":7}')
 echo "$events" | grep -q 'Rendez-vous e2e' || fail "Hearthold does not see calendars added later: $events"
 case "$(wallos_login "$(cat "$BOX/secrets/wallos_password")" family)" in 302*) ;; *) fail "Wallos added later: no household account" ;; esac
 ok "applications added later are served, with their account, and read by Hearthold"
+# AdGuard: resolves, blocks, asks for its password, never shows its first-run page.
+grep -q 'does not find names' "$OUT" && fail "AdGuard does not resolve"
+grep -q 'adguard: household account and settings done' "$OUT" || fail "AdGuard kept its factory settings"
+st=$(box status 2>&1 || true); echo "$st" | grep -q '^adguard .*healthy' || fail "AdGuard is not healthy: $st"
+nslookup -timeout=5 example.com "$IP" | grep -A9 'Name:' | grep -q '^Address' || fail "the box does not answer DNS requests"
+for _ in $(seq 30); do blocked=$(nslookup -timeout=5 doubleclick.net "$IP" || true); case "$blocked" in *'Address: 0.0.0.0'*) break ;; esac; sleep 2; done
+case "$blocked" in *'Address: 0.0.0.0'*) ;; *) fail "advertising is not blocked: $blocked" ;; esac
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "https://$IP:8450/control/status"); [ "$code" = 401 ] || fail "AdGuard does not ask for a password ($code)"
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -u "family:$(cat "$BOX/secrets/adguard_password")" "https://$IP:8450/control/status"); [ "$code" = 200 ] || fail "AdGuard refuses the household account ($code)"
+curl -s -o /dev/null -m 3 "http://$IP:3000/" && fail "the first-run page of AdGuard is published"
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps actual >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
+grep -q 'AdGuard is taken out' "$OUT" || fail "no warning when AdGuard is taken out"
+[ -z "$(ss -Hlnu "src $IP and sport = :53")" ] || fail "port 53 still open without AdGuard"
+ok "AdGuard: resolves, blocks advertising, protected by a password; a warning when it is taken out"
 echo supprimer | box uninstall --purge >/dev/null
 if [ ! -f "$NAS/photos.txt" ] || [ -e "$NAS/hearthold-box" ]; then fail "purge of a subfolder box"; fi
 ok "a non-empty --data-dir gets a subfolder, left clean by purge"

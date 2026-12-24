@@ -2,6 +2,7 @@
 // It prepares an application the box has just installed, through its API, so that `hearthold init --yes` finds
 // something sensible. Secrets are read from files (never from arguments, which `ps` shows) and never printed.
 import fs from 'node:fs';
+import dns from 'node:dns/promises';
 
 const SEED = {
   fr: {
@@ -161,6 +162,65 @@ export async function inviteToVault({ url, email, tokenFile, fetchImpl = fetch, 
   return { invited: address };
 }
 
+const LAN = ['127.0.0.0/8', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', 'fe80::/10'];
+const FACTORY_UPSTREAM = 'https://cloudflare-dns.com/dns-query';
+/** Several providers everywhere: one that refuses this home (seen with Quad9) must not cut its Internet. */
+const HOME_DNS = {
+  upstream_dns: ['https://unfiltered.joindns4.eu/dns-query'], fallback_dns: [FACTORY_UPSTREAM], bootstrap_dns: ['86.54.11.100', '1.1.1.1', '9.9.9.9'],
+  ratelimit: 0, // 20 requests a second by default, counted for the whole /24: one home. Only local clients are answered.
+};
+async function resolvesThrough(host, name) {
+  const r = new dns.Resolver({ timeout: 5000, tries: 2 });
+  r.setServers([(await dns.lookup(host, 4)).address]);
+  return (await r.resolve4(name)).length > 0;
+}
+
+/**
+ * AdGuard Home: first run (household account), then settings for a home: local clients only, one day of history (90 by
+ * default: what each person visits), a European upstream with a fallback. Settings changed since are never touched.
+ */
+export async function wireAdguard({ url, user, passwordFile, fetchImpl = fetch, log = () => {}, wait = {}, resolves = resolvesThrough }) {
+  const base = url.replace(/\/+$/, ''), setup = base.replace(/:\d+$/, '') + ':3000', password = readSecret(passwordFile, 'AdGuard password');
+  const headers = { Authorization: 'Basic ' + Buffer.from(`${user}:${password}`).toString('base64'), 'Content-Type': 'application/json' };
+  const sleep = wait.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  // Before its first run it answers on port 3000 only, afterwards on 80 only.
+  let first = null;
+  for (let i = 0; i < 60 && first === null; i++) {
+    for (const [u, isFirst] of [[base, false], [setup, true]]) {
+      try { if ((await fetchImpl(u + '/control/status', { redirect: 'manual' })).status < 500) { first = isFirst; break; } } catch { /* not this port */ }
+    }
+    if (first === null) await sleep(2000);
+  }
+  if (first === null) throw new Error('AdGuard did not answer');
+  if (first) {
+    const r = await fetchImpl(setup + '/control/install/configure', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ web: { ip: '0.0.0.0', port: 80 }, dns: { ip: '0.0.0.0', port: 53 }, username: user, password }) });
+    if (!r.ok) throw new Error(`AdGuard refused its first configuration (HTTP ${r.status})`);
+    await waitFor(base + '/control/status', { fetchImpl, ...wait });
+  }
+  const call = async (p, method, body) => {
+    const r = await fetchImpl(base + '/control' + p, { method, headers, body: body && JSON.stringify(body) });
+    if (!r.ok) throw Object.assign(new Error(`AdGuard HTTP ${r.status} on ${p}`), { status: r.status });
+    return r;
+  };
+  let now;
+  try { now = await (await call('/dns_info', 'GET')).json(); } catch (e) {
+    if (e.status !== 401) throw e;
+    log('adguard: password changed since the installation, settings left as they are'); return { configured: false };
+  }
+  // « first »: settings to do, whatever the defaults of this version. The defaults only tell an installation cut half-way.
+  const factory = first || (now.upstream_dns?.length === 1 && now.upstream_dns[0] === FACTORY_UPSTREAM && !now.fallback_dns?.length && now.ratelimit === 20);
+  if (factory) { // the DNS settings come last: an installation cut before them starts again here
+    await call('/access/set', 'POST', { allowed_clients: LAN, disallowed_clients: [], blocked_hosts: ['version.bind', 'id.server', 'hostname.bind'] });
+    await call('/querylog/config/update', 'PUT', { enabled: true, interval: 86400000, anonymize_client_ip: false, ignored: [] });
+    await call('/dns_config', 'POST', HOME_DNS);
+    log('adguard: household account and settings done');
+  } else log('adguard: already set up, kept');
+  const ok = await resolves(new URL(base).hostname, 'example.com').catch(() => false);
+  if (!ok) log('adguard: WARNING: it does not find names on the Internet. Do not give it to your router as DNS yet; see its settings, « Upstream DNS servers »');
+  return { configured: factory, resolves: ok };
+}
+
 /**
  * Add to an existing Hearthold configuration the blocks of applications installed since, and follow a new address or domain
  * of the box; nothing else changes. `writtenFile` holds the blocks as the box last wrote them: a public_url still equal to
@@ -200,6 +260,8 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
       if (key) process.stdout.write(`HEARTHOLD_BOX_IMMICH_KEY ${key}\n`); // read by install.sh, never shown
       return key;
     }
+    case 'adguard':
+      return wireAdguard({ url: env.BOX_ADGUARD_URL || 'http://adguard:80', user: env.BOX_ADGUARD_USER, passwordFile: env.BOX_ADGUARD_PASSWORD_FILE, fetchImpl, log });
     case 'vault-invite':
       return inviteToVault({ url: env.BOX_VAULTWARDEN_URL || 'http://vaultwarden:80', email: env.BOX_VAULT_EMAIL, tokenFile: env.BOX_VAULT_TOKEN_FILE, fetchImpl, log });
     case 'config':

@@ -32,7 +32,7 @@ EOF
 url_of() {
   case "$1" in
     caddy) echo "$URL_HOME" ;; paperless) echo "$URL_PAPERLESS" ;; hearthold) echo "$URL_HEARTHOLD" ;;
-    radicale) echo "${URL_RADICALE:-}" ;; actual) echo "${URL_ACTUAL:-}" ;; wallos) echo "${URL_WALLOS:-}" ;; immich) echo "${URL_IMMICH:-}" ;; vaultwarden) echo "${URL_VAULTWARDEN:-}" ;; *) echo "" ;;
+    radicale) echo "${URL_RADICALE:-}" ;; actual) echo "${URL_ACTUAL:-}" ;; wallos) echo "${URL_WALLOS:-}" ;; immich) echo "${URL_IMMICH:-}" ;; vaultwarden) echo "${URL_VAULTWARDEN:-}" ;; adguard) echo "${URL_ADGUARD:-}" ;; *) echo "" ;;
   esac
 }
 
@@ -91,7 +91,10 @@ secrets_show() {
       printf 'Subscriptions (Wallos) %s\n  user: %s\n  password: %s\n' "${URL_WALLOS:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/wallos_password")" ;;
     photos) printf 'Photos (Immich) %s\n  e-mail: %s@hearthold.invalid\n  password: %s\n' "${URL_IMMICH:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/immich_password")" ;;
     backup) printf 'Backups\n  password: %s\n' "$(cat "$BOX_DIR/secrets/backup_password")" ;;
-    *) echo "box secrets show paperless|hearthold|agenda|budget|subscriptions|photos|backup" >&2; exit 2 ;;
+    dns)
+      [ -s "$BOX_DIR/secrets/adguard_password" ] || { echo "AdGuard is not installed (install.sh --apps)" >&2; exit 1; }
+      printf 'Ad blocking (AdGuard Home) %s\n  user: %s\n  password: %s\n' "${URL_ADGUARD:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/adguard_password")" ;;
+    *) echo "box secrets show paperless|hearthold|agenda|budget|subscriptions|photos|dns|backup" >&2; exit 2 ;;
   esac
 }
 
@@ -129,12 +132,18 @@ no_timer() { # the backups themselves stay where they are
   systemctl daemon-reload || true
 }
 
+warn_dns() {
+  [[ " $APPS " == *" adguard "* ]] || return 0
+  printf 'WARNING: AdGuard stops too. If your router gives %s as DNS, put its former DNS back, or the home has no Internet.\n' "$(env_of BOX_IP)" >&2
+}
+
 uninstall() {
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box uninstall" >&2; exit 1; }
   local purge=0; [ "${1:-}" = --purge ] && purge=1
   exec 9> /run/hearthold-box.lock
   flock -n 9 || { echo "another command is working on the box (installation, backup or update)" >&2; exit 4; }
   [ "$purge" = 1 ] || not_updating
+  warn_dns
   if [ "$purge" = 1 ]; then
     # Only what the box made: never a folder it did not mark, never / nor a mount point.
     case "$DATA_DIR" in /|'') echo "refused: data folder « $DATA_DIR »" >&2; exit 1 ;; esac
@@ -146,7 +155,7 @@ uninstall() {
     [ "$a" = supprimer ] || { echo "nothing deleted"; exit 1; }
     compose down --remove-orphans
     rm -f /usr/local/bin/box; no_timer
-    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
+    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
     rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked"
@@ -162,7 +171,7 @@ uninstall() {
 case "${1:-}" in
   status) status ;;
   up) not_updating; check_address; compose up -d --wait ;;
-  down) not_updating; compose down ;;
+  down) not_updating; warn_dns; compose down ;;
   logs) shift; compose logs --tail 100 "$@" ;;
   secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
   pair) pair ;;

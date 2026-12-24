@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { wirePaperless, wireRadicale, wireActual, inviteToVault, wireImmich, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
+import { wirePaperless, wireRadicale, wireActual, inviteToVault, wireAdguard, wireImmich, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
 import { classifyType, deepMerge, runInit } from '../src/init.mjs';
 import { Readable, Writable } from 'node:stream';
 
@@ -230,5 +230,45 @@ test('Vaultwarden: « box invite » opens sign-up for one address, and says why 
   fs.writeFileSync(token, 'other\n');
   await assert.rejects(inviteToVault(args), /refused the administration token/);
   assert.ok(!logs.join().includes('vault-token'), 'no secret in the logs');
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('AdGuard: household account and settings for a home; a setting changed since is never touched', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bxg-')), pw = path.join(d, 'pw');
+  fs.writeFileSync(pw, 'pw-adguard\n');
+  const factory = { upstream_dns: ['https://cloudflare-dns.com/dns-query'], fallback_dns: [], ratelimit: 20 };
+  const st = { account: null, dns: { ...factory }, writes: [], cut: null };
+  const fetchImpl = async (url, { method = 'GET', body, headers = {} } = {}) => {
+    const { port, pathname } = new URL(url), b = body && JSON.parse(body);
+    const ok = (json) => ({ ok: true, status: 200, json: async () => json });
+    if ((port === '3000') === !!st.account) throw new Error('connection refused');
+    if (port === '3000') { if (pathname === '/control/install/configure') st.account = b; return pathname === '/control/status' ? { ok: false, status: 302 } : ok(); }
+    if (headers.Authorization !== 'Basic ' + Buffer.from(`${st.account.username}:${st.account.password}`).toString('base64')) return { ok: false, status: 401 };
+    if (pathname === st.cut) return { ok: false, status: 500 };
+    if (method !== 'GET') st.writes.push([pathname, b]);
+    if (pathname === '/control/dns_config') Object.assign(st.dns, b);
+    return ok(st.dns);
+  };
+  const logs = [], args = { url: 'http://adguard:80', user: 'famille', passwordFile: pw, fetchImpl, log: (m) => logs.push(m), wait: { sleep: async () => {} }, resolves: async () => true };
+  st.cut = '/control/querylog/config/update';
+  await assert.rejects(wireAdguard(args), /HTTP 500/);
+  st.cut = null; st.writes.length = 0;
+  assert.deepEqual(await wireAdguard(args), { configured: true, resolves: true }, 'an installation cut half-way is finished by the next one');
+  assert.deepEqual([st.account.username, st.account.password, st.account.dns.port], ['famille', 'pw-adguard', 53]);
+  const sent = Object.fromEntries(st.writes);
+  assert.ok(sent['/control/access/set'].allowed_clients.includes('192.168.0.0/16') && !sent['/control/access/set'].allowed_clients.includes('0.0.0.0/0'), 'local clients only');
+  assert.equal(sent['/control/querylog/config/update'].interval, 24 * 3600 * 1000);
+  assert.equal(st.dns.ratelimit, 0);
+  assert.ok(st.dns.fallback_dns.length >= 1 && st.dns.bootstrap_dns.length >= 3, 'not a single provider');
+  st.account = null; st.dns = { ...factory, ratelimit: 50 };
+  assert.equal((await wireAdguard(args)).configured, true, 'a new version with other defaults is still set up');
+  st.writes.length = 0; st.dns.upstream_dns = ['https://mine.example/dns-query'];
+  assert.equal((await wireAdguard(args)).configured, false);
+  assert.equal(st.writes.length, 0, 'the choices of the household are kept');
+  await wireAdguard({ ...args, resolves: async () => { throw new Error('timeout'); } });
+  assert.match(logs.at(-1), /WARNING.*Do not give it to your router/);
+  st.account.password = 'changed';
+  assert.deepEqual(await wireAdguard(args), { configured: false });
+  assert.ok(!logs.join().includes('pw-adguard'), 'no secret in the logs');
   fs.rmSync(d, { recursive: true, force: true });
 });

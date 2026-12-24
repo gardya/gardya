@@ -3,8 +3,8 @@
 La box installe sur une seule machine les applications du foyer et Hearthold, déjà reliés entre eux, en une commande.
 Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements), Vaultwarden (mots
 de passe), Immich (photos) et Hearthold, derrière Caddy (HTTPS). `--apps` choisit parmi `radicale`, `actual`, `wallos`,
-`vaultwarden` et `immich` (`--apps actual,wallos`, ou `--apps none`) ; Paperless est toujours installé. Viendra ensuite le
-blocage des pubs.
+`vaultwarden`, `immich` et `adguard` (`--apps actual,wallos`, ou `--apps none`) ; Paperless est toujours installé. Le blocage
+des pubs (`adguard`) n'est installé que si vous le demandez, voir « Bloquer les pubs ».
 
 ## Ce qu'il faut
 
@@ -13,8 +13,8 @@ blocage des pubs.
 - **avec les photos (Immich) : 8 Go de mémoire** (6 Go au minimum), un processeur d'après 2012 environ (x86-64-v2, ou
   arm64) et la place de vos photos, plus 10 à 20 % pour les miniatures et les vidéos converties. Sans `--apps`, Immich est
   laissé de côté si la machine n'a pas 8 Go, et l'installation le dit ;
-- les ports 80 et 443 libres sur l'adresse de la machine, et sans domaine ceux des applications choisies (8443 à 8449, voir
-  « Adresses ») ;
+- les ports 80 et 443 libres sur l'adresse de la machine, et sans domaine ceux des applications choisies (8443 à 8450, voir
+  « Adresses »), plus le port 53 pour AdGuard ;
 - une adresse qui ne change pas : dans l'interface de votre box internet, réservez l'adresse de la machine (« bail fixe »,
   « bail statique » ou « réservation DHCP ») **avant** d'installer. Les applications ne répondent qu'à cette adresse ;
 - Docker : s'il manque, l'installation propose de l'installer depuis le dépôt officiel de Docker.
@@ -71,6 +71,7 @@ Sans domaine, tout passe par l'adresse de la machine sur le réseau local :
 | Abonnements (Wallos) | `https://<adresse>:8447` |
 | Photos (Immich) | `https://<adresse>:8448` |
 | Mots de passe (Vaultwarden) | `https://<adresse>:8449` |
+| Blocage des pubs (AdGuard Home), si demandé | `https://<adresse>:8450` |
 
 **La box ne répond qu'au réseau local** : une connexion venant d'une adresse publique est coupée avant d'atteindre
 Paperless ou Hearthold, même si un port est ouvert sur la box internet. `--public` lève cette limite (avec un
@@ -82,7 +83,7 @@ que la connexion n'est pas privée.
 
 Avec un domaine (`--domain maison.example.org`), les adresses deviennent `https://maison.example.org`,
 `https://paperless.maison.example.org`, `https://hearthold.maison.example.org/mcp`, `https://cal.…`, `https://budget.…` et
-`https://subs.…`, `https://photos.…`, `https://vault.…`, avec des certificats Let's Encrypt.
+`https://subs.…`, `https://photos.…`, `https://vault.…`, `https://dns.…`, avec des certificats Let's Encrypt.
 Ces noms doivent pointer vers la box, et le port 80 doit être joignable depuis Internet : **il sert seulement à obtenir les
 certificats** (et à rediriger vers HTTPS). Les applications restent limitées au réseau local, sauf avec `--public`.
 N'ouvrez pas le port 443 si vous n'avez pas choisi `--public` : il ne servirait à rien.
@@ -97,6 +98,7 @@ box secrets show agenda       # compte et mot de passe des agendas (DAVx5 sur An
 box secrets show budget       # mot de passe du serveur Actual
 box secrets show subscriptions  # compte et mot de passe de Wallos
 box secrets show photos       # adresse e-mail et mot de passe d'Immich
+box secrets show dns          # compte et mot de passe d'AdGuard
 box pair                      # QR codes pour régler un téléphone
 sudo box invite lea@example.org  # laisser une personne ouvrir son compte dans Vaultwarden
 box logs paperless            # journaux
@@ -122,8 +124,9 @@ marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). El
 4. installe la nouvelle version et la contrôle, **fermée au réseau** : chaque application doit répondre, et aucun papier ne doit manquer ;
 5. ouvre la box et supprime la copie.
 
-La box est indisponible quelques minutes. Si une étape échoue, l'ancienne version revient avec ses données d'avant : une base
-convertie par une nouvelle version ne peut pas toujours être relue par l'ancienne. L'état raté est mis de côté, pas effacé ;
+La box est indisponible quelques minutes. Si elle sert de DNS à la maison (AdGuard), Internet ne répond plus non plus pendant
+ce temps. Si une étape échoue, l'ancienne version revient avec ses données d'avant : une base convertie par une nouvelle version
+ne peut pas toujours être relue par l'ancienne. L'état raté est mis de côté, pas effacé ;
 `box status` dit où il est. Après une coupure de courant, relancez `sudo box update` : la box est d'abord remise en ordre.
 
 - **Un disque pour les données ?** Mettez-y tout le dossier de données (`--data-dir`), pas seulement un de ses sous-dossiers (les
@@ -152,7 +155,7 @@ personne ne peut les relire, vous non plus.
 
 - La box se sauvegarde ensuite chaque nuit vers 3 h 30, sans s'arrêter. `box status` donne la date de la dernière sauvegarde réussie
   et prévient au-delà de deux jours.
-- Sont sauvegardés : papiers, photos, agendas, budget, abonnements, coffres de mots de passe (Vaultwarden), réglages, mots de passe et certificat de la box.
+- Sont sauvegardés : papiers, photos, agendas, budget, abonnements, coffres de mots de passe (Vaultwarden), réglages du blocage des pubs (sans l'historique des sites demandés), réglages, mots de passe et certificat de la box.
 - Sont gardées : 7 sauvegardes quotidiennes, 4 hebdomadaires, 12 mensuelles. Une vérification a lieu chaque semaine.
 - Un dossier de sauvegarde ne sert qu'à une seule box.
 - Disque débranché ? La sauvegarde échoue et n'écrit rien à la place.
@@ -205,6 +208,26 @@ signale et propose deux solutions :
   recherche prend une minute ou plus : Immich télécharge ses modèles (environ 2 Go, depuis `huggingface.co` et `hf.co`), qui
   tournent ensuite chez vous. Si elle ne finit jamais, un filtre DNS (Pi-hole, AdGuard Home…) bloque sans doute
   `us.aws.cdn.hf.co` ou `xethub.hf.co` : autorisez-les.
+
+## Bloquer les pubs (AdGuard Home)
+
+À demander à l'installation, avec la liste complète des applications voulues :
+`sudo ./install.sh --apps radicale,actual,wallos,vaultwarden,immich,adguard` (retirez celles dont vous ne voulez pas).
+
+**Rien ne change chez vous tant que votre box internet ne donne pas l'adresse de la machine comme serveur DNS** (réglages
+DHCP). À savoir avant de le faire : **si la machine s'arrête, plus personne n'a Internet** à la maison, y compris pendant une
+mise à jour ou un redémarrage. Notez l'ancien réglage de la box internet, pour pouvoir le remettre. N'ajoutez pas un second
+serveur DNS « de secours » : les appareils l'utiliseraient aussi, et les pubs reviendraient par moments. Avant de retirer
+AdGuard de la machine, ou de désinstaller la box, remettez l'ancien réglage. Gardez aussi un autre serveur DNS pour la machine
+elle-même : si AdGuard tombait en panne, elle ne pourrait plus rien télécharger pour le réparer.
+
+Si des pubs passent encore : la box internet annonce peut-être aussi son propre DNS en IPv6, que les appareils utilisent alors
+à la place (AdGuard n'écoute ici qu'en IPv4). Et toutes les box internet ne laissent pas changer le DNS : on peut alors le
+régler appareil par appareil, dans les réglages du Wi-Fi.
+
+La box le règle pour un foyer : il ne répond qu'au réseau local, garde un jour d'historique des sites demandés (90 par défaut
+chez AdGuard) et interroge DNS4EU, un service européen, avec Cloudflare en secours. Tout se change dans AdGuard, l'installation
+n'y revient pas. Hearthold et l'assistant IA n'ont pas accès à cet historique.
 
 ## Ce qui manque encore
 

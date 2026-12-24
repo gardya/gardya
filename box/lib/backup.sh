@@ -204,9 +204,11 @@ run() {
 
   while IFS= read -r f; do args+=("--exclude=/data/$f" "--exclude=/data/$f-wal" "--exclude=/data/$f-shm" "--exclude=/data/$f-journal"); done < "$DUMPS/sqlite.list"
   args+=(--exclude=/box/.update --exclude=/data/vaultwarden/icon_cache --exclude=/data/paperless/data/log)
+  # AdGuard: its settings and its account, not who asked for which site.
+  args+=("--exclude=/data/adguard/work/data/querylog.json*" --exclude=/data/adguard/work/data/stats.db --exclude=/data/adguard/work/data/sessions.db)
   # Thumbnails are kept: Immich believes its database, and would not make them again. Its own exports are not needed.
   args+=("--exclude=/data/immich/library/backups/*.sql.gz")
-  for f in .hearthold-box .backup paperless/data paperless/media paperless/consume radicale actual wallos hearthold caddy vaultwarden immich/library; do
+  for f in .hearthold-box .backup paperless/data paperless/media paperless/consume radicale actual wallos hearthold caddy vaultwarden adguard immich/library; do
     [ ! -e "$DATA_DIR/$f" ] || args+=("/data/$f")
   done
   say "Copying to $BACKUP_REPO"
