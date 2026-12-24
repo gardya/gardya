@@ -52,8 +52,13 @@ st=$(box status 2>&1 || true); echo "$st" | grep -q '^paperless .*healthy' || fa
 ok "upgraded: papers, calendar, accounts, passwords, certificate and applications are the same"
 
 # The first real « box update » can now find the releases.
-box update --check >"$T/out" 2>&1 || fail "box update --check"
-grep -qE 'up to date|is available' "$T/out" || fail "box update --check: unexpected answer"
-ok "box update --check: $(head -n 1 "$T/out")"
+# 75: GitHub limits the requests, which the machines of the CI share an address for. Not a defect of the box: tried again, then said.
+for n in 1 2 3; do rc=0; box update --check >"$T/out" 2>&1 || rc=$?; [ "$rc" = 75 ] || break; [ "$n" = 3 ] || sleep 30; done
+if [ "$rc" = 75 ]; then echo "NOT CHECKED - box update --check: $(grep -m 1 ERROR "$T/out")"
+else
+  [ "$rc" = 0 ] || fail "box update --check"
+  grep -qE 'up to date|is available' "$T/out" || fail "box update --check: unexpected answer"
+  ok "box update --check: $(head -n 1 "$T/out")"
+fi
 rm -rf "$T"
 echo "all good"
