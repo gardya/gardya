@@ -67,7 +67,7 @@ node src/cli.mjs serve --http --demo
 ```
 
 ```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 serve --http --demo
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.10.0-alpha.1 serve --http --demo
 ```
 
 The demo household deliberately contains a payslip, a bank statement, a medical letter, an ID card and recovery codes. Ask your AI for them: it will not get them. An English privacy profile is in `config/privacy.en.json`.
@@ -77,7 +77,7 @@ The demo household has three fictional members, Camille, Dominique and their chi
 ## Install next to your apps
 
 1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, tags, custom fields) and its API token.
-2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see [guided setup](docs/installation.en.md)). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 token` makes tokens).
+2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see [guided setup](docs/installation.en.md)). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.10.0-alpha.1 token` makes tokens).
 3. **Adapt the privacy file to your own Paperless document types.** It is the list of what the AI may see. Check it with `hearthold check`.
 4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.en.md](docs/clients.en.md).
 
@@ -131,7 +131,8 @@ Report a vulnerability: [SECURITY.md](SECURITY.md).
 - **0.6**: deadline notifications (ntfy, Discord, webhook); preview of the household box.
 - **0.7**: the box also installs calendars (Radicale), budget (Actual) and subscriptions (Wallos).
 - **0.8**: phones set up with QR codes (`box pair`), the box notices a change of address and remembers its settings.
-- **0.9**: the box adds photos (Immich), passwords (Vaultwarden) and optional ad blocking (AdGuard Home); one-command updates (`box update`), encrypted nightly backups and restore (`box backup`, `box restore`). *(you are here)*
+- **0.9**: the box adds photos (Immich), passwords (Vaultwarden) and optional ad blocking (AdGuard Home); one-command updates (`box update`), encrypted nightly backups and restore (`box backup`, `box restore`).
+- **0.10**: the household on phones (the week, deadlines, adding a paper), Claude Desktop in three steps, optional automatic updates, alerts and access from outside; paper bundles, monthly summary and subscription checks. *(you are here)*
 - **Next**: packages for existing platforms, a security and privacy dashboard for the household.
 
 ## License

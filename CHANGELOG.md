@@ -4,41 +4,62 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.10.0-alpha.1] - DATE
+
+La box parle français, le foyer arrive sur les téléphones, Claude Desktop se branche en trois gestes, et la box sait prévenir et se mettre à jour seule si vous le demandez.
+
+**Depuis la 0.9 :** `sudo box update`. Vos données et vos réglages restent en place, et rien de ce qui est en option ne s'allume tout seul. La mise à jour ajoute une règle dans Paperless : chaque nouveau papier porte un champ « Échéance » vide (vous n'en voulez pas ? désactivez-la, sans la supprimer).
+
+**In English.** The box now speaks English or French, following the language of the system. The household comes to your phones (the week, deadlines, adding a paper), Claude Desktop connects in three steps, and the box can warn you and update itself if you ask it to. To update from 0.9: `sudo box update`. Your data and settings stay in place, and nothing optional turns itself on. The update adds one rule to Paperless: every new paper bears an empty "Deadline" field (not wanted? disable the rule, without deleting it). Installing for the first time: [before you start](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/avant-de-commencer.en.md), then [the box](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/box.en.md). The details below are in French.
+
 ### Ajouté
-- Box : chaque nouveau papier porte déjà le champ « Échéance », prêt à remplir. Avant, il fallait savoir l'ajouter dans Paperless.
-- Box : la page d'accueil commence par les premiers pas, dans l'ordre : certificat, mots de passe, premier papier, téléphone, adresse à réserver, sauvegarde. Un bouton les replie quand c'est fait.
-- Box : `box` demande lui-même le mot de passe d'administrateur quand il en a besoin, au lieu d'échouer sur une erreur de Docker.
-- Démo : `serve --http --demo` ouvre aussi l'écran du foyer dans le navigateur (`/home/`), avec une famille inventée : plus besoin d'un assistant IA pour voir à quoi sert Hearthold.
-- Box : **Claude Desktop en trois gestes** : télécharger `hearthold.mcpb` sur la page d'accueil, double-cliquer, coller le jeton. Ni Docker ni certificat à installer. Le fichier ne contient pas le jeton et ne parle qu'à cette box ([docs/clients.md](docs/clients.md)).
-- Box : l'installation, les commandes `box`, la page d'accueil et les alertes parlent français ou anglais, selon la langue du système ou `--lang`.
-- Guide « Avant de commencer », d'un vieux PC à une machine prête pour la box, sans rien savoir de Linux ([français](docs/avant-de-commencer.md), [anglais](docs/avant-de-commencer.en.md)).
-- Écran d'accueil : ajouter un papier dans Paperless depuis un téléphone (photo, fichier, « Partager » d'Android). Éteint par défaut, autorisé téléphone par téléphone, avec un compte Paperless à part ; l'IA reste en lecture seule (docs/accueil.md). Sur la box : `sudo box devices add --deposit`.
-- Écran d'accueil du foyer (`/home/`, éteint par défaut) : la semaine et les échéances sur un téléphone, sans IA ; le budget du mois en option. Chaque téléphone est relié par un code à usage unique (`hearthold home pair`) et peut être coupé (docs/accueil.md). Prêt sur la box : `box devices add`.
-- Box : `sudo box report` prépare un texte à joindre à une demande d'aide, sans rien du foyer (ni nom, ni adresse, ni titre, ni ligne de journal). Rien n'est envoyé ; `--share` le met sur une page, avec un bouton pour le copier. Guide « tester la box » et modèle de demande d'aide.
-- Box : `box/get.sh` installe la dernière version publiée et vérifie sa signature. Avant, la documentation faisait installer le travail en cours.
-- Box : `sudo box secrets share` montre les mots de passe sur une page de la box, 5 minutes, pour les copier sur un téléphone ou un ordinateur. La fin de l'installation dit quoi faire, dans l'ordre.
-- Box : `box apps` montre les applications, en ajoute ou en arrête une ; `sudo box setup` relance l'installation. Le dossier de départ n'est plus nécessaire.
-- Toute la documentation existe aussi en anglais, en commençant par [la box](docs/box.en.md) et [les règles de confidentialité](docs/confidentialite.en.md).
-- Box : **mises à jour automatiques**, éteintes au départ (`sudo box update auto on`) : la nuit, seulement si une sauvegarde est réglée, 3 jours après la sortie d'une version ; une version annulée n'est pas retentée toute seule (docs/box.md).
-- Box : `sudo box alerts on` prévient sur le téléphone (ntfy ou Discord) quand une application ne marche plus, que le disque est presque plein ou que la sauvegarde est en retard ; `box check` fait le contrôle tout de suite (docs/box.md).
-- Box : la page d'accueil dit si tout va bien, ou ce qui ne va pas (contrôle toutes les 15 minutes).
-- Box : `sudo box pair --iphone` règle les agendas d'un iPhone ou d'un iPad par QR code (profil de configuration, proposé cinq minutes au plus, puis effacé).
-- Box : **accès depuis l'extérieur (Tailscale)**, seulement si demandé (`--apps …,tailscale`) : aucun port à ouvrir, mêmes adresses qu'à la maison. `sudo box remote` affiche le QR code de connexion, puis ce qu'il reste à faire.
-- Triage : `triage.schedule` lance le triage chaque jour à heure fixe depuis `hearthold serve --http`, éteint par défaut, avec un plafond de documents par passage. Toujours des propositions seulement (docs/triage.md).
-- Outil `check_subscriptions`, éteint par défaut (`privacy.finances.subscription_checks`) : compare les abonnements de Wallos aux paiements d'Actual et signale les hausses de prix, les doubles paiements, les abonnements déclarés deux fois et les paiements réguliers sans abonnement. Sans IA, en lecture seule ; le nom des bénéficiaires non déclarés reste masqué sauf avec `"all"`.
-- `hearthold notify` peut envoyer un récap une fois par mois, éteint par défaut (`notify.monthly_recap`) : dépensé et reçu, écart avec l'habitude, principales dépenses, budgets dépassés, abonnements et échéances des 30 jours. Mêmes règles de confidentialité que pour l'IA.
-- `hearthold dossier logement` (ou `pret`, `caf`, `impots`, ou vos propres listes) rassemble les papiers d'une démarche dans un fichier ZIP et dit ce qui manque. Sans IA, avec les mêmes règles de confidentialité ; `--with-private` ajoute les papiers qu'elles retiennent, après confirmation (docs/dossier.md).
-- `hearthold dossier inventaire` : les preuves d'achat des objets du foyer pour l'assurance, avec un tableau (date, prix lu sur la facture, fin de garantie). Sans IA (docs/dossier.md).
-- Box : une fiche à imprimer pour un baby-sitter ou un invité (numéros, allergies, consignes, Wi-Fi avec QR code), depuis la page d'accueil. Ce qu'on y écrit reste dans le navigateur.
+
+**Essayer sans rien installer**
+- La démo ouvre aussi l'écran du foyer dans le navigateur (`serve --http --demo`, puis `/home/`), avec une famille inventée : plus besoin d'un assistant IA pour voir à quoi sert Hearthold.
+
+**Installer et utiliser la box**
+- Un guide « Avant de commencer », d'un vieux PC à une machine prête, sans rien savoir de Linux ([français](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/avant-de-commencer.md), [anglais](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/avant-de-commencer.en.md)). Toute la documentation existe aussi en anglais, en commençant par [la box](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/box.en.md).
+- Une commande installe la dernière version publiée (`box/get.sh`). Elle vérifie la signature de l'archive si Docker est déjà là ; sinon, l'archive vient de GitHub en HTTPS, et `box update` vérifiera toujours les suivantes. La fin de l'installation dit quoi faire, dans l'ordre.
+- L'installation, les commandes `box`, la page d'accueil et les alertes parlent français ou anglais, selon la langue du système. Pour en changer : `sudo box setup --lang fr` ou `--lang en`.
+- La page d'accueil de la box commence par les premiers pas, dans l'ordre : certificat, mots de passe, premier papier, téléphone, adresse à réserver, sauvegarde. Un bouton les replie quand c'est fait.
+- `sudo box secrets share` montre les mots de passe sur une page de la box pendant 5 minutes, pour les copier sans les recopier à la main.
+- `box apps` montre les applications, en ajoute ou en arrête une. `sudo box setup` relance l'installation, pour réparer ou changer un réglage.
+- `sudo box report` prépare un texte à joindre à une demande d'aide, sans rien du foyer : ni nom, ni adresse, ni titre, ni ligne de journal. Rien n'est envoyé.
+
+**Sur les téléphones**
+- Un écran du foyer : la semaine et les échéances, sans IA, avec le budget du mois en option. `sudo box devices add` relie un téléphone par un code à usage unique, et on peut le couper à tout moment ([docs/accueil.md](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/accueil.md)).
+- Ajouter un papier dans Paperless depuis un téléphone : photo, fichier, ou « Partager » d'Android. Éteint par défaut, autorisé téléphone par téléphone (`sudo box devices add --deposit`).
+- `sudo box pair --iphone` règle les agendas d'un iPhone ou d'un iPad par QR code.
+- Un guide pour régler les téléphones, application par application ([docs/telephones.md](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/telephones.md)).
+
+**L'assistant IA**
+- **Claude Desktop en trois gestes** : télécharger `hearthold.mcpb` sur la page d'accueil de la box, double-cliquer, coller le jeton. Le fichier ne contient pas le jeton et ne parle qu'à cette box ([docs/clients.md](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/clients.md)).
+- Outil `check_subscriptions`, éteint par défaut (`privacy.finances.subscription_checks`) : hausses de prix, doubles paiements, abonnements déclarés deux fois, paiements réguliers sans abonnement. Le nom des bénéficiaires non déclarés reste masqué, sauf avec `"all"`.
+
+**La box veille**
+- La page d'accueil dit si tout va bien, ou ce qui ne va pas (contrôle toutes les 15 minutes).
+- `sudo box alerts on` prévient sur le téléphone (ntfy ou Discord) quand une application ne marche plus, que le disque est presque plein ou que la sauvegarde est en retard.
+- Mises à jour automatiques, éteintes au départ (`sudo box update auto on`) : la nuit, seulement si une sauvegarde est réglée, 3 jours après la sortie d'une version. Une version qui a échoué n'est pas retentée toute seule.
+- Accès depuis l'extérieur avec Tailscale, seulement si vous le demandez (`sudo box apps add tailscale`) : aucun port à ouvrir, mêmes adresses qu'à la maison.
+
+**Les papiers et le budget**
+- Chaque nouveau papier porte déjà le champ « Échéance », prêt à remplir. Avant, il fallait savoir l'ajouter dans Paperless.
+- `hearthold dossier logement` (ou `pret`, `caf`, `impots`, ou vos propres listes) rassemble les papiers d'une démarche dans un fichier ZIP et dit ce qui manque. Sans IA ([docs/dossier.md](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/dossier.md)).
+- `hearthold dossier inventaire` : les preuves d'achat des objets du foyer pour l'assurance, avec un tableau (date, prix lu sur la facture, fin de garantie).
+- Un récap une fois par mois, éteint par défaut (`notify.monthly_recap`) : dépensé et reçu, écart avec l'habitude, budgets dépassés, abonnements et échéances des 30 jours.
+- Le triage des nouveaux papiers peut passer chaque jour à heure fixe (`triage.schedule`), éteint par défaut et plafonné. Toujours des propositions seulement ([docs/triage.md](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/triage.md)).
+- Une fiche à imprimer pour un baby-sitter ou un invité (numéros, allergies, consignes, Wi-Fi avec QR code), depuis la page d'accueil. Ce qu'on y écrit reste dans le navigateur.
 
 ### Sécurité
-- Box : chaque application n'atteint plus que ce dont elle a besoin. Les bases de données ne sont joignables que par leur application, et Vaultwarden seulement par la page web de la box. Avant, toutes les applications partageaient un même réseau.
-- Box : `--public` n'ouvre plus l'administration d'AdGuard, et son avertissement dit qu'il ouvre toutes les autres applications (il ne citait que Paperless et Hearthold).
-- Box : sur une machine dont les dossiers transmettent leurs droits (ACL par défaut sur `/opt` ou `/srv`), les mots de passe de l'agenda, les dossiers de données et quelques fichiers de la box pouvaient s'ouvrir à d'autres comptes de la machine. Leurs droits sont maintenant fixés à la création. Un dossier de données déjà créé n'est pas modifié : `sudo ls -ld /srv/hearthold-box/*` montre ses droits.
+- Chaque application de la box n'atteint plus que ce dont elle a besoin. Les bases de données ne sont joignables que par leur application, et Vaultwarden seulement par la page web de la box. Avant, toutes les applications partageaient un même réseau.
+- `--public` n'ouvre plus l'administration d'AdGuard, et son avertissement dit qu'il ouvre toutes les autres applications. Il ne citait que Paperless et Hearthold.
+- Sur une machine dont les dossiers transmettent leurs droits (ACL par défaut sur `/opt` ou `/srv`), les mots de passe de l'agenda, les dossiers de données et quelques fichiers de la box pouvaient s'ouvrir à d'autres comptes de la machine. Leurs droits sont maintenant fixés à la création. Un dossier de données déjà créé n'est pas modifié : `sudo ls -ld /srv/hearthold-box/*` montre ses droits.
 
 ### Corrigé
-- Box : sur une machine lente, l'installation et les mises à jour n'attendent plus deux minutes de trop le démarrage de Wallos.
-- Box : l'installation refuse un dossier de données sur un partage réseau ou un disque Windows, et dit pourquoi ; avant, la base des photos ne démarrait pas, sans explication.
+- `box` demande lui-même le mot de passe d'administrateur quand il en a besoin, au lieu d'échouer sur une erreur de Docker.
+- La documentation faisait installer le travail en cours au lieu de la dernière version publiée.
+- Sur une machine lente, l'installation et les mises à jour n'attendent plus deux minutes de trop le démarrage de Wallos.
+- L'installation refuse un dossier de données sur un partage réseau ou un disque Windows, et dit pourquoi. Avant, la base des photos ne démarrait pas, sans explication.
 - Triage : un seul passage à la fois, et un passage coupé compte dans les plafonds du jour.
 
 ## [0.9.0-alpha.1] - 2026-12-24
