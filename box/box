@@ -265,7 +265,7 @@ invite() {
   [ "$(id -u)" = 0 ] || { say 'run it as root: sudo box invite ADDRESS' >&2; exit 1; }
   [[ " $APPS " == *" vaultwarden "* ]] || { say 'Vaultwarden is not installed: sudo box apps add vaultwarden' >&2; exit 1; }
   [ -n "${1:-}" ] || { say 'box invite ADDRESS      (the e-mail address the person will sign in with; nothing is sent to it)' >&2; exit 2; }
-  compose run --rm --no-deps -T --user 0:0 -e BOX_VAULT_EMAIL="$1" -e BOX_VAULT_TOKEN_FILE=/run/box/token \
+  compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -e BOX_VAULT_EMAIL="$1" -e BOX_VAULT_TOKEN_FILE=/run/box/token \
     -v "$BOX_DIR/secrets/vaultwarden_admin_token:/run/box/token:ro" vault-invite || exit 1
   t '%s can now open an account: %s/#/signup\nDo it now: until then, anyone on the home network who knows that address could open it instead.\nThe master password cannot be recovered: write it down somewhere safe.\n' "$1" "$URL_VAULTWARDEN"
 }
@@ -304,7 +304,7 @@ remote() {
   [[ " $APPS " == *" tailscale "* ]] || { say 'access from outside is not installed: sudo box apps add tailscale' >&2; exit 1; }
   check_address
   state=$(compose exec -T tailscale tailscale status --json </dev/null 2>/dev/null) || { say 'Tailscale does not answer: see box logs tailscale' >&2; exit 1; }
-  printf '%s' "$state" | compose run --rm --no-deps -T -e BOX_IP="$(env_of BOX_IP)" hearthold box-wire remote
+  printf '%s' "$state" | compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" -e BOX_IP="$(env_of BOX_IP)" hearthold box-wire remote
 }
 
 # The text goes through standard input: a password never appears in the list of processes.
@@ -318,7 +318,7 @@ iphone_calendars() {
   local profile
   [ "$(id -u)" = 0 ] || { say 'run it as root: sudo box pair --iphone' >&2; exit 1; }
   dir="/srv/pair/$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-  profile=$(compose run --rm --no-deps -T -e BOX_CALENDARS_URL="$URL_RADICALE" -e BOX_CALENDARS_USER="$CAL_USER" hearthold box-wire iphone-calendars \
+  profile=$(compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" -e BOX_CALENDARS_URL="$URL_RADICALE" -e BOX_CALENDARS_USER="$CAL_USER" hearthold box-wire iphone-calendars \
     < "$BOX_DIR/secrets/radicale_family_password") || exit 1
   brief_at "$dir"
   printf '%s\n' "$profile" | brief calendars.mobileconfig || exit 1
@@ -350,7 +350,7 @@ pair() {
 
 set_deposit() { # on | off
   # As the owner of that folder: the container has no capability to write in the folder of another.
-  compose run --rm --no-deps -T --user "$(stat -c %u:%g "$BOX_DIR/hearthold/config")" -v "$BOX_DIR/hearthold:/out" \
+  compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user "$(stat -c %u:%g "$BOX_DIR/hearthold/config")" -v "$BOX_DIR/hearthold:/out" \
     -e BOX_CONFIG=/out/config/hearthold.json -e BOX_DEPOSIT="$1" hearthold box-wire deposit < /dev/null
 }
 restart_hearthold() { compose up -d --wait --no-deps --force-recreate hearthold; }
@@ -387,7 +387,7 @@ prepare_deposit() { # 1: also from the Internet
 devices() {
   local action=${1:-devices}; [ $# = 0 ] || shift
   local cmd=(exec); if [ ! -t 0 ] || [ ! -t 1 ]; then cmd+=(-T); fi
-  cmd+=(hearthold node /app/src/cli.mjs home)
+  cmd+=(-e "BOX_MESSAGES=$MSG_LANG" hearthold node /app/src/cli.mjs home)
   case "$action" in
     devices|list) compose "${cmd[@]}" devices --config /config/hearthold.json "$@" ;;
     remove) compose "${cmd[@]}" remove "${1:-}" --config /config/hearthold.json ;;

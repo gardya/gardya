@@ -740,7 +740,7 @@ EOF
 claude_desktop() {
   local out="$INSTALL_DIR/home/hearthold.mcpb" crt="$INSTALL_DIR/home/hearthold-box-root.crt"
   [ -z "$DOMAIN" ] || crt=/dev/null
-  if [ -r "$crt" ] && compose run --rm --no-deps -T -e BOX_HEARTHOLD_URL="$URL_HEARTHOLD" -e BOX_LANG="$BOX_LANG" hearthold box-wire claude-desktop < "$crt" > "$out.new" && [ -s "$out.new" ]; then
+  if [ -r "$crt" ] && compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" -e BOX_HEARTHOLD_URL="$URL_HEARTHOLD" -e BOX_LANG="$BOX_LANG" hearthold box-wire claude-desktop < "$crt" > "$out.new" && [ -s "$out.new" ]; then
     chmod 644 "$out.new"; mv -- "$out.new" "$out"
   else
     rm -f -- "$out.new" "$out"; warn 'the extension for Claude Desktop could not be prepared: docs/clients.md tells how to do without it'
@@ -823,7 +823,7 @@ wire() {
   say 'paperless: administrator « admin » and read-only account « chat-ro »'
 
   # Starter document types and deadline fields, then the Hearthold configuration from what Paperless now says.
-  compose run --rm --no-deps -T --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_PAPERLESS_ADMIN_TOKEN_FILE=/run/box/admin_token \
+  compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_PAPERLESS_ADMIN_TOKEN_FILE=/run/box/admin_token \
     -v "$admin_token:/run/box/admin_token:ro" hearthold box-wire paperless || { rm -f "$admin_token"; die 'could not prepare Paperless'; }
   rm -f "$admin_token"
   if [ "$admin_token_new" = 1 ]; then  # an administrator token made for the wiring only: it does not stay valid in Paperless
@@ -836,17 +836,17 @@ wire() {
   # Hearthold user, hence the copy for « init ».
   if [ -s "$INSTALL_DIR/hearthold/config/hearthold.json" ]; then
     # Kept as it is; only the blocks of applications installed since are added, and the addresses of the box follow it.
-    compose run --rm --no-deps -T --user 0:0 -v "$INSTALL_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
+    compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -v "$INSTALL_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
       -e BOX_WRITTEN=/out/written.json hearthold box-wire config
     # Opened to the Internet now: adding papers from a phone stops, until « box devices add --deposit » is asked for again.
     if [ "$PUBLIC" = 1 ] && [ "$WAS_PUBLIC" != 1 ]; then
-      compose run --rm --no-deps -T --user "$(stat -c %u:%g "$INSTALL_DIR/hearthold/config")" -v "$INSTALL_DIR/hearthold:/out" \
+      compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user "$(stat -c %u:%g "$INSTALL_DIR/hearthold/config")" -v "$INSTALL_DIR/hearthold:/out" \
         -e BOX_CONFIG=/out/config/hearthold.json -e BOX_DEPOSIT=off hearthold box-wire deposit
     fi
   else
     local ro="$INSTALL_DIR/secrets/.chat_ro_for_init"
     cat "$INSTALL_DIR/secrets/paperless_chat_ro" > "$ro"
-    compose run --rm --no-deps -T --user 0:0 -v "$INSTALL_DIR/hearthold:/out" -v "$ro:/run/box/token:ro" -e HEARTHOLD_PAPERLESS_TOKEN_FILE=/run/box/token hearthold \
+    compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -v "$INSTALL_DIR/hearthold:/out" -v "$ro:/run/box/token:ro" -e HEARTHOLD_PAPERLESS_TOKEN_FILE=/run/box/token hearthold \
       init --yes --paperless-url http://paperless:8000 --out /out --extra /out/extra.json --no-env || { rm -f "$ro"; die 'could not write the configuration of Hearthold'; }
     rm -f "$ro"
   fi
@@ -860,7 +860,8 @@ wire() {
     if [ -s "$crt" ]; then install -m 644 "$crt" "$INSTALL_DIR/home/hearthold-box-root.crt"; else warn "Caddy's root certificate not found yet: re-run install.sh"; fi
   fi
   claude_desktop
-  compose run --rm --no-deps -T hearthold check --config /config/hearthold.json | sed -n '1,3p;/WARNING/p'
+  compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" hearthold check --config /config/hearthold.json \
+    | sed -nE '1{s/ — .*//;p};/^(privacy|confidentialité)/p;/WARNING|ATTENTION/p;/^Budget/p'
 }
 
 # Calendars, budget and subscriptions: started, then prepared, secrets read from files.
@@ -871,17 +872,17 @@ wire_others() {
   [ ${#apps[@]} = 0 ] && return 0
   compose up -d --wait "${services[@]}"
   if enabled radicale; then
-    compose run --rm --no-deps -T --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_RADICALE_USER="$CAL_USER" -e BOX_RADICALE_PASSWORD_FILE=/run/box/pw \
+    compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_RADICALE_USER="$CAL_USER" -e BOX_RADICALE_PASSWORD_FILE=/run/box/pw \
       -v "$INSTALL_DIR/secrets/radicale_family_password:/run/box/pw:ro" hearthold box-wire radicale
   fi
   if enabled actual; then
-    compose run --rm --no-deps -T --user 0:0 -e BOX_ACTUAL_PASSWORD_FILE=/run/box/pw \
+    compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -e BOX_ACTUAL_PASSWORD_FILE=/run/box/pw \
       -v "$INSTALL_DIR/secrets/actual_password:/run/box/pw:ro" hearthold box-wire actual
   fi
   if enabled wallos; then wire_wallos; fi
   if enabled immich; then wire_immich; fi
   if enabled adguard; then
-    compose run --rm --no-deps -T --user 0:0 -e BOX_ADGUARD_USER="$CAL_USER" -e BOX_ADGUARD_PASSWORD_FILE=/run/box/pw \
+    compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -e BOX_ADGUARD_USER="$CAL_USER" -e BOX_ADGUARD_PASSWORD_FILE=/run/box/pw \
       -v "$INSTALL_DIR/secrets/adguard_password:/run/box/pw:ro" hearthold box-wire adguard
   fi
   say 'applications: %s' "${apps[*]}"
@@ -924,7 +925,7 @@ summary() {
 wire_immich() {
   local key="$INSTALL_DIR/secrets/immich_api_key" answer have=0
   [ -s "$key" ] && have=1
-  answer=$(compose run --rm --no-deps -T --user 0:0 -e BOX_IMMICH_USER="$CAL_USER" -e BOX_IMMICH_HAVE_KEY="$have" -e BOX_IMMICH_PASSWORD_FILE=/run/box/pw \
+  answer=$(compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -e BOX_IMMICH_USER="$CAL_USER" -e BOX_IMMICH_HAVE_KEY="$have" -e BOX_IMMICH_PASSWORD_FILE=/run/box/pw \
     -v "$INSTALL_DIR/secrets/immich_password:/run/box/pw:ro" hearthold box-wire immich) || die 'could not prepare Immich'
   if [ -n "$answer" ]; then printf '%s\n' "$answer" | sed -n 's/^HEARTHOLD_BOX_IMMICH_KEY //p' | tr -d '\n' > "$key"; fi
   chmod 600 "$key"; owned_by_hearthold "$key"
