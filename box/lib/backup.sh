@@ -72,10 +72,10 @@ listen() {
   while IFS= read -r line; do
     printf '%s\n' "$line" >> "$TOLD"
     if [ ! -t 2 ]; then printf '%s\n' "$line" >&2
-    elif [ "$waiting" = 0 ] && [[ $line == *'retrying after'* ]]; then waiting=1; say '\nThe storage does not answer any more: the box tries again, for a quarter of an hour or so.' >&2; fi
+    elif [ "$waiting" = 0 ] && [[ $line == *'retrying after'* ]]; then waiting=1; say '\nThe storage does not answer any more: the box tries again, which can take more than half an hour. Ctrl+C stops it: the next backup starts again.' >&2; fi
   done
 }
-progress() { if [ -t 1 ]; then awk '/^\[[0-9:]+\]/ {printf "\r%s\033[K", substr($0, 1, 78); bar = 1; fflush(); next} {if (bar) print ""; bar = 0; print; fflush()} END {if (bar) print ""}'; else cat; fi; }
+progress() { if [ -t 1 ]; then awk '/^\[[0-9:]+\]/ {sub(/, [0-9]+ errors.*/, ""); printf "\r%s\033[K", substr($0, 1, 78); bar = 1; fflush(); next} bar && /^\/(data|box)\// {next} {if (bar) print ""; bar = 0; print; fflush()} END {if (bar) print ""}'; else cat; fi; }
 LIMIT=""   # seconds; without it, restic tries for a quarter of an hour, in silence, a storage that refuses its keys
 # Is the storage open? Same codes as restic (0 yes, 10 nothing there yet, 12 wrong password); WHY holds what it said.
 WHY=""
