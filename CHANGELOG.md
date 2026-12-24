@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+- La documentation de la box existe en anglais ([docs/box.en.md](docs/box.en.md)).
+
 ## [0.9.0-alpha.1] - 2026-12-24
 
 La box garde aussi les photos et les mots de passe, bloque les pubs si on le demande, se met à jour en une commande et se sauvegarde chaque nuit une fois la destination choisie.
