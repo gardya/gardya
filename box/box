@@ -25,6 +25,7 @@ box secrets show APP           show a password or token (paperless, hearthold, a
 box pair [--iphone]            QR codes to set up a phone: home page, then calendars (DAVx5, or --iphone), on this terminal only
 box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
 box update auto on | off       install releases by itself, at night (needs a backup)
+box remote                     access from outside (Tailscale): connect the box to your account, or see what is left to do
 box invite ADDRESS             let someone open an account in Vaultwarden (passwords)
 box backup [setup | list]      encrypted backup on another disk or remote storage (box backup --help)
 box restore                    put a backup back; what the box holds now is set aside
@@ -121,6 +122,16 @@ invite() {
   printf '%s can now open an account: %s/#/signup\nDo it now: until then, anyone on the home network who knows that address could open it instead.\nThe master password cannot be recovered: write it down somewhere safe.\n' "$1" "$URL_VAULTWARDEN"
 }
 
+# Access from outside: signing in is done on a phone or a computer, from a link of Tailscale. No key is copied to the box.
+remote() {
+  local state
+  [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box remote" >&2; exit 1; }
+  [[ " $APPS " == *" tailscale "* ]] || { echo "access from outside is not installed: add tailscale to the applications (install.sh --apps)" >&2; exit 1; }
+  check_address
+  state=$(compose exec -T tailscale tailscale status --json </dev/null 2>/dev/null) || { echo "Tailscale does not answer: see box logs tailscale" >&2; exit 1; }
+  printf '%s' "$state" | compose run --rm --no-deps -T -e BOX_IP="$(env_of BOX_IP)" hearthold box-wire remote
+}
+
 # The text goes through standard input: a password never appears in the list of processes.
 qr() { compose run --rm --no-deps -T hearthold box-qr; }
 
@@ -195,7 +206,7 @@ uninstall() {
     [ "$a" = supprimer ] || { echo "nothing deleted"; exit 1; }
     compose down --remove-orphans
     rm -f /usr/local/bin/box; no_timer
-    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
+    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/tailscale" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
     rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/alerts.state" "$BOX_DIR/stopped"
@@ -220,6 +231,7 @@ case "${1:-}" in
   alerts) shift; exec bash "$BOX_DIR/lib/alerts.sh" "$@" ;;
   backup) shift; exec bash "$BOX_DIR/lib/backup.sh" "$@" ;;
   restore) shift; exec bash "$BOX_DIR/lib/backup.sh" restore "$@" ;;
+  remote) remote ;;
   uninstall) shift; uninstall "$@" ;;
   ''|-h|--help|help) usage ;;
   *) usage >&2; exit 2 ;;

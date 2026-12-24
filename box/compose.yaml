@@ -201,6 +201,29 @@ services:
       timeout: 10s
       retries: 6
 
+  # Access from outside without opening a port, only when asked for (--apps). It offers one address to the phones signed in to
+  # the same Tailscale account: the box's own, so addresses, certificates and QR codes stay the same. On a network of its own,
+  # without any privilege: it reaches the applications through the published ports and Caddy, like any device of the home.
+  # Caddy sees one address for all the phones outside: limits per device (sign-in attempts of Vaultwarden) are shared by them.
+  tailscale:
+    <<: *common
+    image: ${IMG_TAILSCALE}
+    profiles: [tailscale]
+    cap_drop: [ALL]
+    networks: [remote]
+    environment:
+      TS_HOSTNAME: hearthold-box
+      TS_ROUTES: ${BOX_IP}/32
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+      TS_ACCEPT_DNS: "false"
+      # Its start-up gives up after 60 s without a sign-in, then restarts for ever: the link of « box remote » would last a minute.
+      TS_BOOT_TIMEOUT: 24h
+      TS_NO_LOGS_NO_SUPPORT: "true"    # its logs stay here
+    volumes:
+      - ${DATA_DIR}/tailscale:/var/lib/tailscale
+
   # Photos. Only « library » (originals, and what Immich derives from them) and « db » hold data; models are downloaded again.
   immich:
     <<: *common
@@ -308,6 +331,7 @@ networks:
   vault: {}        # with Caddy only
   paperless: {}
   immich: {}       # its machine learning downloads its models: Internet stays open
+  remote: {}       # Tailscale alone: it only talks to the machine
 
 secrets:
   paperless_db_password: { file: ./secrets/paperless_db_password }

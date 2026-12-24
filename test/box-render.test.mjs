@@ -22,7 +22,7 @@ function dryRun(...args) {
 test('dry run: every file of the box, images pinned by digest, no secret outside secrets/', { skip }, () => {
   const { dir, read } = dryRun();
   const env = read('.env');
-  for (const name of ['CADDY', 'POSTGRES', 'REDIS', 'PAPERLESS', 'TIKA', 'GOTENBERG', 'RADICALE', 'ACTUAL', 'WALLOS', 'VAULTWARDEN', 'ADGUARD', 'IMMICH', 'IMMICHML', 'IMMICHDB', 'VALKEY', 'HEARTHOLD']) assert.match(env, new RegExp(`^IMG_${name}=\\S+@sha256:[0-9a-f]{64}$`, 'm'), name);
+  for (const name of ['CADDY', 'POSTGRES', 'REDIS', 'PAPERLESS', 'TIKA', 'GOTENBERG', 'RADICALE', 'ACTUAL', 'WALLOS', 'VAULTWARDEN', 'ADGUARD', 'TAILSCALE', 'IMMICH', 'IMMICHML', 'IMMICHDB', 'VALKEY', 'HEARTHOLD']) assert.match(env, new RegExp(`^IMG_${name}=\\S+@sha256:[0-9a-f]{64}$`, 'm'), name);
   assert.match(env, /^PAPERLESS_URL=https:\/\/192\.168\.1\.10:8443$/m);
   assert.match(env, /^PAPERLESS_OCR_LANGUAGE=fra\+eng$/m);
   assert.match(env, /^PAPERLESS_ALLOWED_HOSTS=192\.168\.1\.10,paperless,localhost$/m);
@@ -142,6 +142,17 @@ test('ports: only those of the applications chosen, only 80 and 443 with a domai
   assert.deepEqual(ports('--apps', 'actual'), [80, 443, 8443, 8444, 8446]);
   assert.deepEqual(ports('--apps', 'adguard'), [80, 443, 8443, 8444, 8450]);
   assert.deepEqual(ports('--domain', 'maison.example.org'), [80, 443]);
+});
+
+test('Tailscale: only when asked for, no privilege, the address of the box only, away from the applications', { skip }, () => {
+  const { dir, read } = dryRun('--apps', 'tailscale');
+  assert.match(read('.env'), /^COMPOSE_PROFILES=paperless,tailscale$/m);
+  assert.doesNotMatch(read('caddy/Caddyfile'), /tailscale/);
+  const block = read('compose.yaml').match(/\n {2}tailscale:\n(?: {4}.*\n)+/)[0];
+  for (const l of ['cap_drop: [ALL]', 'networks: [remote]', 'TS_ROUTES: ${BOX_IP}/32', 'TS_USERSPACE: "true"', 'TS_BOOT_TIMEOUT: 24h']) assert.ok(block.includes(l), l);
+  assert.doesNotMatch(block, /ports:|devices:|cap_add|privileged/);
+  assert.equal(read('compose.yaml').match(/networks: \[/g).length, 1);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('AdGuard: only when asked for', { skip }, () => {

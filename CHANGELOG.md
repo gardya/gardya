@@ -10,6 +10,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : `sudo box alerts on` prévient sur le téléphone (ntfy ou Discord) quand une application ne marche plus, que le disque est presque plein ou que la sauvegarde est en retard ; `box check` fait le contrôle tout de suite (docs/box.md).
 - Box : la page d'accueil dit si tout va bien, ou ce qui ne va pas (contrôle toutes les 15 minutes).
 - Box : `sudo box pair --iphone` règle les agendas d'un iPhone ou d'un iPad par QR code (profil de configuration, proposé cinq minutes au plus, puis effacé).
+- Box : **accès depuis l'extérieur (Tailscale)**, seulement si demandé (`--apps …,tailscale`) : aucun port à ouvrir, mêmes adresses qu'à la maison. `sudo box remote` affiche le QR code de connexion, puis ce qu'il reste à faire.
 
 ### Sécurité
 - Box : chaque application n'atteint plus que ce dont elle a besoin. Les bases de données ne sont joignables que par leur application, et Vaultwarden seulement par la page web de la box. Avant, toutes les applications partageaient un même réseau.

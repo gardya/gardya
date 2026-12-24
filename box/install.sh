@@ -21,7 +21,8 @@ DRY=0
 INSTALL_DOCKER=ask
 HEARTHOLD_IMAGE=""
 DEFAULT_APPS="radicale actual wallos vaultwarden immich"
-OPTIONAL_APPS="$DEFAULT_APPS adguard"   # AdGuard only when asked for: a home whose DNS stops has no Internet
+# Only when asked for: AdGuard (a home whose DNS stops has no Internet) and Tailscale (a third party, and a door to the outside)
+OPTIONAL_APPS="$DEFAULT_APPS adguard tailscale"
 APPS="paperless $DEFAULT_APPS"   # Paperless is always there; --apps chooses among the others
 HEARTHOLD_UID=1000        # user « node » of the Hearthold image
 RADICALE_UID=2999         # user « radicale » of the Radicale image
@@ -43,7 +44,7 @@ Options:
   --local                back to the local network only, after --public
   --public               also answer outside the local network (default: local network only, even with a domain)
   --lang fr|en           language of the starter document types (default: from the system locale)
-  --apps LIST            applications besides Paperless, among radicale,actual,wallos,vaultwarden,immich,adguard (default: all but adguard, immich on 8 GB machines only; « none » for none)
+  --apps LIST            applications besides Paperless, among radicale,actual,wallos,vaultwarden,immich,adguard,tailscale (default: all but adguard and tailscale, immich on 8 GB machines only; « none » for none)
   --no-install-docker    never install Docker (stop if it is missing)
   --dry-run              write the files only (no root, no Docker); with --install-dir and --ip
   --install-dir DIR      where the box files go (default /opt/hearthold-box)
@@ -83,7 +84,7 @@ choose_apps() {
   APPS=paperless
   local a
   for a in $(printf '%s' "$APPS_OPT" | tr ',' ' '); do
-    case "$a" in none|paperless) ;; radicale|actual|wallos|vaultwarden|immich|adguard) APPS="$APPS $a" ;; *) die "--apps: unknown application « $a » (radicale, actual, wallos, vaultwarden, immich, adguard)" ;; esac
+    case "$a" in none|paperless) ;; radicale|actual|wallos|vaultwarden|immich|adguard|tailscale) APPS="$APPS $a" ;; *) die "--apps: unknown application « $a » (radicale, actual, wallos, vaultwarden, immich, adguard, tailscale)" ;; esac
   done
 }
 absolute_dir() { case "$1" in /*) [ "$1" != / ] ;; *) return 1 ;; esac; }
@@ -434,6 +435,7 @@ IMG_ACTUAL=$IMG_ACTUAL
 IMG_WALLOS=$IMG_WALLOS
 IMG_VAULTWARDEN=$IMG_VAULTWARDEN
 IMG_ADGUARD=$IMG_ADGUARD
+IMG_TAILSCALE=$IMG_TAILSCALE
 IMG_IMMICH=$IMG_IMMICH
 URL_VAULTWARDEN=$URL_VAULTWARDEN
 IMG_IMMICHML=$IMG_IMMICHML
@@ -655,7 +657,7 @@ EOF
 start() {
   step "Starting (the first time takes a few minutes: images to download)"
   mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold" \
-    "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos" "$DATA_DIR/vaultwarden" "$DATA_DIR"/adguard/{conf,work} "$DATA_DIR"/immich/{library,db,models,cache}
+    "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos" "$DATA_DIR/vaultwarden" "$DATA_DIR"/adguard/{conf,work} "$DATA_DIR/tailscale" "$DATA_DIR"/immich/{library,db,models,cache}
   chown "$RADICALE_UID:$RADICALE_UID" "$DATA_DIR/radicale"
   chmod 755 "$DATA_DIR/immich/db"   # its Postgres leaves root, then goes through here to its own private folder (db/19)
   chown -R "$HEARTHOLD_UID:$HEARTHOLD_UID" "$DATA_DIR/actual"
@@ -805,6 +807,7 @@ $(enabled actual && printf '  Budget         %s   server password: box secrets s
 $(enabled wallos && printf '  Subscriptions  %s   user and password: box secrets show subscriptions\n' "$URL_WALLOS")
 $(enabled vaultwarden && printf '  Passwords      %s   open an account: sudo box invite you@example.org\n' "$URL_VAULTWARDEN")
 $(enabled adguard && printf '  Ad blocking    %s   user and password: box secrets show dns\n                 nothing changes at home until your router gives %s as DNS server\n' "$URL_ADGUARD" "$BOX_IP")
+$(enabled tailscale && printf '  From outside   sudo box remote   (connects the box to your Tailscale account, then says what is left to do)\n')
 $(enabled immich && printf '  Photos         %s   e-mail and password: box secrets show photos\n' "$URL_IMMICH")
   State          box status
   Phones         box pair   (QR codes)

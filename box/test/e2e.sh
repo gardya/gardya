@@ -370,7 +370,7 @@ unlink "$BOX/hearthold/extra.json"; mv "$BOX/hearthold/extra.bak" "$BOX/hearthol
 root_only
 ok "the settings of the box belong to root alone, a link put there is refused"
 # An application added later is served, and read by Hearthold.
-"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps radicale,actual,wallos,adguard >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "applications added later"; }
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps radicale,actual,wallos,adguard,tailscale >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "applications added later"; }
 TOKEN=$(cat "$BOX/secrets/hearthold_token")
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -u "family:$(cat "$BOX/secrets/radicale_family_password")" -X PUT -H 'Content-Type: text/calendar' --data-binary "$EVENT" "https://$IP:8445/family/family/e2e.ics")
 [ "$code" = 201 ] || fail "calendars added later are not served ($code)"
@@ -388,6 +388,13 @@ case "$blocked" in *'Address: 0.0.0.0'*) ;; *) fail "advertising is not blocked:
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "https://$IP:8450/control/status"); [ "$code" = 401 ] || fail "AdGuard does not ask for a password ($code)"
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -u "family:$(cat "$BOX/secrets/adguard_password")" "https://$IP:8450/control/status"); [ "$code" = 200 ] || fail "AdGuard refuses the household account ($code)"
 curl -s -o /dev/null -m 3 "http://$IP:3000/" && fail "the first-run page of AdGuard is published"
+# Access from outside: not signed in here, so only the link is checked, and the way it would take to the box.
+for _ in $(seq 20); do link=$(box remote 2>&1 || true); case "$link" in *https://login.tailscale.com/*) break ;; esac; sleep 3; done
+case "$link" in *https://login.tailscale.com/*) ;; *) fail "box remote gives no sign-in link: $link" ;; esac
+TSC=$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=tailscale)
+docker exec "$TSC" wget -q --no-check-certificate -T 10 -O /dev/null "https://$IP/" || fail "Tailscale does not reach the box by its address"
+docker exec "$TSC" wget -q -T 5 -O /dev/null http://paperless:8000/ 2>/dev/null && fail "Tailscale reaches Paperless without going through Caddy"
+ok "access from outside: sign-in link, reaches the box through Caddy only"
 "$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps actual >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
 grep -q 'AdGuard is taken out' "$OUT" || fail "no warning when AdGuard is taken out"
 [ -z "$(ss -Hlnu "src $IP and sport = :53")" ] || fail "port 53 still open without AdGuard"

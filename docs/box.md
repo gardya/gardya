@@ -5,8 +5,8 @@
 La box installe sur une seule machine les applications du foyer et Hearthold, déjà reliés entre eux, en une commande.
 Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements), Vaultwarden (mots
 de passe), Immich (photos) et Hearthold, derrière Caddy (HTTPS). `--apps` choisit parmi `radicale`, `actual`, `wallos`,
-`vaultwarden`, `immich` et `adguard` (`--apps actual,wallos`, ou `--apps none`) ; Paperless est toujours installé. Le blocage
-des pubs (`adguard`) n'est installé que si vous le demandez, voir « Bloquer les pubs ».
+`vaultwarden`, `immich`, `adguard` et `tailscale` (`--apps actual,wallos`, ou `--apps none`) ; Paperless est toujours installé. Le blocage
+des pubs (`adguard`) et l'accès depuis l'extérieur (`tailscale`) ne sont installés que si vous les demandez.
 
 ## Ce qu'il faut
 
@@ -104,6 +104,7 @@ box secrets show budget       # mot de passe du serveur Actual
 box secrets show subscriptions  # compte et mot de passe de Wallos
 box secrets show photos       # adresse e-mail et mot de passe d'Immich
 box secrets show dns          # compte et mot de passe d'AdGuard
+sudo box remote               # accès depuis l'extérieur : connexion, puis ce qu'il reste à faire
 box pair                      # QR codes pour régler un téléphone (sudo box pair --iphone pour un iPhone)
 sudo box invite lea@example.org  # laisser une personne ouvrir son compte dans Vaultwarden
 box logs paperless            # journaux
@@ -257,10 +258,30 @@ La box le règle pour un foyer : il ne répond qu'au réseau local, garde un jou
 chez AdGuard) et interroge DNS4EU, un service européen, avec Cloudflare en secours. Tout se change dans AdGuard, l'installation
 n'y revient pas. Hearthold et l'assistant IA n'ont pas accès à cet historique.
 
+## Accéder à la box depuis l'extérieur (Tailscale)
+
+Sans ouvrir de port sur votre box internet, et sans nom de domaine. Les téléphones gardent les **mêmes adresses** qu'à la
+maison : rien à régler deux fois.
+
+1. Ajoutez `tailscale` aux applications : `sudo ./install.sh --apps …,tailscale` (avec la liste complète de celles voulues).
+2. `sudo box remote` affiche un QR code : connectez-vous à Tailscale, ou créez un compte (une offre gratuite existe).
+3. Relancez `sudo box remote` : il dit quoi cocher sur le site de Tailscale pour ouvrir le chemin vers la box.
+4. Sur chaque téléphone, installez l'application Tailscale avec le même compte.
+
+Si la box change d'adresse, relancez `sudo box remote` : la nouvelle est à accepter de la même façon, l'ancienne ne sert plus.
+
+À savoir : **cet accès dépend d'un service tiers et d'un compte chez lui**, l'entreprise canadienne Tailscale. Si elle s'arrête
+ou change ses conditions, vous perdez l'accès depuis l'extérieur ; à la maison, la box continue sans elle. Les échanges sont chiffrés de bout en bout, elle ne voit pas vos papiers,
+mais elle connaît vos appareils et leurs adresses internet. **Qui entre dans ce compte atteint votre box** : protégez-le par
+une double authentification. Les mots de passe des applications restent demandés. Toute la machine est atteignable à cette
+adresse, SSH compris, mais pas les autres appareils de la maison. Pour arrêter : relancez l'installation sans `tailscale`, puis
+retirez « hearthold-box » sur le site. Cette connexion n'est pas dans la sauvegarde : après une restauration sur une autre
+machine, relancez `sudo box remote`.
+
 ## Ce qui manque encore
 
 - Les mises à jour ne se lancent pas toutes seules : `sudo box update`, quand vous le voulez.
-- Pas d'accès depuis l'extérieur ni de connexion unique pour l'instant.
+- Pas de connexion unique pour l'instant.
 
 ## Ce que contient la box
 

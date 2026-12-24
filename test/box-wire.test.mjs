@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { wirePaperless, wireRadicale, wireActual, inviteToVault, wireAdguard, wireImmich, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
+import { wirePaperless, wireRadicale, wireActual, inviteToVault, remoteSteps, wireAdguard, wireImmich, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
 import { classifyType, deepMerge, runInit } from '../src/init.mjs';
 import { Readable, Writable } from 'node:stream';
 
@@ -271,4 +271,15 @@ test('AdGuard: household account and settings for a home; a setting changed sinc
   assert.deepEqual(await wireAdguard(args), { configured: false });
   assert.ok(!logs.join().includes('pw-adguard'), 'no secret in the logs');
   fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('box remote: sign in, then the route to accept, then done', () => {
+  const ip = '192.168.1.10', self = { PrimaryRoutes: null, AllowedIPs: ['100.64.0.1/32'] };
+  const login = remoteSteps({ BackendState: 'NeedsLogin', AuthURL: 'https://login.tailscale.com/a/abc123' }, ip);
+  assert.match(login, /login\.tailscale\.com\/a\/abc123/); assert.ok(login.split('▀').length > 20, 'a QR code');
+  assert.doesNotMatch(remoteSteps({ BackendState: 'NeedsLogin', AuthURL: 'https://evil.example/a' }, ip), /evil/);
+  assert.match(remoteSteps({ BackendState: 'Starting' }, ip), /not ready yet \(Starting\)/);
+  assert.match(remoteSteps({ BackendState: 'Running', Self: self }, ip), /Left to do.*tick 192\.168\.1\.10\/32/s);
+  const done = remoteSteps({ BackendState: 'Running', Self: { ...self, PrimaryRoutes: [ip + '/32'], KeyExpiry: '2027-06-22T10:00:00Z' } }, ip);
+  assert.match(done, /same addresses as at home/); assert.match(done, /signed out on 2027-06-22/); assert.doesNotMatch(done, /Left to do/);
 });

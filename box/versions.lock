@@ -11,6 +11,7 @@ ACTUAL     docker.io/actualbudget/actual-server:26.12.0-alpine@sha256:a846c0e269
 WALLOS     docker.io/bellamy/wallos:6.2.0@sha256:2bafb54e0068af7a7841a4d88769c485ae6d155c4b7fcfcf3f1086dfb6621842                    # https://github.com/ellite/Wallos (official image)
 VAULTWARDEN docker.io/vaultwarden/server:1.38.0-alpine@sha256:2a74f1a9c84a5c51a516e506628b0ceadc4b86d59612857a724f4a0f91aa9707  # https://github.com/dani-garcia/vaultwarden (official image)
 ADGUARD    docker.io/adguard/adguardhome:v1.0.3@sha256:3b4649c9b1488ba0f4aca57c9a054bf70af1d712d34accd061c7d6fb7e450eb5  # https://github.com/AdguardTeam/AdGuardHome (official image)
+TAILSCALE  docker.io/tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45  # https://github.com/tailscale/tailscale (official image)
 IMMICH     ghcr.io/immich-app/immich-server:v4.0.1@sha256:f77527b0defb6cb2a031913d654664096258383d80888cae77c15661b9593907                      # https://github.com/immich-app/immich (official image; same version as IMMICHML)
 IMMICHML   ghcr.io/immich-app/immich-machine-learning:v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a22153bea0d7c47f95053637ccc5            # https://github.com/immich-app/immich (official image)
 IMMICHDB   ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3              # https://github.com/immich-app/base-images (the one of its compose file)
