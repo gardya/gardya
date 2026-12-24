@@ -161,17 +161,30 @@ export async function inviteToVault({ url, email, tokenFile, fetchImpl = fetch, 
   return { invited: address };
 }
 
-/** Add to an existing Hearthold configuration the blocks of applications installed since; nothing else changes. */
-export function mergeMissing({ configFile, extraFile, log = () => {} }) {
+/**
+ * Add to an existing Hearthold configuration the blocks of applications installed since, and follow a new address or domain
+ * of the box; nothing else changes. `writtenFile` holds the blocks as the box last wrote them: a public_url still equal to
+ * the one there comes from the box and follows it, any other was changed by hand and stays.
+ */
+export function mergeMissing({ configFile, extraFile, writtenFile, log = () => {} }) {
   const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
   const extra = JSON.parse(fs.readFileSync(extraFile, 'utf8'));
   const added = Object.keys(extra).filter((k) => !(k in cfg) && !['__proto__', 'constructor', 'prototype'].includes(k));
-  if (!added.length) { log('hearthold: configuration already there, kept'); return { added }; }
+  let written = {};
+  if (writtenFile && fs.existsSync(writtenFile)) {
+    try { written = JSON.parse(fs.readFileSync(writtenFile, 'utf8')); } catch { log('hearthold: record of the last addresses unreadable, addresses left as they are'); }
+  }
+  const moved = Object.keys(extra).filter((k) => !added.includes(k) && Object.hasOwn(cfg, k) && cfg[k]?.public_url && extra[k]?.public_url
+    && cfg[k].public_url === written[k]?.public_url && cfg[k].public_url !== extra[k].public_url);
   for (const k of added) cfg[k] = extra[k];
-  fs.writeFileSync(configFile + '.tmp', JSON.stringify(cfg, null, 2) + '\n', { mode: 0o644 });
-  fs.renameSync(configFile + '.tmp', configFile);
-  log(`hearthold: configuration kept, added: ${added.join(', ')}`);
-  return { added };
+  for (const k of moved) cfg[k].public_url = extra[k].public_url;
+  const save = (file, data) => { fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 2) + '\n', { mode: 0o644 }); fs.renameSync(file + '.tmp', file); };
+  if (added.length || moved.length) save(configFile, cfg);
+  if (writtenFile) save(writtenFile, extra);
+  if (!added.length && !moved.length) log('hearthold: configuration already there, kept');
+  if (added.length) log(`hearthold: configuration kept, added: ${added.join(', ')}`);
+  if (moved.length) log(`hearthold: new address of the box for ${moved.join(', ')}`);
+  return { added, moved };
 }
 
 export async function boxWire(app, { env = process.env, fetchImpl = fetch, log = (m) => process.stderr.write(m + '\n') } = {}) {
@@ -190,7 +203,7 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
     case 'vault-invite':
       return inviteToVault({ url: env.BOX_VAULTWARDEN_URL || 'http://vaultwarden:80', email: env.BOX_VAULT_EMAIL, tokenFile: env.BOX_VAULT_TOKEN_FILE, fetchImpl, log });
     case 'config':
-      return mergeMissing({ configFile: env.BOX_CONFIG, extraFile: env.BOX_EXTRA, log });
+      return mergeMissing({ configFile: env.BOX_CONFIG, extraFile: env.BOX_EXTRA, writtenFile: env.BOX_WRITTEN, log });
     default:
       throw new Error(`box-wire: unknown application "${app}"`);
   }

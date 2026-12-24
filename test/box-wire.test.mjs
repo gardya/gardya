@@ -137,6 +137,29 @@ test('config: blocks of applications installed later are added, the rest is left
   fs.rmSync(d, { recursive: true, force: true });
 });
 
+test('configuration: a new address of the box is followed, an address changed by hand is kept', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bxu-'));
+  const f = (n) => path.join(d, n), put = (n, o) => fs.writeFileSync(f(n), JSON.stringify(o)), get = (n) => JSON.parse(fs.readFileSync(f(n), 'utf8'));
+  const run = () => mergeMissing({ configFile: f('cfg'), extraFile: f('extra'), writtenFile: f('written') });
+  const urls = (ip) => ({ paperless: { public_url: `https://${ip}:8443` }, wallos: { db: '/w', public_url: `https://${ip}:8447` }, actual: { files: '/a', public_url: `https://${ip}:8446` } });
+  put('cfg', { paperless: { url: 'http://paperless:8000', public_url: 'https://10.0.0.1:8443' }, wallos: { db: '/mine', public_url: 'https://subs.mine.org' }, actual: { files: '/a' } });
+  put('extra', urls('10.0.0.2'));
+  assert.deepEqual(run(), { added: [], moved: [] }, 'no record: nothing is guessed');
+  assert.equal(get('cfg').paperless.public_url, 'https://10.0.0.1:8443');
+  put('written', urls('10.0.0.1'));
+  assert.deepEqual(run().moved, ['paperless']);
+  const out = get('cfg');
+  assert.deepEqual(out.paperless, { url: 'http://paperless:8000', public_url: 'https://10.0.0.2:8443' }, 'only the address changes');
+  assert.deepEqual(out.wallos, { db: '/mine', public_url: 'https://subs.mine.org' }, 'changed by hand: kept');
+  assert.equal(out.actual.public_url, undefined, 'removed by hand: not put back');
+  assert.deepEqual(get('written'), urls('10.0.0.2'), 'the record follows');
+  assert.deepEqual(run().moved, []);
+  put('extra', urls('10.0.0.3'));
+  fs.writeFileSync(f('written'), '{"paperl');
+  assert.deepEqual(run().moved, [], 'a damaged record changes nothing');
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
 test('check on a new box: no budget in Actual yet is a warning, not a failure', async () => {
   const { spawnSync } = await import('node:child_process');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bxk-'));
