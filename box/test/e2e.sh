@@ -299,6 +299,24 @@ echo >&9; exec 9>&-; rm -f "$OUT.in"
 wait "$SHARE" || fail "box report --share"
 ok "box report --share: the report on a page, to copy it"
 
+# The papers of a file: a PDF made by the box's Gotenberg goes in Paperless, comes back stamped on a page of the box, then is gone.
+box dossier </dev/null | grep -q '^logement' || fail "box dossier does not list the known files"
+docker compose --project-directory "$BOX" exec -T hearthold node -e 'const f = new FormData(); f.append("files", new Blob(["<h1>Quittance e2e</h1>"]), "index.html");
+  fetch("http://paperless-gotenberg:3000/forms/chromium/convert/html", { method: "POST", body: f }).then(async (r) => process.stdout.write(Buffer.from(await r.arrayBuffer())))' > /tmp/e2e-quittance.pdf </dev/null || fail "Hearthold does not reach Gotenberg"
+paper -H 'Content-Type:' -F document=@/tmp/e2e-quittance.pdf -F title=e2e-quittance -F "document_type=$TYPE" -o /dev/null "https://$IP:8443/api/documents/post_document/" || fail "upload of a PDF"
+for _ in $(seq 90); do paper "https://$IP:8443/api/documents/?title__icontains=e2e-quittance" | grep -q '"count":1' && break; sleep 2; done
+mkfifo "$OUT.in"; box dossier logement --recipient 'Agence Dupont' <"$OUT.in" >"$OUT" 2>&1 & SHARE=$!
+exec 9>"$OUT.in"   # held open: the page stays until Enter
+for _ in $(seq 120); do grep -q 'Enter to close' "$OUT" && break; kill -0 "$SHARE" 2>/dev/null || break; sleep 1; done
+page=$(grep -o 'https://[^ ]*/pair/[a-z0-9]*/' "$OUT" | head -n 1); [ -n "$page" ] || { cat "$OUT"; fail "box dossier makes no page"; }
+pdf=$(curl -fsS "${CA[@]}" "$page" | sed -n 's/.*download="\([^"]*\.pdf\)".*/\1/p')
+[ "$(curl -fsS "${CA[@]}" "$page$pdf" | head -c 5)" = %PDF- ] || fail "the file of box dossier is not a PDF"
+echo >&9; exec 9>&-; rm -f "$OUT.in"
+wait "$SHARE" || fail "box dossier"
+[ "$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "$page$pdf")" = 404 ] || fail "the file of box dossier outlives the command"
+rm -f /tmp/e2e-quittance.pdf
+ok "box dossier: the papers in one PDF, on a page in memory, for the time of the command"
+
 # The household's screen: a phone is connected with a one-time code, then cut off.
 HOME_URL="https://$IP:8444/home"; JAR=$(mktemp); OUT=$(mktemp)
 json_post() { curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -H "Origin: https://$IP:8444" -H 'Content-Type: application/json' -d "$2" "$HOME_URL/$1"; }

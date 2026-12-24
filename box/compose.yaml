@@ -34,7 +34,7 @@ services:
       - ./home:/srv/home:ro
       - ${DATA_DIR}/caddy:/data
     tmpfs:
-      - /srv/pair:mode=0700,size=1m    # « box pair --iphone » and « box secrets share »: passwords, in memory only, a few minutes
+      - /srv/pair:mode=0700,size=200m    # box pair --iphone, box secrets share, box dossier: passwords and papers, in memory only, a few minutes (a limit: empty, it takes nothing)
     depends_on:
       hearthold: { condition: service_healthy }
 

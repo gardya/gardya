@@ -4,6 +4,21 @@
 
 Un propriétaire, une banque ou la CAF demande toujours les mêmes papiers. `hearthold dossier` les cherche dans Paperless, les met dans un fichier ZIP et dit ce qui manque.
 
+## Sur la box
+
+```sh
+sudo box dossier              # les dossiers connus
+sudo box dossier logement     # cherche les papiers, dit ce qui manque, et prépare le fichier
+```
+
+La box demande à qui le dossier est destiné, puis affiche une adresse et un QR code. Ouvrez-les sur votre ordinateur ou votre téléphone, à la maison, et téléchargez le fichier : il arrive dans vos téléchargements, comme n'importe quel autre.
+
+- La page ferme au bout de 5 minutes, ou dès que vous appuyez sur Entrée. Son adresse est tirée au hasard ; qui la connaît peut prendre le fichier pendant ce temps.
+- Le fichier reste en mémoire, jamais sur le disque de la box, et disparaît avec la page. 100 Mo au plus.
+- `sudo box dossier --help` montre les options. Ce sont celles décrites plus bas, sans `--config` ni `--out`.
+
+## La commande
+
 ```sh
 hearthold dossier --config …                        # les dossiers connus
 hearthold dossier logement --dry-run --config …     # la liste seulement, sans fichier

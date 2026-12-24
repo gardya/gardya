@@ -2,6 +2,7 @@
 // uses: nothing leaves the local network (its address is checked), and Hearthold itself edits no PDF.
 // Checked on Gotenberg 8.40: a text stamp drops the letters its font has not, without a word, and replaces %p and \n.
 import { isLocalHost } from './llm.mjs';
+import { tr } from './lang.mjs';
 
 const TIMEOUT = 180e3, MAX_ANSWER = 200 << 20;
 const IMAGES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/tiff': 'tif' };   // not WebP: Gotenberg refuses it
@@ -19,9 +20,9 @@ export function parsePdf(raw) {
 /** Who the papers are for, as it will be written on each page. */
 export function checkRecipient(name) {
   const s = String(name ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
-  if (!s || s.length > 60) throw new Error('--recipient: who the papers are for (60 characters max)');
+  if (!s || s.length > 60) throw new Error(tr('--recipient: who the papers are for (60 characters max)'));
   const bad = [...new Set(s.match(/[^ -~¡-ÿŒœŠšŽžŸ€‚„…‘’“”–—•™]|[%\\\u00ad]/gu) ?? [])];
-  if (bad.length) throw new Error(`--recipient: ${bad.map((c) => (/\p{C}/u.test(c) ? 'a hidden character' : c)).join(' ')} cannot be written on the pages, write the name without`);
+  if (bad.length) throw new Error(tr('--recipient: %s cannot be written on the pages, write the name without', bad.map((c) => (/\p{C}/u.test(c) ? tr('a hidden character') : c)).join(' ')));
   return s;
 }
 
@@ -34,7 +35,7 @@ export class Gotenberg {
   async call(path, body) {
     let r;
     try { r = await this.fetch(this.url + path, { method: body ? 'POST' : 'GET', body, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT) }); } catch (e) {
-      throw new PdfUnavailable(`Gotenberg does not answer (${e.cause?.code || e.name}): no file written. Without --recipient, the papers go in a ZIP file`);
+      throw new PdfUnavailable(tr('Gotenberg does not answer (%s): no file written. Without --recipient, the papers go in a ZIP file', e.cause?.code || e.name));
     }
     return r;
   }
@@ -42,7 +43,7 @@ export class Gotenberg {
   /** An older version ignores the stamp without a word: pages without a name would go out. The 9 has other routes. */
   async check() {
     const r = await this.call('/version'), v = r.ok ? (await r.text()).trim().slice(0, 40) : '', m = v.match(/^8\.(\d+)\./);
-    if (!m || Number(m[1]) < 28) throw new PdfUnavailable(`one PDF needs Gotenberg 8, from 8.28 (here: ${v.replace(/[^\w.+-]/g, '') || 'unknown'}). Without --recipient, the papers go in a ZIP file`);
+    if (!m || Number(m[1]) < 28) throw new PdfUnavailable(tr('one PDF needs Gotenberg 8, from 8.28 (here: %s). Without --recipient, the papers go in a ZIP file', v.replace(/[^\w.+-]/g, '') || '?'));
   }
 
   /** A PDF, or null when Gotenberg cannot use these files. */
@@ -52,10 +53,10 @@ export class Gotenberg {
     for (const [k, v] of Object.entries(fields)) form.append(k, v);
     const r = await this.call(path, form);
     if (r.status === 400 || r.status === 500) { await r.body?.cancel(); return null; }
-    if (!r.ok) throw new PdfUnavailable(`Gotenberg HTTP ${r.status}: no file written`);
+    if (!r.ok) throw new PdfUnavailable(tr('Gotenberg HTTP %s: no file written', r.status));
     const parts = [];
     let size = 0;
-    for await (const c of r.body) { if ((size += c.length) > MAX_ANSWER) throw new PdfUnavailable('the PDF is too large: ask for fewer papers'); parts.push(c); }
+    for await (const c of r.body) { if ((size += c.length) > MAX_ANSWER) throw new PdfUnavailable(tr('the PDF is too large: ask for fewer papers')); parts.push(c); }
     const data = Buffer.concat(parts);
     return data.subarray(0, 5).toString('latin1') === '%PDF-' ? data : null;
   }
@@ -72,7 +73,7 @@ export class Gotenberg {
 
   async merge(pdfs) {
     const out = pdfs.length === 1 ? pdfs[0] : await this.pdf('/forms/pdfengines/merge', pdfs.map((data) => ({ data, ext: 'pdf' })));
-    if (!out) throw new PdfUnavailable('Gotenberg could not put the papers together: no file written. Without --recipient, they go in a ZIP file');
+    if (!out) throw new PdfUnavailable(tr('Gotenberg could not put the papers together: no file written. Without --recipient, they go in a ZIP file'));
     return out;
   }
 }

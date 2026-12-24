@@ -6,6 +6,21 @@ A landlord or a bank always asks for the same papers. `hearthold dossier` finds 
 
 **The lists that come with it are French**: `logement` (renting a home), `pret` (a loan), `caf` (family benefits), `impots` (income tax) and `inventaire` (home inventory). For another country, write [your own lists](#your-own-lists).
 
+## On the box
+
+```sh
+sudo box dossier              # the known files
+sudo box dossier logement     # looks for the papers, says what is missing, and makes the file
+```
+
+The box asks who the file is for, then shows an address and a QR code. Open it on your computer or phone, at home, and download the file: it goes to your downloads, like any other.
+
+- The page closes after 5 minutes, or as soon as you press Enter. Its address is random; whoever knows it can take the file during that time.
+- The file stays in memory, never on the disk of the box, and goes away with the page. 100 MB at most.
+- `sudo box dossier --help` shows the options: those described below, without `--config` nor `--out`.
+
+## The command
+
 ```sh
 hearthold dossier --config …                        # the lists available
 hearthold dossier logement --dry-run --config …     # what it would take, no file

@@ -1,5 +1,6 @@
 // « hearthold dossier inventaire »: what the household owns, for its insurance: proofs of purchase, date, price, end of warranty.
 // Only the list of objects and the reading of an invoice are here; choosing the papers and writing the ZIP is src/dossier.mjs.
+import { tr } from './lang.mjs';
 import { addMonths, isDate } from './dates.mjs';
 
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’]/g, "'").toLowerCase();
@@ -39,8 +40,8 @@ export function itemOf(doc, text) {
   return { bought, price: readPrice(text), warranty: known ? doc.deadline : bought && addMonths(bought, 24), warranty_estimated: !known };
 }
 
-export const describeItem = ({ price, warranty, warranty_estimated }) => [price === null ? 'price not read' : `${price.toFixed(2)} (to check)`,
-  warranty ? `warranty until ${warranty}${warranty_estimated ? ' (estimated)' : ''}` : null].filter(Boolean).join(', ');
+export const describeItem = ({ price, warranty, warranty_estimated }) => [price === null ? tr('price not read') : tr('%s (to check)', price.toFixed(2)),
+  warranty ? (warranty_estimated ? tr('warranty until %s (estimated)', warranty) : tr('warranty until %s', warranty)) : null].filter(Boolean).join(', ');
 
 /** The table, for a spreadsheet in French: « ; » between columns, comma in amounts. */
 export function inventoryCsv(plan, files = new Map()) {

@@ -6,6 +6,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ### Ajouté
 
+- `sudo box dossier logement` : la box cherche les papiers d'une location, d'un prêt ou de la CAF, dit ce qui manque, puis ouvre pendant 5 minutes une page pour télécharger le fichier sur son ordinateur ou son téléphone. Il n'est jamais écrit sur le disque de la box.
 - `hearthold dossier logement --recipient "Agence Dupont"` : tous les papiers dans un seul PDF, avec « Document exclusivement destiné à Agence Dupont » en travers de chaque page. Fait sur place par Gotenberg, déjà présent dans la box ([docs/dossier.md](docs/dossier.md)).
 
 ## [0.11.0-alpha.1] - 2026-12-24

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { addMonths, isDate, today as todayUtc } from './dates.mjs';
 import { ZipWriter } from './zip-write.mjs';
+import { tr } from './lang.mjs';
 import { INVENTORY, isPurchase, itemOf, describeItem, inventoryCsv } from './inventory.mjs';
 
 const ID = { name: "Pièce d'identité", title: ["carte (nationale )?d.identite", '\\bcni\\b', 'passeport', 'titre de sejour'], type: ["piece d.identite"], person: true, valid: true };
@@ -31,6 +32,10 @@ export const DOSSIERS = {
 };
 
 const MAX_FILE = 32 << 20, MAX_TOTAL = 300 << 20, MAX_PDF = 100 << 20;   // one PDF is made in memory
+/** « --out - »: made in memory and given to the caller (box dossier), never written on this disk. */
+const STDOUT = '-';
+const exists = (file) => new Error(tr('%s already exists: choose another name with --out', file));
+const unwritable = (file, e) => new Error(tr('cannot write %s (%s): choose another place with --out', file, e.code || e.message));
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 function patterns(list, where) {
@@ -87,11 +92,11 @@ const words = (s) => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
  * year: the year named by the title or, without one, papers dated from that year to the next June.
  */
 export async function planDossier({ documents, policy, dossier, sees = () => true, person = null, year = null, today = todayUtc() }) {
-  if (!documents?.inventory) throw new Error('dossier needs Paperless (paperless.url)');
+  if (!documents?.inventory) throw new Error(tr('dossier needs Paperless (paperless.url)'));
   const who = words(person ?? ''), y = dossier.year ? Number(year ?? today.slice(0, 4) - 1) : null;
-  if (person != null && !who.length) throw new Error('--for: a name, as written in the titles or the tags');
-  if (!dossier.year && year != null) throw new Error(`--year: not used by the dossier "${dossier.id}"`);
-  if (dossier.year && !(Number.isInteger(y) && y >= 2000 && y <= Number(today.slice(0, 4)))) throw new Error('--year: a year such as 2025');
+  if (person != null && !who.length) throw new Error(tr('--for: a name, as written in the titles or the tags'));
+  if (!dossier.year && year != null) throw new Error(tr('--year: not used by the dossier « %s »', dossier.id));
+  if (dossier.year && !(Number.isInteger(y) && y >= 2000 && y <= Number(today.slice(0, 4)))) throw new Error(tr('--year: a year such as 2025'));
   const named = (d) => { const w = new Set(words([d.title, d.correspondent, ...(d.tags || [])].join(' '))); return who.every((x) => w.has(x)); };
   const inYear = (d) => { const l = String(d.title).match(/\b20\d\d\b/g); return l ? l.includes(String(y)) : d.created >= `${y}-01-01` && d.created < `${y + 1}-07-01`; };
   const all = (await documents.inventory()).filter((d) => sees(d) && (!dossier.inventory || isPurchase(d))).sort((a, b) => String(b.created).localeCompare(String(a.created)) || b.id - a.id);
@@ -134,72 +139,83 @@ export async function writeDossier({ documents, plan, file, audit = null }) {
   const found = plan.lines.flatMap((l) => l.found.map((doc) => ({ paper: l.paper, doc })));
   if (!found.length) return { file: null, files: 0 };
   let zip;
-  try { zip = new ZipWriter(file); } catch (e) {
-    throw new Error(e.code === 'EEXIST' ? `${file} already exists: choose another name with --out` : `cannot write ${file} (${e.code || e.message}): choose another place with --out`);
+  const memory = file === STDOUT, limit = memory ? MAX_PDF : MAX_TOTAL;
+  try { zip = new ZipWriter(memory ? null : file); } catch (e) {
+    throw e.code === 'EEXIST' ? exists(file) : unwritable(file, e);
   }
-  const discard = () => { zip.close(); fs.rmSync(file, { force: true }); };
+  const discard = () => { zip.close(); if (!memory) fs.rmSync(file, { force: true }); };
   const cut = () => { discard(); process.exit(130); }; // Ctrl-C: a half-written file could hold private papers
   for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, cut);
+  let data;
   try {
     let n = 0;
     const names = new Map();
     for (const { paper, doc } of found) {
       const f = await documents.download(doc.id, MAX_FILE);
-      if (zip.at + f.data.length > MAX_TOTAL) throw new Error('dossier: more than 300 MB, ask for fewer papers');
+      if (zip.at + f.data.length > limit) throw new Error(tr('dossier: more than %s MB, ask for fewer papers', limit >> 20));
       const name = entryName(++n, paper, doc, f.mime);
       zip.add(name, f.data); names.set(doc.id, name);
     }
     if (plan.inventory) zip.add(`${plan.dossier}.csv`, Buffer.from(inventoryCsv(plan, names)));
-    zip.end();
+    data = zip.end();
   } catch (e) {
     discard();
     throw e;
   } finally { for (const sig of ['SIGINT', 'SIGTERM']) process.off(sig, cut); }
   audit?.record({ tool: 'dossier', args: { dossier: plan.dossier, ...(plan.with_private ? { with_private: true, private: found.filter((x) => x.doc.private).map((x) => x.doc.id) } : {}) }, shown: found.map((x) => x.doc.id), withheld: plan.lines.flatMap((l) => l.withheld.map((w) => w.id)), client: 'command' });
-  return { file, files: found.length, private: found.filter((x) => x.doc.private).length };
+  return { file, ...(memory ? { data } : {}), files: found.length, private: found.filter((x) => x.doc.private).length };
 }
 
 /** The same papers in one PDF, each page stamped with the recipient. A paper that cannot go in it is told, never dropped in silence. */
 export async function writeDossierPdf({ documents, plan, file, pdf, recipient, audit = null }) {
   const found = plan.lines.flatMap((l) => l.found.map((doc) => ({ paper: l.paper, doc })));
   if (!found.length) return { file: null, files: 0 };
-  if (fs.existsSync(file)) throw new Error(`${file} already exists: choose another name with --out`);
+  const memory = file === STDOUT;
+  if (!memory && fs.existsSync(file)) throw exists(file);
   await pdf.check();
   const pages = [], inside = [], skipped = [];
   let size = 0;
   for (const { paper, doc } of found) {
     const f = await documents.download(doc.id, MAX_FILE);
-    if ((size += f.data.length) > MAX_PDF) throw new Error('dossier: more than 100 MB, too much for one PDF: ask for fewer papers, or for a ZIP file (without --recipient)');
+    if ((size += f.data.length) > MAX_PDF) throw new Error(tr('dossier: more than %s MB, ask for fewer papers', MAX_PDF >> 20));
     const data = await pdf.stamped(f, recipient);
     if (data) { pages.push(data); inside.push(doc); } else skipped.push({ paper: paper.name, link: doc.link });
   }
+  let data;
   if (pages.length) {
-    const data = await pdf.merge(pages);
-    try { fs.writeFileSync(file, data, { flag: 'wx', mode: 0o600 }); } catch (e) {
+    data = await pdf.merge(pages);
+    if (!memory) try { fs.writeFileSync(file, data, { flag: 'wx', mode: 0o600 }); } catch (e) {
       if (e.code !== 'EEXIST') fs.rmSync(file, { force: true });
-      throw new Error(e.code === 'EEXIST' ? `${file} already exists: choose another name with --out` : `cannot write ${file} (${e.code || e.message}): choose another place with --out`);
+      throw e.code === 'EEXIST' ? exists(file) : unwritable(file, e);
     }
     audit?.record({ tool: 'dossier', args: { dossier: plan.dossier, pdf: true, ...(plan.with_private ? { with_private: true, private: inside.filter((d) => d.private).map((d) => d.id) } : {}) }, shown: inside.map((d) => d.id), withheld: plan.lines.flatMap((l) => l.withheld.map((w) => w.id)), client: 'command' });
   }
-  return { file: pages.length ? file : null, files: inside.length, private: pages.length ? inside.filter((d) => d.private).length : 0, recipient, skipped };
+  return { file: pages.length ? file : null, ...(memory ? { data } : {}), files: inside.length, private: pages.length ? inside.filter((d) => d.private).length : 0, recipient, skipped };
 }
+
+// Why the privacy rules keep a paper out (src/privacy.mjs), in the language of the box.
+const reasons = () => ({ 'type not allowed': tr('type not allowed'), 'date-only type': tr('date-only type'), 'sensitive content': tr('sensitive content'), untyped: tr('untyped'), secret: tr('secret'), 'no longer in Paperless': tr('no longer in Paperless') });
+export const reasonText = (r) => reasons()[r] ?? r;
 
 /** result: null when only the list was asked. */
 export function formatDossier(plan, result) {
   const L = [plan.title, ''];
   for (const { paper, found, withheld, missing, none, more, too_old, other_names } of plan.lines) {
-    L.push(`${none ? '[-]' : missing || withheld.length ? '[ ]' : '[x]'} ${paper.name}${paper.count > 1 && !paper.all ? ` (${found.length}/${paper.count})` : ''}${none ? ': nothing found, if it applies to you' : ''}`);
-    for (const d of found) L.push(`      ${d.created || 'no date'}  ${d.title}${d.private ? '  (PRIVATE)' : ''}`, ...(d.item ? [`                  ${describeItem(d.item)}`] : []));
-    for (const w of withheld) L.push(`      KEPT OUT by the privacy rules (${w.reason}), ${w.can_add ? 'add it with --with-private or yourself' : 'add it yourself'}: ${w.link}`);
-    if (missing) L.push(`      MISSING: ${missing}${too_old ? `, the latest one is too old or has expired (${too_old})` : ''}`);
-    if (other_names) L.push(`      ${other_names} match(es) without that name in the title, the correspondent or the tags`);
-    if (more) L.push(`      ${more} other(s) also match, the newest are taken`);
+    L.push(`${none ? '[-]' : missing || withheld.length ? '[ ]' : '[x]'} ${paper.name}${paper.count > 1 && !paper.all ? ` (${found.length}/${paper.count})` : ''}${none ? tr(': nothing found, if it applies to you') : ''}`);
+    for (const d of found) L.push(`      ${d.created || tr('no date')}  ${d.title}${d.private ? tr('  (PRIVATE)') : ''}`, ...(d.item ? [`                  ${describeItem(d.item)}`] : []));
+    for (const w of withheld) L.push('      ' + (w.can_add ? tr('KEPT OUT by the privacy rules (%s), add it with --with-private or yourself: %s', reasonText(w.reason), w.link) : tr('KEPT OUT by the privacy rules (%s), add it yourself: %s', reasonText(w.reason), w.link)));
+    if (missing) L.push('      ' + (too_old ? tr('MISSING: %s, the latest one is too old or has expired (%s)', missing, too_old) : tr('MISSING: %s', missing)));
+    if (other_names) L.push('      ' + tr('%s match(es) without that name in the title, the correspondent or the tags', other_names));
+    if (more) L.push('      ' + tr('%s other(s) also match, the newest are taken', more));
   }
   const asked = plan.lines.filter((l) => !l.none), ok = asked.filter((l) => !l.missing && !l.withheld.length).length;
   const items = plan.lines.flatMap((l) => l.found);
-  L.push('', plan.inventory ? `${items.length} proof(s) of purchase, ${items.filter((d) => d.item.price === null).length} without a price read.` : `${ok} of ${asked.length} requests complete.`);
-  for (const s of result?.skipped ?? []) L.push(`NOT IN THE PDF (protected by a password, damaged, or neither a PDF nor a photo), send it yourself: ${s.paper}, ${s.link}`);
-  L.push(!result ? '(list only: no file written)' : result.file ? `${result.files} ${result.recipient ? `paper(s), each page marked for « ${result.recipient} »,` : 'file(s)'} in ${result.file}. Open it and check every paper before sending it.${plan.inventory ? ` ${plan.dossier}.csv in it is the table.` : ''}` : 'No file written: nothing to put in it.');
-  if (result?.private) L.push(`WARNING: ${result.private} private paper(s) in it, not encrypted: delete the file once it is sent.`);
+  L.push('', plan.inventory ? tr('%s proof(s) of purchase, %s without a price read.', items.length, items.filter((d) => d.item.price === null).length) : tr('%s of %s requests complete.', ok, asked.length));
+  for (const s of result?.skipped ?? []) L.push(tr('NOT IN THE PDF (protected by a password, damaged, or neither a PDF nor a photo), send it yourself: %s, %s', s.paper, s.link));
+  const where = result?.file === '-' ? tr('the file') : result?.file;
+  if (!result) L.push(tr('(list only: no file written)'));
+  else if (!where) L.push(tr('No file written: nothing to put in it.'));
+  else L.push((result.recipient ? tr('%s paper(s), each page marked for « %s », in %s.', result.files, result.recipient, where) : tr('%s file(s) in %s.', result.files, where)) + ' ' + tr('Open it and check every paper before sending it.') + (plan.inventory ? ' ' + tr('%s.csv in it is the table.', plan.dossier) : ''));
+  if (result?.private) L.push(tr('WARNING: %s private paper(s) in it, not encrypted: delete the file once it is sent.', result.private));
   return L.join('\n');
 }

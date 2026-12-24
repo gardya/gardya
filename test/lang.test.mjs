@@ -11,7 +11,7 @@ const values = (s) => (s.match(/%s/g) ?? []).length;
 const used = (src) => [...src.matchAll(/\btr\(('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/g)].map((m) => m[1].slice(1, -1).replace(/\\n/g, '\n').replace(/\\(['"])/g, '$1'));
 
 test('messages shown through the box: all in French, with the same values', () => {
-  const texts = ['box-wire.mjs', 'cli.mjs', 'init.mjs'].flatMap((f) => used(f === 'cli.mjs' ? read(f).replace(/\bsay\(/g, 'tr(') : read(f)));
+  const texts = ['box-wire.mjs', 'cli.mjs', 'init.mjs', 'dossier.mjs', 'inventory.mjs', 'pdf.mjs'].flatMap((f) => used(f === 'cli.mjs' ? read(f).replace(/\bsay\(/g, 'tr(') : read(f)));
   assert.ok(texts.length > 60);
   assert.deepEqual([...new Set(texts)].filter((x) => !Object.hasOwn(FR, x)), [], 'without French');
   assert.deepEqual(Object.keys(FR).filter((x) => !texts.includes(x)), [], 'no longer used');

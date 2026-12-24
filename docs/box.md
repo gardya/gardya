@@ -129,6 +129,7 @@ sudo box remote               # accès depuis l'extérieur : connexion, puis ce 
 sudo box secrets share        # les mots de passe sur une page de la box, 5 minutes : à copier sur un téléphone ou un ordinateur
 box pair                      # QR codes pour régler un téléphone (sudo box pair --iphone pour un iPhone)
 sudo box invite lea@example.org  # laisser une personne ouvrir son compte dans Vaultwarden
+sudo box dossier logement     # les papiers d'une location dans un seul fichier, à télécharger sur une page de la box (dossier.md)
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
 sudo box update               # installer la dernière version (--check : seulement regarder s'il y en a une)
