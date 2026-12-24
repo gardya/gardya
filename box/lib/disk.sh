@@ -59,8 +59,8 @@ find_disks() {
 }
 
 # Mounted now and at each start (nofail: the box starts without it). Sets PLACE.
-attach_disk() { # DEVICE FILE-SYSTEM UUID
-  local dev=$1 uuid=$3 at n=1 kind kinds=$2 opts=defaults,nofail,noatime,x-systemd.device-timeout=15s before=/etc/fstab.before-hearthold f
+attach_disk() { # DEVICE FILE-SYSTEM UUID [WHERE IT IS OPEN NOW]
+  local dev=$1 uuid=$3 open=${4:-} at n=1 kind kinds=$2 opts=defaults,nosuid,nodev,noexec,nofail,noatime,x-systemd.device-timeout=15s before=/etc/fstab.before-hearthold f
   at=$(findmnt -snro TARGET -S "UUID=$uuid" 2>/dev/null | head -n 1) || true
   if [ -n "$at" ]; then   # the household has already said where this disk goes
     mount "$at" || die 'the disk could not be opened: see the message above'
@@ -86,6 +86,7 @@ attach_disk() { # DEVICE FILE-SYSTEM UUID
     cp -p "$before" /etc/fstab; systemctl daemon-reload 2>/dev/null || true
   done
   cat "$at.error" >&2 || true; rm -f -- "$at.error"; rmdir "$at" 2>/dev/null || true
+  if [ -n "$open" ]; then die 'this disk is already open in %s, and cannot be opened a second time. Close it (sudo umount), then try again. Nothing was changed' "$open"; fi
   if [ "$2" = ntfs ]; then die 'this disk cannot be written. If it was used on Windows: plug it in there, then eject it properly (« Safely remove hardware »), and try again. Nothing was changed'; fi
   die 'this disk cannot be written. Nothing was changed'
 }
@@ -112,7 +113,8 @@ use_disk() { # LINE of find_disks: sets PLACE, the folder for the backups
     format_disk "$dev" "$size" "$name"
     fs=ext4; uuid=$(blkid -p -s UUID -o value "$dev"); [ -n "$uuid" ] || die 'the disk could not be prepared: see the message above'
   fi
-  if [ -n "$at" ]; then PLACE=$at; else attach_disk "$dev" "$fs" "$uuid"; fi
+  # Opened by a desktop (/media/…) or by hand: gone at the next start, so it also gets a place of its own.
+  if [ -n "$at" ] && findmnt -snro TARGET -M "$at" >/dev/null 2>&1; then PLACE=$at; else attach_disk "$dev" "$fs" "$uuid" "$at"; fi
   PLACE="${PLACE%/}/hearthold"
 }
 
