@@ -12,6 +12,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 La box se règle sur un téléphone par QR code, crée le compte Wallos elle-même et signale quand son adresse a changé.
 
 ### Ajouté
+- Box : **photos (Immich)**, avec le compte du foyer et une clé en lecture seule pour Hearthold créés d'office (`box secrets show photos`). Installé par défaut sur les machines de 8 Go ou plus ; une box existante ne le reçoit que si on le demande (`--apps`). Voir docs/box.md.
 - Box : `box status` et `box up` signalent une adresse de machine qui a changé depuis l'installation, et comment réparer ; bail fixe ajouté aux prérequis (docs/box.md).
 - Box : `box pair` affiche dans le terminal des QR codes pour régler un téléphone : page d'accueil (certificat, liens), puis agendas dans DAVx5 avec adresse, compte et mot de passe déjà remplis (Android). Générateur de QR codes sans dépendance (`src/qr.mjs`).
 - Releases : une archive signée de la box (`hearthold-box-<version>.tar.gz`), figée sur l'image de sa propre version ; elle servira à la future commande `box update`.
@@ -20,6 +21,7 @@ La box se règle sur un téléphone par QR code, crée le compte Wallos elle-mê
 - Box : `install.sh` relancé sans options garde les réglages de la box installée (dossier de données, domaine, langue, applications, `--public`) au lieu de revenir aux valeurs par défaut ; `--local` et `--domain none` pour revenir en arrière. Il refuse de repartir sur un dossier de données vide.
 - Box : changer `--lang` sur une box installée ne renomme plus le compte du foyer (agendas, abonnements).
 - Box : `install.sh` relancé applique vraiment les nouveaux réglages à une box qui tourne. Avant, Caddy et Hearthold gardaient les anciens : `--local` laissait ouverte une box installée avec `--public`, et une application ajoutée par `--apps` n'était pas servie. Une application retirée par `--apps` est arrêtée (ses données restent). La box est fermée le temps de l'installation.
+- Box : si `install.sh` échoue avant d'avoir appliqué les nouveaux réglages, il dit que la box tourne encore avec les anciens.
 - Box : un dossier de données dont le nom contient un espace ne casse plus la commande `box`.
 
 ### Modifié

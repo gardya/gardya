@@ -101,6 +101,23 @@ subs=$(mcp list_subscriptions '{}')
 echo "$subs" | grep -q 'total_per_month_eur' || fail "Hearthold cannot read the Wallos database: $subs"
 ok "subscriptions: household account made by the box, registration closed, Hearthold reads its database (read-only)"
 
+# Photos: the household account is there and closed to visitors, a photo is stored, Hearthold's key reads and cannot write.
+IM="https://$IP:8448/api"
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"name":"intrus","email":"i@example.org","password":"intrus-pw"}' "$IM/auth/admin-sign-up")
+[ "$code" = 400 ] || fail "Immich lets a visitor become administrator ($code)"
+IMTOK=$(curl -fsS "${CA[@]}" -H 'Content-Type: application/json' -d "{\"email\":\"famille@hearthold.invalid\",\"password\":\"$(cat "$BOX/secrets/immich_password")\"}" "$IM/auth/login" | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')
+[ -n "$IMTOK" ] || fail "Immich refuses the household account"
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d > /tmp/e2e.png
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $IMTOK" -F assetData=@/tmp/e2e.png -F fileCreatedAt=2026-01-02T03:04:05.000Z -F fileModifiedAt=2026-01-02T03:04:05.000Z "$IM/assets")
+[ "$code" = 201 ] || fail "Immich refuses a photo ($code)"
+[ -n "$(find "$DATA_DIR/immich/library" -name '*.png' -print -quit)" ] || fail "the photo is not in $DATA_DIR/immich/library"
+IMKEY=$(cat "$BOX/secrets/immich_api_key")
+curl -fsS "${CA[@]}" -H "x-api-key: $IMKEY" -H 'Content-Type: application/json' -d '{}' "$IM/search/metadata" | grep -q '"total":1' || fail "Hearthold's key does not read the photos"
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "x-api-key: $IMKEY" -F assetData=@/tmp/e2e.png -F fileCreatedAt=2026-01-02T03:04:05.000Z -F fileModifiedAt=2026-01-02T03:04:05.000Z "$IM/assets")
+[ "$code" = 403 ] || fail "Hearthold's key can add photos ($code)"
+curl -fsS "${CA[@]}" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "https://$IP:8444/mcp" | grep -q 'find_photos\|search_photos' || fail "Hearthold has no photo tool"
+ok "photos: household account made by the box, a photo stored, Hearthold's key reads only"
+
 codes=$(box pair </dev/null) || fail "box pair"
 [ "$(echo "$codes" | grep -c '▀')" -gt 20 ] || fail "box pair shows no QR code: $codes"
 echo "$codes" | grep -qF -- "$CALPW" && fail "box pair prints the calendar password in clear"
@@ -143,7 +160,7 @@ DOM=$(mktemp -d)
 "$HERE/install.sh" --dry-run --install-dir "$DOM" --ip "$IP" --domain maison.example.org >/dev/null
 docker run --rm -v "$DOM/caddy:/etc/caddy:ro" "$(sed -n 's/^IMG_CADDY=//p' "$BOX/.env")" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 \
   || fail "Caddyfile with a domain is not valid"
-grep -c 'import local_only' "$DOM/caddy/Caddyfile" | grep -qx 6 || fail "a site with a domain is not local only"
+grep -c 'import local_only' "$DOM/caddy/Caddyfile" | grep -qx 7 || fail "a site with a domain is not local only"
 rm -rf "$DOM"
 ok "Caddyfile with a domain: valid, local network only"
 

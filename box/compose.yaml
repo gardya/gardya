@@ -22,6 +22,7 @@ services:
       - "${BOX_IP}:8445:8445"    # Radicale, calendars (without a domain)
       - "${BOX_IP}:8446:8446"    # Actual, budget (without a domain)
       - "${BOX_IP}:8447:8447"    # Wallos, subscriptions (without a domain)
+      - "${BOX_IP}:8448:8448"    # Immich, photos (without a domain)
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./home:/srv/home:ro
@@ -138,6 +139,69 @@ services:
       - ${DATA_DIR}/wallos/db:/var/www/html/db
       - ${DATA_DIR}/wallos/logos:/var/www/html/images/uploads/logos
 
+  # Photos. Only « library » (originals, and what Immich derives from them) and « db » hold data; models are downloaded again.
+  immich:
+    <<: *common
+    image: ${IMG_IMMICH}
+    profiles: [immich]
+    depends_on:
+      immich-db: { condition: service_healthy }
+      immich-redis: { condition: service_healthy }
+    environment:
+      TZ: ${TZ}
+      DB_HOSTNAME: immich-db
+      DB_USERNAME: immich
+      DB_DATABASE_NAME: immich
+      DB_PASSWORD_FILE: /run/secrets/immich_db_password
+      REDIS_HOSTNAME: immich-redis
+      IMMICH_CONFIG_MACHINE_LEARNING_URLS: http://immich-ml:3003
+    secrets: [immich_db_password]
+    volumes:
+      - ${DATA_DIR}/immich/library:/data
+      - ${DATA_DIR}/immich/cache:/cache
+    healthcheck:
+      test: ["CMD", "immich-healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  immich-ml:
+    <<: *common
+    image: ${IMG_IMMICHML}
+    profiles: [immich]
+    volumes:
+      - ${DATA_DIR}/immich/models:/cache
+
+  immich-db:
+    <<: *common
+    image: ${IMG_IMMICHDB}
+    profiles: [immich]
+    shm_size: 128mb
+    environment:
+      POSTGRES_DB: immich
+      POSTGRES_USER: immich
+      POSTGRES_PASSWORD_FILE: /run/secrets/immich_db_password
+      POSTGRES_INITDB_ARGS: --data-checksums
+    secrets: [immich_db_password]
+    volumes:
+      - ${DATA_DIR}/immich/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U immich -d immich"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  immich-redis:
+    <<: *common
+    image: ${IMG_VALKEY}
+    profiles: [immich]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   hearthold:
     <<: *common
     image: ${IMG_HEARTHOLD}
@@ -152,7 +216,8 @@ services:
       HEARTHOLD_TOKEN_FILE: /run/secrets/hearthold_token
       HEARTHOLD_PAPERLESS_TOKEN_FILE: /run/secrets/paperless_chat_ro
       HEARTHOLD_CALDAV_PASSWORD_FILE: /run/secrets/radicale_hearthold_password
-    secrets: [hearthold_token, paperless_chat_ro, radicale_hearthold_password]
+      HEARTHOLD_IMMICH_API_KEY_FILE: /run/secrets/immich_api_key
+    secrets: [hearthold_token, paperless_chat_ro, radicale_hearthold_password, immich_api_key]
     volumes:
       - ./hearthold/config:/config:ro
       - ${DATA_DIR}/hearthold:/data
@@ -167,3 +232,5 @@ secrets:
   paperless_chat_ro: { file: ./secrets/paperless_chat_ro }
   hearthold_token: { file: ./secrets/hearthold_token }
   radicale_hearthold_password: { file: ./secrets/radicale_hearthold_password }
+  immich_db_password: { file: ./secrets/immich_db_password }
+  immich_api_key: { file: ./secrets/immich_api_key }

@@ -106,6 +106,40 @@ export async function wireActual({ url, passwordFile, fetchImpl = fetch, log = (
   return { created: 1 };
 }
 
+/**
+ * Immich: create the household account the first time (the first account is the administrator), then a key that can only
+ * read assets, for Hearthold. Returns the key to store, or null: already there, or an account the box did not make.
+ */
+export async function wireImmich({ url, user, passwordFile, haveKey, fetchImpl = fetch, log = () => {}, wait = {} }) {
+  const api = url.replace(/\/+$/, '') + '/api';
+  await waitFor(api + '/server/ping', { fetchImpl, ...wait });
+  const call = async (path, { body, token } = {}) => {
+    const r = await fetchImpl(api + path, { method: body ? 'POST' : 'GET', redirect: 'error', body: body && JSON.stringify(body),
+      headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) } });
+    return { status: r.status, ok: r.ok, body: await r.json().catch(() => ({})) };
+  };
+  const must = (r, what) => { if (!r.ok) throw new Error(`Immich: ${what} (HTTP ${r.status})`); return r.body; };
+  const password = readSecret(passwordFile, 'Immich password');
+  const email = `${user}@hearthold.invalid`;
+  const config = must(await call('/server/config'), 'could not read its state');
+  if (!config.isInitialized) {
+    must(await call('/auth/admin-sign-up', { body: { name: user, email, password } }), 'refused the household account');
+    log(`immich: household account ${email} created`);
+  } else if (haveKey) { log('immich: account and key already there'); return null; }
+  const login = await call('/auth/login', { body: { email, password } });
+  if (config.isInitialized && !login.ok) { // the password was changed, or the account made by someone else: not ours to touch
+    log('immich: WARNING: the box cannot sign in, so Hearthold will not read the photos. Make a key with the permission asset.read in Immich, put it in secrets/immich_api_key and run install.sh again');
+    return null;
+  }
+  const token = must(login, 'refused to sign in').accessToken;
+  if (!config.isOnboarded) must(await call('/system-metadata/admin-onboarding', { token, body: { isOnboarded: true } }), 'could not finish its setup');
+  const key = must(await call('/api-keys', { token, body: { name: 'hearthold', permissions: ['asset.read'] } }), 'refused the read-only key').secret;
+  if (!key) throw new Error('Immich: no key in its answer');
+  await call('/auth/logout', { token, body: {} });
+  log('immich: read-only key for Hearthold created');
+  return key;
+}
+
 /** Add to an existing Hearthold configuration the blocks of applications installed since; nothing else changes. */
 export function mergeMissing({ configFile, extraFile, log = () => {} }) {
   const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
@@ -127,6 +161,11 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
       return wireRadicale({ url: env.BOX_RADICALE_URL || 'http://radicale:5232', user: env.BOX_RADICALE_USER, passwordFile: env.BOX_RADICALE_PASSWORD_FILE, lang: env.BOX_LANG, fetchImpl, log });
     case 'actual':
       return wireActual({ url: env.BOX_ACTUAL_URL || 'http://actual:5006', passwordFile: env.BOX_ACTUAL_PASSWORD_FILE, fetchImpl, log });
+    case 'immich': {
+      const key = await wireImmich({ url: env.BOX_IMMICH_URL || 'http://immich:2283', user: env.BOX_IMMICH_USER, passwordFile: env.BOX_IMMICH_PASSWORD_FILE, haveKey: env.BOX_IMMICH_HAVE_KEY === '1', fetchImpl, log });
+      if (key) process.stdout.write(`HEARTHOLD_BOX_IMMICH_KEY ${key}\n`); // read by install.sh, never shown
+      return key;
+    }
     case 'config':
       return mergeMissing({ configFile: env.BOX_CONFIG, extraFile: env.BOX_EXTRA, log });
     default:
