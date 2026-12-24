@@ -1,5 +1,7 @@
 # Dossier en un clic : `hearthold dossier`
 
+[English version](dossier.en.md)
+
 Un propriétaire, une banque ou la CAF demande toujours les mêmes papiers. `hearthold dossier` les cherche dans Paperless, les met dans un fichier ZIP et dit ce qui manque.
 
 ```sh

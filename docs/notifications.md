@@ -1,5 +1,7 @@
 # Notifications : `hearthold notify`
 
+[English version](notifications.en.md)
+
 `hearthold notify` envoie les échéances qui arrivent à leur date de rappel : un seul message, sur votre téléphone ou votre messagerie. À lancer une fois par jour (cron, minuteur systemd, ou la box).
 
 - **Mêmes données, mêmes règles** que l'outil `upcoming_deadlines` et l'agenda `calendar.ics` : papiers autorisés (titre), types « date seule » (titre et date, jamais le contenu), papiers confidentiels ou mal classés (« document confidentiel »), prélèvements des abonnements. Un type refusé n'est jamais annoncé.

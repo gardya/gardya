@@ -280,7 +280,7 @@ export function formatTriage(r, t) {
   if (r.invalid.length) L.push('', 'Answers rejected (model output is checked, never trusted):', ...r.invalid.map((x) => `   #${x.id}: ${x.rejected.join('; ')}`));
   const others = r.not_sent.filter((x) => !/^no type/.test(x.reason));
   if (others.length) L.push('', 'Not sent to the model:', ...others.map((x) => `   #${x.id}${x.title ? ` ${show(x.title)}` : ''}: ${x.reason}`));
-  if (r.untyped_not_sent) L.push('', `${r.untyped_not_sent} document(s) without a type were not sent: to triage them, set triage.untyped to "send" (a local model is recommended, see docs/triage.md).`);
+  if (r.untyped_not_sent) L.push('', `${r.untyped_not_sent} document(s) without a type were not sent: to triage them, set triage.untyped to "send" (a local model is recommended, see docs/triage.en.md).`);
   const tok = r.tokens.input + r.tokens.output + r.tokens.unreported;
   L.push('', `Model calls: ${r.calls}, tokens ${tok} (estimated ${r.tokens.estimated}); daily limits ${t.max_docs_per_day} documents, ${t.max_tokens_per_day} tokens.`);
   L.push(r.cost ? `Cost: about ${r.cost.amount.toFixed(2)} ${r.cost.currency}.` : 'Cost: price not configured (triage.price_per_mtok).');

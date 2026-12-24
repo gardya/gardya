@@ -64,7 +64,7 @@ async function readRun(stateDir, run) {
  * naming the run is the confirmation). The audit gets ids and field names only; the values stay in the run file.
  */
 export async function applyRun({ paperless, stateDir, run, write = false, audit = null, recap = () => {} }) {
-  if (!write) throw new Error('triage.write is false: proposals are not written (see docs/triage.md)');
+  if (!write) throw new Error('triage.write is false: proposals are not written (see docs/triage.en.md)');
   const { file, data } = await readRun(stateDir, run);
   if (data.applied?.some((a) => !a.undone)) throw new Error(`run ${run} was already applied (hearthold triage --undo ${run} first)`);
   const proposals = data.proposals || [];

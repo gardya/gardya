@@ -1,5 +1,7 @@
 # Triage IA des nouveaux papiers
 
+[English version](triage.en.md)
+
 `hearthold triage` regarde les documents ajoutés à Paperless depuis son dernier passage et **propose**, pour les champs **vides** seulement : un titre (quand le titre actuel est générique, « Scan 0001 », « IMG_4512 », ou le nom du fichier), un type, un correspondant, une échéance et son objet.
 
 `hearthold triage` **n'écrit rien** dans Paperless : il affiche les propositions et les garde dans un fichier. Les écrire est une seconde commande, explicite, qui nomme le passage : `hearthold triage --apply <run>` (voir « Appliquer, annuler »).

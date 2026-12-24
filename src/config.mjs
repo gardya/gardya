@@ -23,9 +23,9 @@ const DEFAULTS = {
   audit: { file: null }, // JSON Lines; null = standard error only
   http: { host: '127.0.0.1', port: 8765, allowed_origins: [] },
   calendar: { name: 'Échéances', past_days: 30, future_days: 400 },
-  triage: {}, //      AI triage of new documents (hearthold triage), see docs/triage.md
-  notify: {}, //      deadline notifications (hearthold notify), see docs/notifications.md
-  dossiers: {}, //    lists of papers for hearthold dossier, see docs/dossier.md
+  triage: {}, //      AI triage of new documents (hearthold triage), see docs/triage.en.md
+  notify: {}, //      deadline notifications (hearthold notify), see docs/notifications.en.md
+  dossiers: {}, //    lists of papers for hearthold dossier, see docs/dossier.en.md
   llm: null, //       { url, model, timeout_s? }: any OpenAI-compatible API, for the triage only
 };
 

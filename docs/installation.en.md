@@ -28,7 +28,7 @@ Hearthold only needs to **read**. In Paperless (Settings → Users & Groups):
 
 A user limited to these rights cannot read its own interface settings, so `hearthold init` shows "permissions unknown": this is normal. Check points 1 and 2 yourself, or add the "view" permission on UI settings to let it check. When it can see the rights, `hearthold init` **stops** if the token can add, change or delete documents, or belongs to a superuser (`--accept-write-token` goes on anyway, at your own risk).
 
-Without the "view" permission on tags, everything works except household members defined by a tag.
+Without the "view" permission on tags, everything works except [household members](membres.en.md) defined by a tag.
 
 **Make sure this user can see the documents.** Paperless gives each document to the account that adds it, and to that one only: with the "view" permission alone, `hearthold` finds nothing. Two settings solve this:
 
@@ -62,4 +62,4 @@ A refused word wins ("Health invoice" is refused). **A name that is not recognis
 
 If the output folder is in a git repository whose `.gitignore` does not ignore `.env`, `hearthold init` warns you: add the line `.env` before any commit.
 
-The other sources (subscriptions, budget, calendars, photos), the household members and the AI triage are set up afterwards in `config/hearthold.json`: see the [README](../README.en.md#install-next-to-your-apps).
+The other sources (subscriptions, budget, calendars, photos), the [household members](membres.en.md) and the [AI triage](triage.en.md) are set up afterwards in `config/hearthold.json`: see the [README](../README.en.md#install-next-to-your-apps).
