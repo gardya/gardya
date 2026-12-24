@@ -115,6 +115,16 @@ mv "$REPO" "$DISK/unplugged"
 [ ! -e "$REPO/config" ] || fail "a new empty repository was made in place of the unplugged disk"
 rmdir "$REPO" 2>/dev/null || true; mv "$DISK/unplugged" "$REPO"
 ok "unplugged disk: the backup fails, nothing is made in its place"
+# The disk of the data itself is not there: no empty backup, no restoration on the system disk.
+SNAPS=$(find "$REPO/snapshots" -type f | wc -l)
+mv "$DATA_DIR" "$DATA_DIR.away"; mkdir "$DATA_DIR"
+[ "$(code_of box backup)" = 1 ] || fail "backup without the data disk: 1 expected"
+[ "$(code_of box restore --yes)" = 1 ] || fail "restored without the data disk"
+grep -q 'is its disk mounted' "$T/out" || fail "data disk not mounted: unexpected message"
+rmdir "$DATA_DIR" || fail "data disk not mounted: something was written in its place"
+mv "$DATA_DIR.away" "$DATA_DIR"
+[ "$(find "$REPO/snapshots" -type f | wc -l)" = "$SNAPS" ] || fail "data disk not mounted: the backups changed"
+ok "data disk not mounted: nothing is backed up, restored or removed"
 
 # A wrong password for another folder does not break the backups in place.
 mkdir "$DISK/second"; docker run --rm -e RESTIC_PASSWORD=other -e RESTIC_REPOSITORY=/repo -v "$DISK/second:/repo" "$(awk '$1 == "RESTIC" {print $2}' "$BOX/versions.lock")" init >/dev/null
@@ -170,6 +180,31 @@ intact "restore on a new box"
 intact "install.sh after a restoration"
 box backup >"$T/out" 2>&1 || fail "backup after a restoration"
 ok "a new box restored with the password alone: papers, photos, calendar, budget, subscriptions, Vaultwarden, passwords and certificate"
+
+# 6. Backup of a smaller box, at another address, restored on a machine that has the photos too.
+echo supprimer | box uninstall --purge >/dev/null
+"$HERE/install.sh" --yes --lang fr --apps radicale,actual,wallos --hearthold-image "$IMAGE" >"$T/out" 2>&1 || fail "installation without photos"
+cp "$BOX/secrets/wallos_password" "$T/old_wallos"
+CFG="$BOX/hearthold/config/hearthold.json"
+sed -i "s#https://$IP#https://203.0.113.99#g" "$BOX"/hearthold/*.json "$CFG"
+sed -i 's#https://203.0.113.99:8447#https://subs.example.org#' "$CFG"   # changed by hand
+box backup setup --yes --to "$DISK/small" >"$T/out" 2>&1 || fail "setup of the smaller box"
+cp "$BOX/secrets/backup_password" "$T/password"
+box backup >"$T/out" 2>&1 || fail "backup of the smaller box"
+echo supprimer | box uninstall --purge >/dev/null
+install_box
+cp "$BOX/secrets/immich_password" "$T/secrets/immich_password"
+cmp -s "$BOX/secrets/wallos_password" "$T/old_wallos" && fail "the new box has the old secrets: this test proves nothing"
+box backup setup --yes --to "$DISK/small" --password-file "$T/password" >"$T/out" 2>&1 || fail "setup on the backups of the smaller box"
+box restore --yes >"$T/out" 2>&1 || fail "restore of a box without photos"
+cp "$BOX/home/hearthold-box-root.crt" "$T/ca.crt"
+[ -n "$(photo_login)" ] || fail "Immich, not in the backup, no longer accepts its password"
+cmp -s "$BOX/secrets/wallos_password" "$T/old_wallos" || fail "the password of Wallos did not come back"
+grep -q '203.0.113.99' "$CFG" && fail "Hearthold gives links to the former machine"
+grep -q "https://$IP:8443" "$CFG" || fail "Hearthold does not give the address of this machine"
+grep -q 'https://subs.example.org' "$CFG" || fail "an address changed by hand is lost"
+grep -q '"immich"' "$CFG" || fail "Hearthold does not know the photos of this box"
+ok "smaller box at another address: links follow the machine, the photos of the new one still open"
 
 echo supprimer | box uninstall --purge >/dev/null
 rm -rf "$T" "$DISK"
