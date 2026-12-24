@@ -8,7 +8,7 @@ This page takes you from an old PC to a machine ready for the box, without knowi
 
 ## 1. What you need
 
-- **A spare machine**, 64-bit (nearly every PC since 2010): 3 GB of memory, or **8 GB to keep your photos too**. It will stay on.
+- **A spare machine**, 64-bit (nearly every PC since 2010): 3 GB of memory, or **8 GB and a processor from about 2012 or later to keep your photos too**. It will stay on.
 - A **network cable** between it and your router. Simpler and safer than Wi-Fi.
 - A screen and a keyboard, for the installation only.
 - A USB stick of 2 GB or more. **It will be erased too.**
@@ -76,8 +76,16 @@ sudo apt install -y curl
 
 ## 6. Install the box
 
-Follow ["Install" in box.en.md](box.en.md#install).
+Still in that window, follow ["Install" in box.en.md](box.en.md#install).
 
 **How long?** The installation downloads about **3.5 GB** with the photos, 2.3 GB without. That is roughly 5 minutes of download at 100 Mbit/s and 45 minutes at 10 Mbit/s, then a few minutes to start, more on an old machine. The screen may stay still for a long time: it is not stuck.
+
+## 7. Open the box
+
+At the end, the installation shows the address of the home page of the box. Open it from a phone or a computer at home. The browser says that the connection is not private: this is normal the first time, choose "Advanced", then continue.
+
+Then follow **"To begin"**, at the top of that page, in order: the certificate, the passwords, a first paper, your phone, the address to reserve, the backup. The `box …` commands are typed in the window of step 4; if one asks for a password, it is the one of step 3.
+
+Do not skip the address to reserve, in the settings of your router: if it changes, nothing answers any more.
 
 *This page follows the documentation of Debian, but no beginner has tried it from start to end yet. If a step stops you, [tell us](https://github.com/hearthold-app/hearthold/issues/new?template=aide-box.yml).*

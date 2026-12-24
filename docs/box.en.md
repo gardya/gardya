@@ -243,6 +243,10 @@ and offers two solutions:
 
 ## First steps
 
+The home page of the box starts with "To begin": the certificate, the passwords, a first paper, a phone, the address to reserve, the backup. In detail, application by application:
+
+- **Papers**: drop a PDF or a photo in Paperless, then choose its type. Every new paper already bears the "Deadline" field:
+  fill it in if there is a date not to miss.
 - **Phones**: step by step, app by app, in [setting up phones](telephones.en.md). `box pair` displays two QR codes to scan with the camera, with the phone on the home Wi-Fi. The first one opens the
   home page (certificate to install, links to everything). The second one, for Android, opens DAVx5 with the address, account and
   password of the calendars already filled in: it contains that password, show it only to the household.

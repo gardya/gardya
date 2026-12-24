@@ -252,6 +252,10 @@ signale et propose deux solutions :
 
 ## Premiers pas
 
+La page d'accueil de la box commence par « Pour commencer » : le certificat, les mots de passe, un premier papier, un téléphone, l'adresse à réserver, la sauvegarde. Le détail, application par application :
+
+- **Papiers** : déposez un PDF ou une photo dans Paperless, puis choisissez son type. Chaque nouveau papier porte déjà le champ
+  « Échéance » : remplissez-le s'il y a une date à ne pas manquer.
 - **Téléphones** : pas à pas, application par application, dans [docs/telephones.md](telephones.md). `box pair` affiche deux QR codes à scanner avec l'appareil photo, téléphone sur le Wi-Fi de la maison. Le
   premier ouvre la page d'accueil (certificat à installer, liens vers tout). Le second, pour Android, ouvre DAVx5 avec
   l'adresse, le compte et le mot de passe des agendas déjà remplis : il contient ce mot de passe, ne le montrez qu'au foyer.
