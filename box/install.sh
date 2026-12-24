@@ -580,7 +580,30 @@ local_only_snippet() {
 local_only_import() { [ "$PUBLIC" = 1 ] || printf '\timport local_only'; }  # its own line in the template
 
 render_home() {
-  local cert=""
+  local cert="" state=""
+  # Filled in from status.json, written every 15 minutes by lib/alerts.sh; not on a box open to the Internet.
+  [ "$PUBLIC" = 1 ] || state=$(cat <<'EOF'
+<div id="state" role="status" hidden></div>
+<script>
+fetch('status.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((s) => {
+  if (!s) return;
+  const box = document.getElementById('state'), minutes = Math.max(0, Math.round((Date.now() / 1000 - s.checked) / 60));
+  const old = minutes > 60, bad = old || s.problems.length > 0, title = document.createElement('b');
+  title.textContent = old ? 'The box has not checked itself for ' + (minutes < 2880 ? Math.round(minutes / 60) + ' hours' : Math.round(minutes / 1440) + ' days')
+    : bad ? 'Something needs your attention' : 'All is well';
+  box.append(title);
+  if (!old) box.append(' (checked ' + (minutes < 1 ? 'just now' : minutes + ' min ago') + ')');
+  if (s.problems.length) {
+    const list = document.createElement('ul');
+    for (const p of s.problems) { const li = document.createElement('li'); li.textContent = p; list.append(li); }
+    box.append(list);
+  }
+  box.className = bad ? 'bad' : '';
+  box.hidden = false;
+}).catch(() => {});
+</script>
+EOF
+)
   [ -z "$DOMAIN" ] && cert=$(cat <<'EOF'
 <section>
 <h2>Install the certificate of the box (once per device)</h2>
@@ -600,9 +623,11 @@ EOF
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hearthold box</title>
 <style>body{font-family:system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#1d2b2a}
 a.app{display:block;padding:1rem;margin:.5rem 0;border:1px solid #cdd8d6;border-radius:.6rem;text-decoration:none;color:inherit}
-a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}</style></head>
+a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}
+#state{padding:.6rem 1rem;border-radius:.6rem;background:#e6f2ec}#state.bad{background:#fdecd8}#state ul{margin:.3rem 0;padding-left:1.2rem}</style></head>
 <body>
 <h1>Hearthold box</h1>
+$state
 <a class="app" href="$URL_PAPERLESS"><b>Paperless</b><small>Household papers: scan, search, deadlines</small></a>
 $(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
 $(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: box secrets show budget</small></a>' "$URL_ACTUAL")
@@ -814,7 +839,12 @@ main() {
   wire
   if [ -s "$INSTALL_DIR/backup.env" ]; then BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/backup.sh" timer; fi
   rm -f -- "$INSTALL_DIR/stopped"
-  if [ -s "$INSTALL_DIR/secrets/alert_url" ]; then BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/alerts.sh" timer; fi
+  # The state of the box on its home page, and the alerts if they are on.
+  if [ -d /run/systemd/system ]; then
+    BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/alerts.sh" timer || warn "the box will not check itself: see above"
+    # Not in the middle of « box update », which is a problem of its own until it ends: the timer comes after it.
+    [ -s "$INSTALL_DIR/.update/phase" ] || BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/alerts.sh" check >/dev/null || warn "something does not work: sudo box check"
+  fi
   summary
 }
 
