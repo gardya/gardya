@@ -6,6 +6,8 @@ import path from 'node:path';
 import { loadConfig } from '../src/config.mjs';
 import { buildApp } from '../src/app.mjs';
 import { createHttpServer } from '../src/http.mjs';
+import { Policy } from '../src/privacy.mjs';
+import { today } from '../src/dates.mjs';
 import { createHome, Devices, parseHome } from '../src/home.mjs';
 
 const TOKEN = 'x'.repeat(40);
@@ -105,6 +107,23 @@ test('home: devices are listed, removed for good, and expire when unused', async
   assert.equal((await fetch(base + '/home/leave', { method: 'POST', headers: { Cookie: again, Origin: base, 'Content-Type': 'application/json' }, body: '{}' })).status, 200);
   assert.equal((await data(again)).status, 401);
   assert.equal(devices.remove('../../etc'), false);
+});
+
+test('home: the budget only when asked for, hidden categories never named', async () => {
+  assert.equal((await (await data(await connect(null))).json()).budget, undefined, 'off by default');
+  const home = { ...parseHome({ budget: true }), state_dir: dir }, day = today();
+  const row = (category, amount, budgeted, group = null) => ({ month: day.slice(0, 7), category, group, income: amount > 0, account: 'J', account_id: 'j', amount: amount * 100, budgeted: budgeted && budgeted * 100, transactions: 1 });
+  const finances = { async snapshot() { return { budget: 'B', currency: 'EUR', updated: day, accounts: [], link: null, rows: [row('Salaire', 2000), row('Courses', -350, 300), row('Loisirs', -20, 100), row('Psy', -90, 50, 'Santé')] }; } };
+  const s = createHttpServer({ server: app.server, token: TOKEN, sources: app.sources, cfg: { http: {} },
+    home: createHome({ home, principals: [{ id: null, sources: { finances } }, { id: 'camille', sources: { finances } }], policy: new Policy({ finances: { hidden_categories: ['Santé'] } }), audit: app.audit }) });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const text = await (await fetch(`http://127.0.0.1:${s.address().port}/home/data`, { headers: { Cookie: await connect(null) } })).text();
+  const member = await (await fetch(`http://127.0.0.1:${s.address().port}/home/data`, { headers: { Cookie: await connect('camille') } })).json();
+  s.close();
+  assert.equal(member.budget, undefined, 'phones of the whole household only');
+  assert.deepEqual(JSON.parse(text).budget, { currency: 'EUR', as_of: day, spent: 460, received: 2000, over: [{ name: 'Courses', by: 50 }] });
+  assert.doesNotMatch(text, /Psy|Santé|masked/);
+  assert.throws(() => parseHome({ budget: 'yes' }), /home.budget/);
 });
 
 test('home: off by default, settings checked', () => {

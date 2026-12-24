@@ -5,6 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ## [Unreleased]
 
 ### Ajouté
+- Écran d'accueil du foyer (`/home/`, éteint par défaut) : la semaine et les échéances sur un téléphone, sans IA ; le budget du mois en option. Chaque téléphone est relié par un code à usage unique (`hearthold home pair`) et peut être coupé (docs/accueil.md).
 - Écran d'accueil du foyer (`/home/`, éteint par défaut) : la semaine et les échéances sur un téléphone, sans IA. Chaque téléphone est relié par un code à usage unique (`hearthold home pair`) et peut être coupé (docs/accueil.md). Prêt sur la box : `box devices add`.
 - Écran d'accueil du foyer (`/home/`, éteint par défaut) : la semaine et les échéances sur un téléphone, sans IA. Chaque téléphone est relié par un code à usage unique (`hearthold home pair`) et peut être coupé (docs/accueil.md).
 - Box : `sudo box report` prépare un texte à joindre à une demande d'aide, sans rien du foyer (ni nom, ni adresse, ni titre, ni ligne de journal). Rien n'est envoyé. Guide « tester la box » et modèle de demande d'aide.
