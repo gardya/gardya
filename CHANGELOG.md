@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ## [Unreleased]
 
 ### Ajouté
+- Box : la page d'accueil commence par les premiers pas, dans l'ordre : certificat, mots de passe, premier papier, téléphone, sauvegarde. Un bouton les replie quand c'est fait.
+- Box : `box` demande lui-même le mot de passe d'administrateur quand il en a besoin, au lieu d'échouer sur une erreur de Docker.
 - Démo : `serve --http --demo` ouvre aussi l'écran du foyer dans le navigateur (`/home/`), avec une famille inventée : plus besoin d'un assistant IA pour voir à quoi sert Hearthold.
 - Box : **Claude Desktop en trois gestes** : télécharger `hearthold.mcpb` sur la page d'accueil, double-cliquer, coller le jeton. Ni Docker ni certificat à installer. Le fichier ne contient pas le jeton et ne parle qu'à cette box ([docs/clients.md](docs/clients.md)).
 - Box : l'installation, les commandes `box`, la page d'accueil et les alertes parlent français ou anglais, selon la langue du système ou `--lang`.

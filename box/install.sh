@@ -645,7 +645,7 @@ local_only_import() { [ "$PUBLIC" = 1 ] || printf '\timport local_only'; }  # it
 
 card() { printf '<a class="app" href="%s"><b>%s</b><small>%s</small></a>' "$1" "$2" "$3"; }    # ADDRESS TITLE TEXT
 render_home() {
-  local cert="" state=""
+  local cert="" state="" first_steps
   # Filled in from status.json, written every 15 minutes by lib/alerts.sh; not on a box open to the Internet.
   [ "$PUBLIC" = 1 ] || state=$(
     printf '<div id="state" role="status" hidden'
@@ -673,16 +673,35 @@ fetch('status.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)
 EOF
 )
   [ -z "$DOMAIN" ] && cert=$(cat <<EOF
-<section>
-<h2>$(t 'Install the certificate of the box (once per device)')</h2>
+<li><details><summary>$(t 'Install the certificate of the box (once per device)')</summary>
 <p>$(t 'Without it, browsers warn that the connection is not private.') <a href="hearthold-box-root.crt" download>$(t 'Download the certificate')</a></p>
 <ul>
 <li><b>Android</b> $(t 'Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.')</li>
 <li><b>iPhone, iPad</b> $(t 'Open the file, Settings → Profile downloaded → Install; then Settings → General → About → Certificate trust settings → turn it on.')</li>
 <li><b>Windows</b> $(t 'Double-click → Install certificate → Local machine → Trusted Root Certification Authorities.')</li>
 <li><b>macOS</b> $(t 'Double-click (Keychain Access) → the certificate → Trust → Always trust.')</li>
-</ul>
-</section>
+</ul></details></li>
+EOF
+)
+  # What to do the first time, in order. Folded once « Done » was pressed on that device.
+  first_steps=$(cat <<EOF
+<details id="first" open>
+<summary><b>$(t 'To begin')</b></summary>
+<ol>
+$cert
+<li>$(t 'Get the passwords: on the machine of the box, type %s. They open on a page, with buttons to copy them.' '<code>sudo box secrets share</code>')</li>
+<li>$(t 'Add a first paper: open « Papers » below (user « admin »), and drop a PDF or a photo on the page. A minute later, open it: choose its type, and fill in « Deadline » if it has one.')</li>
+<li>$(t 'Connect your phone: %s. It shows the week, and the deadlines of the next 30 days.' '<code>box devices add</code>')</li>
+<li>$(t 'Plug in another disk, then: %s. Until then, nothing is backed up.' '<code>sudo box backup setup</code>')</li>
+</ol>
+<p><small>$(t 'The commands are typed on the machine of the box, on its own screen or from your computer with %s.' "<code>ssh $(t 'your-name')@$BOX_IP</code>")</small></p>
+<button type="button" id="done" hidden>$(t 'Done, fold this')</button>
+</details>
+<script>
+{ const first = document.getElementById('first'), done = document.getElementById('done');
+  try { if (localStorage.getItem('begun')) first.open = false; done.hidden = false; } catch { /* no storage: always open */ }
+  done.onclick = () => { localStorage.setItem('begun', '1'); first.open = false; }; }
+</script>
 EOF
 )
   cat > "$INSTALL_DIR/home/index.html" <<EOF
@@ -692,11 +711,13 @@ EOF
 <style>body{font-family:system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#1d2b2a}
 a.app{display:block;padding:1rem;margin:.5rem 0;border:1px solid #cdd8d6;border-radius:.6rem;text-decoration:none;color:inherit}
 a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}
-#state{padding:.6rem 1rem;border-radius:.6rem;background:#e6f2ec}#state.bad{background:#fdecd8}#state ul{margin:.3rem 0;padding-left:1.2rem}</style></head>
+#state{padding:.6rem 1rem;border-radius:.6rem;background:#e6f2ec}#state.bad{background:#fdecd8}#first{padding:.8rem 1rem;margin:1rem 0;border-radius:.6rem;background:#f3f1e7}summary{cursor:pointer}#first li{margin:.5rem 0}code{background:#0001;padding:.1rem .3rem;border-radius:.3rem;overflow-wrap:anywhere}button{font:inherit;padding:.4rem .9rem}#state ul{margin:.3rem 0;padding-left:1.2rem}</style></head>
 <body>
 <h1>Hearthold box</h1>
 $state
-$(card "$URL_PAPERLESS" "Paperless" "$(t 'Household papers: scan, search, deadlines')")
+$first_steps
+<h2>$(t 'Applications')</h2>
+$(card "$URL_PAPERLESS" "$(t 'Papers')" "$(t 'Paperless. Household papers: scan, search, deadlines. User « admin », password: sudo box secrets show paperless')")
 $(enabled radicale && card "$URL_RADICALE" "$(t 'Calendars')" "$(t 'On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: sudo box secrets show agenda' "$URL_RADICALE" "$CAL_USER")")
 $(enabled actual && card "$URL_ACTUAL" "$(t 'Budget')" "$(t 'Actual. Server password: sudo box secrets show budget')")
 $(enabled wallos && card "$URL_WALLOS" "$(t 'Subscriptions')" "$(t 'Wallos. User and password: sudo box secrets show subscriptions')")
@@ -707,7 +728,6 @@ $(card "guest-sheet.html?lang=$BOX_LANG" "$(t 'Sheet for a babysitter or a guest
 $(card "${URL_HEARTHOLD%/mcp}/home/" "$(t 'The week, on your phone')" "$(t 'Appointments and deadlines. To connect a phone: box devices add')")
 $([ -s "$INSTALL_DIR/home/hearthold.mcpb" ] && printf '<a class="app" href="hearthold.mcpb" download><b>Claude Desktop</b><small>%s</small></a>' "$(t 'Windows and macOS: download, double-click, then paste the token: sudo box secrets share hearthold. If the address of the box changes, download it again here')")
 $(card "https://github.com/hearthold-app/hearthold#readme" "Hearthold" "$(t 'For your AI assistant (MCP): %s' "$URL_HEARTHOLD")")
-$cert
 <p><small>$(t 'Backups: sudo box backup setup, then box status shows the last one.')</small></p>
 </body></html>
 EOF
