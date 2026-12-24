@@ -224,16 +224,19 @@ check_previous_data() {
 # The databases need a Linux disk of this machine: owners and locks do not exist, or not reliably, on a network share or a
 # Windows disk, and the data ends up damaged. Said here rather than by an application that does not start.
 check_disk_type() { # EXISTING FOLDER
-  local type
+  local type why
   type=$(stat -f -c %T "$1" 2>/dev/null) || type=unknown
   case "$type" in
     ext2/ext3|ext4|xfs|btrfs|zfs|f2fs|bcachefs) return 0 ;;
-    nfs*|smb*|cifs|fuse*|msdos|exfat|ntfs*|v9fs|ceph|afs|vboxsf|vmhgfs)
-      [ ! -e "$DATA_DIR/$MARKER" ] || { warn "$DATA_DIR is on a network share or a Windows disk ($type): its databases may be damaged. Move it to a Linux disk of this machine"; return 0; }
-      die "$DATA_DIR is on a network share or a Windows disk ($type): the databases would be damaged. Choose a folder on a disk of this machine in ext4, btrfs or xfs (a NAS or a USB disk is fine for « box backup »)" ;;
-    *) if enabled immich; then die "$DATA_DIR is on a kind of disk the photos (Immich) refuse ($type): choose another folder with --data-dir, or leave immich out of --apps"; fi
-       warn "$DATA_DIR is on a kind of disk that is not tested ($type)" ;;
+    tmpfs|ramfs) why="in memory only ($type): everything would be lost when the machine stops" ;;
+    # 7366746e: the ntfs3 driver of Linux, that stat has no name for
+    nfs*|smb*|cifs|fuse*|msdos|exfat|ntfs*|*7366746e*|v9fs|ceph|afs|vboxsf|vmhgfs) why="on a network share, a Windows disk, or a shared or pooled folder ($type): the databases would be damaged" ;;
+    *) if ! enabled immich; then warn "$DATA_DIR is on a kind of disk that is not tested ($type)"; return 0; fi
+       why="on a kind of disk the photos (Immich) refuse ($type)" ;;
   esac
+  # A box already there must still be repaired and updated.
+  if [ -e "$DATA_DIR/$MARKER" ]; then warn "$DATA_DIR is $why. Move it to a Linux disk of this machine"; return 0; fi
+  die "$DATA_DIR is $why. Choose a folder on a disk of this machine in ext4, btrfs or xfs with --data-dir (a NAS or a USB disk is fine for « box backup »)"
 }
 check_disk() {
   check_previous_data

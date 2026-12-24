@@ -13,6 +13,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ### Corrigé
 - Box : sur une machine lente, l'installation et les mises à jour n'attendent plus deux minutes de trop le démarrage de Wallos.
+- Box : l'installation refuse un dossier de données sur un partage réseau ou un disque Windows, et dit pourquoi ; avant, la base des photos ne démarrait pas, sans explication.
 
 ## [0.9.0-alpha.1] - 2026-12-24
 
