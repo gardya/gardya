@@ -81,6 +81,8 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 
 **Notifications (facultatif).** `hearthold notify`, lancé une fois par jour, envoie les échéances qui arrivent à leur date de rappel vers ntfy, Discord ou n'importe quel webhook, chacune une seule fois, avec les mêmes règles de confidentialité ; `titles: false` n'envoie que les dates. Détails : [docs/notifications.md](docs/notifications.md).
 
+**Dossiers (facultatif).** `hearthold folder location` (ou `pret`, `impots`) dit quels papiers sont prêts et lesquels manquent, sans passer par l'IA. Voir [docs/dossiers.md](docs/dossiers.md).
+
 Pour brancher votre client IA (Claude Desktop, Open WebUI, LibreChat…) : [docs/clients.md](docs/clients.md).
 
 Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics?key=<HEARTHOLD_CALENDAR_TOKEN>` (ICSx⁵ sur Android, « Ajouter un calendrier par abonnement » sur iPhone). Les rappels arrivent selon la nature de l'échéance : 90 jours avant pour une pièce d'identité, 30 jours pour un contrat, 14 jours pour une garantie…

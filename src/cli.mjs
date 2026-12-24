@@ -12,6 +12,7 @@ import { serveStdio } from './stdio.mjs';
 import { runTriage, formatTriage, FakeLlm } from './triage.mjs';
 import { Llm } from './llm.mjs';
 import { runNotify } from './notify.mjs';
+import { FOLDERS, buildFolder, formatFolder } from './folder.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { runInit } from './init.mjs';
@@ -30,6 +31,7 @@ Usage:
   ${NAME} audit [N] --config FILE                  show the last N audit entries (default 20)
   ${NAME} member report ID [--json] --config FILE  what is attributed to a household member (no contents)
   ${NAME} member remove ID [--json] --config FILE  exit plan for a member who leaves: writes nothing anywhere
+  ${NAME} folder ${Object.keys(FOLDERS).join('|')} [--for NAME] [--year YEAR] [--json] --config FILE  papers ready, missing or too old for a file to hand in (never shown to the AI)
   ${NAME} triage [--since DATE] [--json] --config FILE  AI triage of new Paperless documents: proposals only, nothing written
   ${NAME} triage --apply RUN | --undo RUN --config FILE  write the proposals of a run (empty fields only), or put back the originals
   ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once); --demo shows the message
@@ -53,7 +55,7 @@ process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); thr
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, for: { type: 'string' }, year: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -112,6 +114,16 @@ async function main(argv) {
     const report = await memberReport(sources, cfg.household, id, cfg.audit.file ? audit : null);
     const out = action === 'report' ? report : exitPlan(report, { configFile: file });
     console.log(values.json ? JSON.stringify(out, null, 2) : action === 'report' ? formatReport(out) : formatPlan(out));
+    return;
+  }
+  if (cmd === 'folder') {
+    const kind = positionals[1];
+    if (!Object.hasOwn(FOLDERS, kind ?? '')) throw new Error(`which folder? ${Object.keys(FOLDERS).join(', ')}`);
+    const { sources, audit } = buildApp(cfg, { log });
+    if (!sources.documents?.inventory) throw new Error('no document source is configured (paperless)');
+    const r = buildFolder(kind, await sources.documents.inventory(), { person: values.for, year: values.year });
+    if (cfg.audit.file) audit.record({ tool: 'folder', args: { folder: kind }, shown: r.items.flatMap((i) => i.papers.map((p) => p.id)) });
+    console.log(values.json ? JSON.stringify(r, null, 2) : formatFolder(r));
     return;
   }
   if (cmd === 'triage') {
