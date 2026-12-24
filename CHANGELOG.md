@@ -5,6 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ## [Unreleased]
 
 ### Ajouté
+- `hearthold dossier inventaire` : les preuves d'achat des objets du foyer pour l'assurance, avec un tableau (date, prix lu sur la facture, fin de garantie). Sans IA (docs/dossier.md).
 - `hearthold dossier logement` (ou `pret`, `caf`, `impots`, ou vos propres listes) rassemble les papiers d'une démarche dans un fichier ZIP et dit ce qui manque. Sans IA, avec les mêmes règles de confidentialité ; `--with-private` ajoute les papiers qu'elles retiennent, après confirmation (docs/dossier.md).
 - Box : **photos (Immich)**, avec le compte du foyer et une clé en lecture seule pour Hearthold créés d'office (`box secrets show photos`). Installé par défaut sur les machines de 8 Go ou plus ; une box existante ne le reçoit que si on le demande (`--apps`). Voir docs/box.md.
 - Box : `sudo box update` installe la dernière version publiée, après vérification de sa signature. Si une application ne redevient pas saine, l'ancienne version revient avec ses données d'avant ; une mise à jour coupée (panne de courant) est remise en ordre au lancement suivant (docs/box.md).

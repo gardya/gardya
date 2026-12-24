@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { addMonths, isDate, today as todayUtc } from './dates.mjs';
 import { ZipWriter } from './zip-write.mjs';
+import { INVENTORY, isPurchase, itemOf, describeItem, inventoryCsv } from './inventory.mjs';
 
 const ID = { name: "Pièce d'identité", title: ["carte (nationale )?d.identite", '\\bcni\\b', 'passeport', 'titre de sejour'], type: ["piece d.identite"], person: true, valid: true };
 const TAX = { name: "Avis d'impôt sur le revenu", title: ["^(?!.*(fonciere?|habitation)).*avis d.impo(t|sition)", 'avis de situation declarative'], months: 24, person: true };
@@ -16,6 +17,7 @@ const maybe = (name, ...title) => ({ name, title, optional: true, all: true });
 
 /** Usual lists, in French. A household changes them or adds its own in « dossiers » (configuration). */
 export const DOSSIERS = {
+  inventaire: INVENTORY,
   logement: { title: 'Dossier de location', papers: [ID, TAX, PAY, JOB, RENT] },
   pret: { title: 'Dossier de prêt', papers: [ID, HOME, { ...TAX, count: 2, months: 30 }, PAY, JOB,
     { name: 'Prêts en cours', title: ["tableau d.amortissement", 'offre de pret', 'echeancier.*(pret|credit)'], optional: true, all: true },
@@ -40,6 +42,7 @@ const FLAGS = ['person', 'optional', 'all', 'valid', 'any_year'];
 /**
  * Validate « dossiers »: { name: { title, year, papers: [{ name, title: [patterns], type: [patterns], count, months, ...FLAGS }] } }.
  * person: belongs to one adult (--for); optional: not everyone has it; all: every match, not the newest « count »;
+ * inventory (of the list): proofs of purchase only, with their date, price and warranty in a table.
  * valid: too old when its deadline has passed; year: papers of one year (--year), except those with any_year.
  */
 export function parseDossiers(raw = {}) {
@@ -49,7 +52,7 @@ export function parseDossiers(raw = {}) {
     const at = `dossiers.${id}`;
     if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(id)) throw new Error(`${at}: lowercase letters, digits and dashes only`);
     if (typeof d?.title !== 'string' || !d.title.trim() || !Array.isArray(d.papers) || !d.papers.length || d.papers.length > 50) throw new Error(`${at}: a title and a list of papers (50 at most)`);
-    if (d.year !== undefined && typeof d.year !== 'boolean') throw new Error(`${at}.year: true or false`);
+    for (const f of ['year', 'inventory']) if (d[f] !== undefined && typeof d[f] !== 'boolean') throw new Error(`${at}.${f}: true or false`);
     const papers = d.papers.map((p, i) => {
       const here = `${at}.papers[${i}]`;
       if (typeof p?.name !== 'string' || !p.name.trim() || p.name.length > 80) throw new Error(`${here}.name: a name (80 characters max)`);
@@ -61,7 +64,7 @@ export function parseDossiers(raw = {}) {
       for (const f of FLAGS) if (p[f] !== undefined && typeof p[f] !== 'boolean') throw new Error(`${here}.${f}: true or false`);
       return { name: p.name.trim(), title, type, count, months, ...Object.fromEntries(FLAGS.map((f) => [f, !!p[f]])) };
     });
-    out.set(id, { id, title: d.title, year: !!d.year, papers });
+    out.set(id, { id, title: d.title, year: !!d.year, inventory: !!d.inventory, papers });
   }
   return out;
 }
@@ -91,7 +94,7 @@ export async function planDossier({ documents, policy, dossier, sees = () => tru
   if (dossier.year && !(Number.isInteger(y) && y >= 2000 && y <= Number(today.slice(0, 4)))) throw new Error('--year: a year such as 2025');
   const named = (d) => { const w = new Set(words([d.title, d.correspondent, ...(d.tags || [])].join(' '))); return who.every((x) => w.has(x)); };
   const inYear = (d) => { const l = String(d.title).match(/\b20\d\d\b/g); return l ? l.includes(String(y)) : d.created >= `${y}-01-01` && d.created < `${y + 1}-07-01`; };
-  const all = (await documents.inventory()).filter(sees).sort((a, b) => String(b.created).localeCompare(String(a.created)) || b.id - a.id);
+  const all = (await documents.inventory()).filter((d) => sees(d) && (!dossier.inventory || isPurchase(d))).sort((a, b) => String(b.created).localeCompare(String(a.created)) || b.id - a.id);
   const used = new Set(), lines = [];
   for (const paper of dossier.papers) {
     const from = paper.months ? addMonths(today, -paper.months) : null;
@@ -101,9 +104,10 @@ export async function planDossier({ documents, policy, dossier, sees = () => tru
     const recent = hits.filter((d) => (!from || (isDate(d.created) && d.created >= from)) && !(paper.valid && d.deadline && d.deadline < today));
     const max = paper.all ? 50 : paper.count;
     const line = { paper, found: [], withheld: [], missing: 0, more: Math.max(0, recent.length - max), too_old: recent.length ? null : hits[0]?.created || null, other_names: hits.length ? 0 : match.length };
-    for (const d of recent.slice(0, max)) {
-      used.add(d.id);
-      const full = await documents.document(d.id); // the rules look at the text too
+    for (const hit of recent.slice(0, max)) {
+      used.add(hit.id);
+      const full = await documents.document(hit.id); // the rules look at the text too
+      const d = dossier.inventory ? { ...hit, item: itemOf(hit, full?.content) } : hit;
       const c = full ? policy.classify(full) : { show: false, reason: 'no longer in Paperless' };
       if (c.show) line.found.push(d);
       else line.withheld.push({ id: d.id, link: d.link, reason: c.reason, can_add: !!full && d.type != null && d.type !== 'unknown' && PRIVATE.includes(c.reason), doc: d });
@@ -113,7 +117,7 @@ export async function planDossier({ documents, policy, dossier, sees = () => tru
     line.none = paper.optional && !got;
     lines.push(line);
   }
-  return { dossier: dossier.id, title: dossier.title + (y ? ` ${y}` : '') + (person ? `, ${person}` : ''), lines };
+  return { dossier: dossier.id, inventory: dossier.inventory, title: dossier.title + (y ? ` ${y}` : '') + (person ? `, ${person}` : ''), lines };
 }
 
 /** The withheld papers that --with-private would add. */
@@ -138,11 +142,14 @@ export async function writeDossier({ documents, plan, file, audit = null }) {
   for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, cut);
   try {
     let n = 0;
+    const names = new Map();
     for (const { paper, doc } of found) {
       const f = await documents.download(doc.id, MAX_FILE);
       if (zip.at + f.data.length > MAX_TOTAL) throw new Error('dossier: more than 300 MB, ask for fewer papers');
-      zip.add(entryName(++n, paper, doc, f.mime), f.data);
+      const name = entryName(++n, paper, doc, f.mime);
+      zip.add(name, f.data); names.set(doc.id, name);
     }
+    if (plan.inventory) zip.add(`${plan.dossier}.csv`, Buffer.from(inventoryCsv(plan, names)));
     zip.end();
   } catch (e) {
     discard();
@@ -157,15 +164,16 @@ export function formatDossier(plan, result) {
   const L = [plan.title, ''];
   for (const { paper, found, withheld, missing, none, more, too_old, other_names } of plan.lines) {
     L.push(`${none ? '[-]' : missing || withheld.length ? '[ ]' : '[x]'} ${paper.name}${paper.count > 1 && !paper.all ? ` (${found.length}/${paper.count})` : ''}${none ? ': nothing found, if it applies to you' : ''}`);
-    for (const d of found) L.push(`      ${d.created || 'no date'}  ${d.title}${d.private ? '  (PRIVATE)' : ''}`);
+    for (const d of found) L.push(`      ${d.created || 'no date'}  ${d.title}${d.private ? '  (PRIVATE)' : ''}`, ...(d.item ? [`                  ${describeItem(d.item)}`] : []));
     for (const w of withheld) L.push(`      KEPT OUT by the privacy rules (${w.reason}), ${w.can_add ? 'add it with --with-private or yourself' : 'add it yourself'}: ${w.link}`);
     if (missing) L.push(`      MISSING: ${missing}${too_old ? `, the latest one is too old or has expired (${too_old})` : ''}`);
     if (other_names) L.push(`      ${other_names} match(es) without that name in the title, the correspondent or the tags`);
     if (more) L.push(`      ${more} other(s) also match, the newest are taken`);
   }
   const asked = plan.lines.filter((l) => !l.none), ok = asked.filter((l) => !l.missing && !l.withheld.length).length;
-  L.push('', `${ok} of ${asked.length} requests complete.`);
-  L.push(!result ? '(list only: no file written)' : result.file ? `${result.files} file(s) in ${result.file}. Open it and check every paper before sending it.` : 'No file written: nothing to put in it.');
+  const items = plan.lines.flatMap((l) => l.found);
+  L.push('', plan.inventory ? `${items.length} proof(s) of purchase, ${items.filter((d) => d.item.price === null).length} without a price read.` : `${ok} of ${asked.length} requests complete.`);
+  L.push(!result ? '(list only: no file written)' : result.file ? `${result.files} file(s) in ${result.file}. Open it and check every paper before sending it.${plan.inventory ? ` ${plan.dossier}.csv in it is the table.` : ''}` : 'No file written: nothing to put in it.');
   if (result?.private) L.push(`WARNING: ${result.private} private paper(s) in it, not encrypted: delete the file once it is sent.`);
   return L.join('\n');
 }
