@@ -15,6 +15,7 @@ La box demande à qui le dossier est destiné, puis affiche une adresse et un QR
 
 - La page ferme au bout de 5 minutes, ou dès que vous appuyez sur Entrée. Son adresse est tirée au hasard ; qui la connaît peut prendre le fichier pendant ce temps.
 - Le fichier reste en mémoire, jamais sur le disque de la box, et disparaît avec la page. 100 Mo au plus.
+- `sudo box dossier inventaire` y joint les photos de l'album `Inventaire` d'Immich : la box crée l'album la première fois, et la clé qui ouvre ces photos est effacée à la fin de la commande.
 - `sudo box dossier --help` montre les options. Ce sont celles décrites plus bas, sans `--config` ni `--out`.
 
 ## La commande
@@ -63,7 +64,15 @@ Sans Gotenberg, retirez `--recipient` : les papiers vont dans un ZIP, sans marqu
 - Le **prix est lu dans le texte de la facture : vérifiez-le**. Une facture de plusieurs objets donne son total. Il reste vide quand la lecture est douteuse.
 - La fin de garantie vient de l'échéance notée dans Paperless ou, sans elle, de deux ans après l'achat (« estimée »).
 - Seuls les titres sont comparés : « Facture lave-linge » est trouvé, « Scan 12 » non. Notices, entretiens et locations sont laissés de côté.
-- **Gardez une copie hors de la maison**, et ajoutez-y des photos des objets : après un incendie, la box peut avoir disparu aussi.
+- **Gardez une copie hors de la maison** : après un incendie, la box peut avoir disparu aussi.
+
+### Ajouter les photos des objets (Immich, facultatif)
+
+1. Dans Immich, créez un album `Inventaire` et mettez-y les photos des objets : l'appareil, son numéro de série, le bijou.
+2. Écrivez dans la description de chaque photo ce que c'est : « Vélo de Sacha, n° 123 ». Jusqu'à la première virgule, ces mots servent à retrouver la facture. Si aucune facture ne correspond, ou plusieurs, la photo reste seule dans le tableau.
+3. Créez dans Immich une **seconde** clé d'API, avec `album.read`, `asset.read` et `asset.view`, et donnez-la dans `HEARTHOLD_IMMICH_INVENTORY_KEY`.
+
+Seul cet album est lu, et seulement par cette commande : l'assistant IA n'a pas cette clé et ne peut toujours ouvrir aucune image. Le ZIP contient l'aperçu fait par Immich, pas l'original. Les vidéos sont laissées de côté. Pour un autre nom d'album : `"immich": { "inventory_album": "Assurance" }`.
 
 ## Règles de confidentialité
 

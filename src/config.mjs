@@ -15,7 +15,7 @@ const DEFAULTS = {
   paperless: null, // { url, public_url? }
   wallos: null, //    { db, public_url? }
   actual: null, //    { files, budget?, currency?, public_url? }
-  immich: null, //    { url, public_url?, english_only? }
+  immich: null, //    { url, public_url?, english_only?, inventory_album? }
   members: [], //    [{ id, name, paperless_owners, paperless_tags, calendars, accounts, subscription_payers, photo_owners }]
   shared: {}, //      same keys: what every member may see
   members_unassigned: 'hidden', // data assigned to nobody: 'hidden' (default) or 'shared' for members
@@ -139,6 +139,10 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
       cfg.immich.public_url = cfg.immich.public_url ? checkUrl(cfg.immich.public_url, 'immich.public_url') : cfg.immich.url;
       cfg.immich.api_key = secret('IMMICH_API_KEY', env);
       if (!cfg.immich.api_key) throw new Error(`immich is configured but ${ENV_PREFIX}IMMICH_API_KEY is empty`);
+      cfg.immich.inventory_key = secret('IMMICH_INVENTORY_KEY', env) || null; // for « dossier inventaire » alone, never given to the AI
+      if (cfg.immich.inventory_key && cfg.immich.inventory_key === cfg.immich.api_key) throw new Error(`${ENV_PREFIX}IMMICH_INVENTORY_KEY: a key of its own is needed, not the one of ${ENV_PREFIX}IMMICH_API_KEY`);
+      cfg.immich.inventory_album ??= 'Inventaire';
+      if (typeof cfg.immich.inventory_album !== 'string' || !cfg.immich.inventory_album.trim()) throw new Error('immich.inventory_album: the name of an album');
       cfg.immich.english_only ??= true;
       if (typeof cfg.immich.english_only !== 'boolean') throw new Error('immich.english_only: true or false');
     }

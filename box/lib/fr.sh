@@ -468,3 +468,4 @@ FR['\nThe page is closed, and the box keeps no copy of the file.\n']='\nLa page 
 FR['Your papers']='Vos papiers'
 FR['Download the file']='Télécharger le fichier'
 FR['It goes to the downloads of this device. This page closes in 5 minutes. Check every paper before sending the file, then delete it.']='Il va dans les téléchargements de cet appareil. Cette page se ferme dans 5 minutes. Vérifiez chaque papier avant d’envoyer le fichier, puis supprimez-le.'
+FR['run it as root: sudo box dossier inventaire']='à lancer en administrateur : sudo box dossier inventaire'

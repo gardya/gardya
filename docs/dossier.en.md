@@ -17,6 +17,7 @@ The box asks who the file is for, then shows an address and a QR code. Open it o
 
 - The page closes after 5 minutes, or as soon as you press Enter. Its address is random; whoever knows it can take the file during that time.
 - The file stays in memory, never on the disk of the box, and goes away with the page. 100 MB at most.
+- `sudo box dossier inventaire` adds the photos of the album `Inventaire` of Immich: the box makes the album the first time, and the key that opens these photos is removed at the end of the command.
 - `sudo box dossier --help` shows the options: those described below, without `--config` nor `--out`.
 
 ## The command
@@ -64,6 +65,14 @@ Without Gotenberg, leave `--recipient` out: the papers go in a ZIP file, without
 - The end of the warranty is the deadline noted in Paperless or, without one, two years after the purchase, marked as an estimate.
 - Only titles are compared.
 - **Keep a copy outside your home**, with photos of the items: a fire can take the box too.
+
+### Add the photos of the items (Immich, optional)
+
+1. In Immich, make an album `Inventaire` and put the photos of the items in it: the appliance, its serial number, the jewel.
+2. Write what it is in the description of each photo: "Sacha bike, no. 123". The words up to the first comma are used to find the invoice. If none matches, or several, the photo stays alone in the table.
+3. Make a **second** API key in Immich, with `album.read`, `asset.read` and `asset.view`, and give it in `HEARTHOLD_IMMICH_INVENTORY_KEY`.
+
+Only this album is read, and only by this command: the AI assistant does not have this key and still cannot open an image. The ZIP holds the preview made by Immich, not the original. Videos are left out. For another album name: `"immich": { "inventory_album": "Insurance" }`.
 
 ## Privacy rules
 

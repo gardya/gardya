@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { wirePaperless, wireRadicale, wireActual, inviteToVault, remoteSteps, wireAdguard, wireImmich, mergeMissing, setDeposit, seedFor, waitFor } from '../src/box-wire.mjs';
+import { wirePaperless, wireRadicale, wireActual, inviteToVault, remoteSteps, wireAdguard, wireImmich, wireImmichInventory, mergeMissing, setDeposit, seedFor, waitFor } from '../src/box-wire.mjs';
 import { classifyType, deepMerge, runInit } from '../src/init.mjs';
 import { Readable, Writable } from 'node:stream';
 
@@ -220,6 +220,29 @@ test('Immich: household account, then a key that can only read assets; nothing i
   assert.equal(await wireImmich(args), null, 'password changed: left alone');
   assert.match(logs.at(-1), /WARNING/);
   assert.ok(!logs.join().includes('pw-immich') && !logs.join().includes('kkkk'), 'no secret in the logs');
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('Immich: the key of the inventory lives as long as the command', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bxn-')), pw = path.join(d, 'pw'); fs.writeFileSync(pw, 'pw-immich\n');
+  const st = { password: 'pw-immich', albums: [{ albumName: 'Vacances' }], keys: [{ id: '1', name: 'hearthold' }, { id: '2', name: 'hearthold-inventory' }], out: 0 }; let n = 2;
+  const fetchImpl = async (url, { method, body, headers }) => {
+    const p = new URL(url).pathname.slice(4), b = body && JSON.parse(body), ok = (json, status = 200) => ({ ok: status < 300, status, json: async () => json });
+    if (p === '/auth/login') return b.password === st.password ? ok({ accessToken: 'tok' }, 201) : ok({}, 401);
+    if (headers.Authorization !== 'Bearer tok') return ok({}, 401);
+    if (p === '/auth/logout') { st.out++; return ok({}); }
+    if (p === '/albums') { if (method === 'POST') st.albums.push(b); return ok(st.albums); }
+    if (method === 'DELETE') { st.keys = st.keys.filter((k) => '/api-keys/' + k.id !== p); return ok({}, 204); }
+    if (method === 'POST') { st.keys.push({ id: String(++n), ...b }); return ok({ secret: 'k'.repeat(40) }, 201); }
+    return ok(st.keys);
+  };
+  const logs = [], args = { url: 'http://immich:2283', user: 'famille', passwordFile: pw, fetchImpl, log: (m) => logs.push(m) };
+  assert.equal(await wireImmichInventory(args), 'k'.repeat(40));
+  assert.deepEqual(st.keys, [{ id: '1', name: 'hearthold' }, { id: '3', name: 'hearthold-inventory', permissions: ['album.read', 'asset.read', 'asset.view'] }], 'the one left behind is gone, the one of the AI stays as it was');
+  await wireImmichInventory(args); assert.deepEqual(st.albums.map((a) => a.albumName), ['Vacances', 'Inventaire'], 'made once');
+  assert.equal(await wireImmichInventory({ ...args, done: true }), null); assert.deepEqual(st.keys.map((k) => k.name), ['hearthold']); assert.equal(st.out, 3);
+  st.password = 'changed'; assert.equal(await wireImmichInventory(args), null); assert.match(logs.at(-1), /without photos|sans photos/);
+  assert.ok(!logs.join().includes('kkkk') && !logs.join().includes('pw-immich'));
   fs.rmSync(d, { recursive: true, force: true });
 });
 

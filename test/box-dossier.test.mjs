@@ -17,17 +17,19 @@ while [ "$1" != exec ] && [ "$1" != run ]; do shift; done
 case "$*" in
   *box-qr*) exit 0 ;;
   *'exec -d '*) exit 0 ;;
-  *' hearthold '*) echo 'LIST OF PAPERS' >&2; case "$*" in *--dry-run*) ;; *) [ -e "$T/nothing" ] || printf 'the file' ;; esac; [ ! -e "$T/refused" ] ;;
+  *'box-wire immich-inventory') printf KEY-OF-A-MOMENT; exit 0 ;;
+  *'box-wire immich-inventory-done') exit 0 ;;
+  *' hearthold '*) cat > "$T/stdin"; echo 'LIST OF PAPERS' >&2; case "$*" in *--dry-run*) ;; *) [ -e "$T/nothing" ] || printf 'the file' ;; esac; [ ! -e "$T/refused" ] ;;
   *) while [ "$1" != caddy ]; do shift; done; shift; exec "\${@//\\/srv\\/pair/$T/pair}" ;;
 esac
 `;
 
-function trial(answers, args, { flag } = {}) {
+function trial(answers, args, { flag, apps = '' } = {}) {
   const T = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-bd-'));
   for (const d of ['bin', 'pair', 'lib']) fs.mkdirSync(path.join(T, d));
   fs.writeFileSync(path.join(T, 'bin/docker'), DOCKER, { mode: 0o755 });
   for (const f of ['i18n.sh', 'fr.sh']) fs.copyFileSync(path.join(box, 'lib', f), path.join(T, 'lib', f));
-  fs.writeFileSync(path.join(T, 'state.env'), 'BOX_LANG=fr\nURL_HOME=https://192.168.1.10\nAPPS=\n');
+  fs.writeFileSync(path.join(T, 'state.env'), 'BOX_LANG=fr\nURL_HOME=https://192.168.1.10\nCAL_USER=famille\nAPPS="' + apps + '"\n');
   fs.writeFileSync(path.join(T, '.env'), '');
   if (flag) fs.writeFileSync(path.join(T, flag), '');
   // Before the last Enter, a copy of what the page offers.
@@ -35,7 +37,7 @@ function trial(answers, args, { flag } = {}) {
   const line = `{ ${typed}for i in $(seq 40); do ls "$T"/pair/*/index.html >/dev/null 2>&1 && break; sleep 0.1; done; sleep 1; cp -r "$T/pair" "$T/seen"; echo; sleep 1; } | script -qec "$RUN" /dev/null`;
   const r = spawnSync('bash', ['-c', line], { encoding: 'utf8', env: { ...process.env, T, RUN: `bash '${path.join(box, 'box')}' dossier ${args}`, BOX_DIR: T, BOX_MESSAGES: '', PATH: `${T}/bin:${process.env.PATH}` } });
   const [folder] = fs.readdirSync(path.join(T, 'seen')), files = folder ? fs.readdirSync(path.join(T, 'seen', folder)).sort() : [];
-  const out = { said: r.stdout, files, folder, calls: fs.existsSync(path.join(T, 'calls')) ? fs.readFileSync(path.join(T, 'calls'), 'utf8') : '', left: fs.readdirSync(path.join(T, 'pair')),
+  const out = { said: r.stdout, files, folder, calls: fs.existsSync(path.join(T, 'calls')) ? fs.readFileSync(path.join(T, 'calls'), 'utf8') : '', left: fs.readdirSync(path.join(T, 'pair')), stdin: fs.existsSync(path.join(T, 'stdin')) ? fs.readFileSync(path.join(T, 'stdin'), 'utf8') : '',
     page: files.includes('index.html') ? fs.readFileSync(path.join(T, 'seen', folder, 'index.html'), 'utf8') : '', content: files[0]?.startsWith('dossier') ? fs.readFileSync(path.join(T, 'seen', folder, files[0]), 'utf8') : null };
   fs.rmSync(T, { recursive: true, force: true });
   return out;
@@ -68,6 +70,17 @@ test('box dossier: private papers are shown, then put in only after a yes', { sk
   const yes = trial(['o'], 'logement --zip --with-private');
   assert.match(yes.calls, /--with-private --dry-run/);
   assert.match(yes.calls, /--with-private --yes --out=-/);
+});
+
+test('box dossier inventaire: a key of Immich for the time of the command, by the standard input only', { skip: skip || (process.getuid() !== 0 && 'needs root') }, () => {
+  const r = trial([], 'inventaire', { apps: 'actual immich' });
+  assert.equal(r.stdin, 'KEY-OF-A-MOMENT');
+  assert.ok(!r.calls.includes('KEY-OF-A-MOMENT') && !r.said.includes('KEY-OF-A-MOMENT'));
+  assert.equal(r.calls.match(/immich-inventory-done/g).length, 1);
+  assert.ok(r.calls.indexOf('immich-inventory-done') < r.calls.indexOf('index.html'), 'the key is gone before the page is shown');
+  assert.match(r.files[0], /^dossier-inventaire-.*\.zip$/);
+  assert.match(trial([], 'inventaire', { apps: 'immich', flag: 'refused' }).calls, /immich-inventory-done/, 'removed after a failure too');
+  assert.doesNotMatch(trial([], 'logement --zip', { apps: 'immich' }).calls, /immich-inventory/);
 });
 
 test('box dossier: no page when there is no file', { skip }, () => {

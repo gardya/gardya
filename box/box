@@ -250,6 +250,14 @@ box dossier logement           looks for the papers in Paperless, says what is m
 EOT
   fi
 }
+# The photos of the objects, for « inventaire » alone: a key of Immich that can open them, made for the time of the command and
+# written nowhere. Without it, the inventory comes without photos.
+INVENTORY_KEY=""
+immich_inventory() { # immich-inventory | immich-inventory-done
+  compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -e BOX_IMMICH_USER="$CAL_USER" -e BOX_IMMICH_PASSWORD_FILE=/run/box/pw \
+    -v "$BOX_DIR/secrets/immich_password:/run/box/pw:ro" hearthold box-wire "$1" </dev/null
+}
+inventory_done() { [ -z "$INVENTORY_KEY" ] || { INVENTORY_KEY=""; immich_inventory immich-inventory-done >/dev/null || true; }; }
 # The papers of a file, from Paperless to the computer of the person: made in memory, offered on a page of the box, never on its disk.
 dossier() {
   local name="" recipient="" zip=0 dry=0 private=0 yes=0 a args=() file size
@@ -279,12 +287,19 @@ dossier() {
   [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { say 'unknown name « %s »: box dossier shows the known ones' "$name" >&2; exit 2; }
   cmd+=("$name" "${args[@]}")
   [ "$private" = 0 ] || cmd+=(--with-private)
-  if [ "$dry" = 1 ]; then compose "${cmd[@]}" --dry-run </dev/null || exit 1; return 0; fi
+  if [ "$name" = inventaire ] && [[ " $APPS " == *" immich "* ]]; then
+    [ "$(id -u)" = 0 ] || { say 'run it as root: sudo box dossier inventaire' >&2; exit 1; }
+    trap inventory_done EXIT; trap 'exit 130' INT TERM HUP
+    INVENTORY_KEY=$(immich_inventory immich-inventory) || INVENTORY_KEY=""
+    [ -z "$INVENTORY_KEY" ] || cmd=(exec -T -e HEARTHOLD_IMMICH_INVENTORY_KEY_FILE=/dev/stdin "${cmd[@]:2}")
+  fi
+  ask_papers() { printf '%s' "$INVENTORY_KEY" | compose "${cmd[@]}" "$@"; }   # the key by the standard input: no list of processes shows it
+  if [ "$dry" = 1 ]; then ask_papers --dry-run || exit 1; return 0; fi
   check_address
   if [ "$private" = 1 ]; then
     if [ "$yes" = 0 ]; then
       [ -t 0 ] || { say '--with-private asks for a confirmation: run it in a terminal, or add --yes' >&2; exit 1; }
-      compose "${cmd[@]}" --dry-run </dev/null || exit 1
+      ask_papers --dry-run || exit 1
       t '\nPut the private papers above in the file? [y/N] '
       read -r a || a=""
       case "$a" in y|Y|yes|o|O|oui) ;; *) say 'stopped: no file made'; exit 1 ;; esac
@@ -299,7 +314,9 @@ dossier() {
   if [ -n "$recipient" ]; then file="${file%.zip}.pdf"; cmd+=("--recipient=$recipient"); fi
   say '\nLooking for the papers…\n'
   new_page 1800   # a large file takes a while to make; its five minutes begin once it is there
-  compose "${cmd[@]}" --out=- </dev/null | brief "$file" || { say 'the file could not be made' >&2; exit 1; }
+  trap 'inventory_done; close_page' EXIT
+  ask_papers --out=- | brief "$file" || { say 'the file could not be made' >&2; exit 1; }
+  inventory_done
   size=$(compose exec -T caddy stat -c %s "$dir/$file" </dev/null) || exit 1
   [ "$size" -gt 0 ] || exit 1   # nothing to put in it: the list above says so
   dossier_page "$file" "$size" | brief index.html || exit 1
@@ -359,9 +376,10 @@ EOT
 brief_at() { # FOLDER [SECONDS]
   dir=$1
   brief_until "${2:-300}"
-  trap 'compose exec -T caddy rm -rf -- "$dir" </dev/null 2>/dev/null || true' EXIT
+  trap close_page EXIT
   trap 'exit 130' INT TERM HUP
 }
+close_page() { compose exec -T caddy rm -rf -- "$dir" </dev/null 2>/dev/null || true; }
 # shellcheck disable=SC2016  # for the shell of the container
 brief_until() { compose exec -d caddy sh -c 'sleep "$2"; rm -rf -- "$1"' - "$dir" "$1" </dev/null; }
 # shellcheck disable=SC2016
