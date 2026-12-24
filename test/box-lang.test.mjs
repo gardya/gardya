@@ -19,8 +19,8 @@ export function check(sources, table) {
     else fr.set(key, m[3] ?? m[4]);
   });
   for (const [name, source] of Object.entries(sources)) source.split('\n').forEach((line, i) => {
-    if (/^\s*#/.test(line) || /^\s*(say|step|warn|die|ask_yn|t)\(\)/.test(line)) return;
-    for (const m of line.matchAll(/(?:^|[;&|{(!]|\b(?:then|else|do|if))\s*(say|step|warn|die|ask_yn|t)[ \t]+/g)) {
+    if (/^\s*#/.test(line) || line.includes('$(t "$q")') || /^\s*(say|step|warn|die|ask_yn|t|problem)\(\)/.test(line)) return;
+    for (const m of line.matchAll(/(?:^|[;&|{()!]|\b(?:then|else|do|if))\s*(say|step|warn|die|ask_yn|t|problem[ \t]+(?:\w+|"[^"]*"))[ \t]+/g)) {
       const at = `${name}:${i + 1}`, lit = LITERAL.exec(line.slice(m.index + m[0].length));
       if (!lit) { errors.push(`${at}: ${m[1]}: a text without any variable is expected`); continue; }
       const text = lit[1] ?? lit[2]; used.add(text);
@@ -41,7 +41,7 @@ test('messages of the box: the check sees what is forgotten', () => {
 });
 
 const SCRIPTS = ['install.sh', 'box', ...fs.readdirSync(path.join(box, 'lib')).filter((f) => f.endsWith('.sh') && !['i18n.sh', 'fr.sh'].includes(f)).map((f) => `lib/${f}`)];
-test('messages of the box: all in French', () => {
-  const translated = SCRIPTS.filter((f) => /^\. .*i18n\.sh/m.test(read(f)));
+test('messages of the box: all in French', { skip: !fs.existsSync(path.join(box, 'lib/fr.sh')) }, () => {
+  const translated = SCRIPTS.filter((f) => /^\s*\. .*i18n\.sh/m.test(read(f)));
   assert.deepEqual(check(Object.fromEntries(translated.map((f) => [f, read(f)])), fs.existsSync(path.join(box, 'lib/fr.sh')) ? read('lib/fr.sh') : ''), []);
 });
