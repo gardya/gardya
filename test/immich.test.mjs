@@ -76,3 +76,11 @@ test('configuration: immich API key from the environment', () => {
   assert.equal(cfg.immich.english_only, true);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('Immich: a search that never answers says why, instead of hanging', async () => {
+  const { Immich } = await import('../src/connectors/immich.mjs');
+  let signal;
+  const never = async (_, o) => { signal = o.signal; throw Object.assign(new Error('timed out'), { name: 'TimeoutError' }); };
+  await assert.rejects(new Immich({ url: 'http://immich:2283', api_key: 'k' }, never).search({ query: 'a cat', size: 3 }), /still downloading its search model/);
+  assert.ok(signal instanceof AbortSignal);
+});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { wirePaperless, wireRadicale, wireActual, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
+import { wirePaperless, wireRadicale, wireActual, wireImmich, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
 import { classifyType, deepMerge, runInit } from '../src/init.mjs';
 import { Readable, Writable } from 'node:stream';
 
@@ -147,5 +147,38 @@ test('check on a new box: no budget in Actual yet is a warning, not a failure', 
   const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'check', '--config', path.join(d, 'hearthold.json')], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(r.stdout, /WARNING: budget: no budget in Actual yet/);
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('Immich: household account, then a key that can only read assets; nothing is touched afterwards', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bxi-')), pw = path.join(d, 'pw');
+  fs.writeFileSync(pw, 'pw-immich\n');
+  const st = { admin: null, onboarded: false, keys: [], calls: [] };
+  const fetchImpl = async (url, { method = 'GET', body, headers = {} } = {}) => {
+    const p = new URL(url).pathname, b = body && JSON.parse(body);
+    const ok = (json, status = 200) => ({ ok: status < 300, status, json: async () => json });
+    st.calls.push(`${method} ${p}`);
+    if (p === '/api/server/ping') return ok({ res: 'pong' });
+    if (p === '/api/server/config') return ok({ isInitialized: !!st.admin, isOnboarded: st.onboarded });
+    if (p === '/api/auth/admin-sign-up') { st.admin = b; return ok({}, 201); }
+    if (p === '/api/auth/login') return b.email === st.admin.email && b.password === st.admin.password ? ok({ accessToken: 'tok' }, 201) : ok({}, 401);
+    if (headers.Authorization !== 'Bearer tok') return ok({}, 401);
+    if (p === '/api/system-metadata/admin-onboarding') { st.onboarded = b.isOnboarded; return ok({}, 204); }
+    if (p === '/api/api-keys') { st.keys.push(b); return ok({ secret: 'k'.repeat(40) }, 201); }
+    return ok({});
+  };
+  const logs = [], args = { url: 'http://immich:2283', user: 'famille', passwordFile: pw, fetchImpl, log: (m) => logs.push(m), wait: { sleep: async () => {} } };
+  assert.equal(await wireImmich(args), 'k'.repeat(40));
+  assert.deepEqual(st.admin, { name: 'famille', email: 'famille@hearthold.invalid', password: 'pw-immich' });
+  assert.deepEqual(st.keys, [{ name: 'hearthold', permissions: ['asset.read'] }]);
+  assert.equal(st.onboarded, true);
+  st.calls.length = 0;
+  assert.equal(await wireImmich({ ...args, haveKey: true }), null);
+  assert.ok(st.calls.every((c) => c.startsWith('GET ')), 'nothing written on a re-run');
+  assert.equal(await wireImmich(args), 'k'.repeat(40), 'key file lost: a new one');
+  st.admin.password = 'changed';
+  assert.equal(await wireImmich(args), null, 'password changed: left alone');
+  assert.match(logs.at(-1), /WARNING/);
+  assert.ok(!logs.join().includes('pw-immich') && !logs.join().includes('kkkk'), 'no secret in the logs');
   fs.rmSync(d, { recursive: true, force: true });
 });

@@ -101,6 +101,31 @@ subs=$(mcp list_subscriptions '{}')
 echo "$subs" | grep -q 'total_per_month_eur' || fail "Hearthold cannot read the Wallos database: $subs"
 ok "subscriptions: household account made by the box, registration closed, Hearthold reads its database (read-only)"
 
+# Photos: the household account is there and closed to visitors, a photo is stored, Hearthold's key reads and cannot write.
+IM="https://$IP:8448/api"
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"name":"intrus","email":"i@example.org","password":"intrus-pw"}' "$IM/auth/admin-sign-up")
+[ "$code" = 400 ] || fail "Immich lets a visitor become administrator ($code)"
+IMTOK=$(curl -fsS "${CA[@]}" -H 'Content-Type: application/json' -d "{\"email\":\"famille@hearthold.invalid\",\"password\":\"$(cat "$BOX/secrets/immich_password")\"}" "$IM/auth/login" | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')
+[ -n "$IMTOK" ] || fail "Immich refuses the household account"
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d > /tmp/e2e.png
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $IMTOK" -F assetData=@/tmp/e2e.png -F fileCreatedAt=2026-01-02T03:04:05.000Z -F fileModifiedAt=2026-01-02T03:04:05.000Z "$IM/assets")
+[ "$code" = 201 ] || fail "Immich refuses a photo ($code)"
+[ -n "$(find "$DATA_DIR/immich/library" -name '*.png' -print -quit)" ] || fail "the photo is not in $DATA_DIR/immich/library"
+[ "$(stat -c %a "$DATA_DIR"/immich/db/[0-9]*)" = 700 ] || fail "the Immich database is not private"
+IMKEY=$(cat "$BOX/secrets/immich_api_key")
+for _ in $(seq 30); do
+  seen=$(curl -fsS "${CA[@]}" -H "x-api-key: $IMKEY" -H 'Content-Type: application/json' -d '{}' "$IM/search/metadata") || fail "Hearthold's key is refused by Immich"
+  case "$seen" in *'"count":1,'*) break ;; esac; sleep 1
+done
+[[ "$seen" == *'"count":1,'* ]] || fail "Hearthold's key does not read the photos"
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "x-api-key: $IMKEY" -F assetData=@/tmp/e2e.png -F fileCreatedAt=2026-01-02T03:04:05.000Z -F fileModifiedAt=2026-01-02T03:04:05.000Z "$IM/assets")
+[ "$code" = 403 ] || fail "Hearthold's key can add photos ($code)"
+curl -fsS "${CA[@]}" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "https://$IP:8444/mcp" | grep -q 'find_photos\|search_photos' || fail "Hearthold has no photo tool"
+# The search model runs in « immich-ml »: Immich is told where it is, and reaches it (no search here: 2 GB to download).
+curl -fsS "${CA[@]}" -H "Authorization: Bearer $IMTOK" "$IM/system-config" | grep -q '"urls":\["http://immich-ml:3003"\]' || fail "Immich does not know its search service"
+docker exec "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=immich)" curl -fsS -m 10 http://immich-ml:3003/ping | grep -q pong || fail "Immich does not reach its search service"
+ok "photos: household account made by the box, a photo stored, Hearthold's key reads only"
+
 codes=$(box pair </dev/null) || fail "box pair"
 [ "$(echo "$codes" | grep -c '▀')" -gt 20 ] || fail "box pair shows no QR code: $codes"
 echo "$codes" | grep -qF -- "$CALPW" && fail "box pair prints the calendar password in clear"
@@ -143,7 +168,7 @@ DOM=$(mktemp -d)
 "$HERE/install.sh" --dry-run --install-dir "$DOM" --ip "$IP" --domain maison.example.org >/dev/null
 docker run --rm -v "$DOM/caddy:/etc/caddy:ro" "$(sed -n 's/^IMG_CADDY=//p' "$BOX/.env")" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 \
   || fail "Caddyfile with a domain is not valid"
-grep -c 'import local_only' "$DOM/caddy/Caddyfile" | grep -qx 6 || fail "a site with a domain is not local only"
+grep -c 'import local_only' "$DOM/caddy/Caddyfile" | grep -qx 7 || fail "a site with a domain is not local only"
 rm -rf "$DOM"
 ok "Caddyfile with a domain: valid, local network only"
 
@@ -166,6 +191,10 @@ curl -s "${CA[@]}" -o /dev/null --max-time 10 "https://$IP:8447/" && fail "Wallo
 [ -s "$DATA_DIR/wallos/db/wallos.db" ] || fail "data of Wallos deleted by --apps without it"
 "$HERE/install.sh" --yes --apps radicale,actual,wallos "${IMG_FLAG[@]}" >/dev/null
 case "$(wallos_login "$(cat "$BOX/secrets/wallos_password")")" in 302*) ;; *) fail "Wallos put back by --apps: the household account does not work" ;; esac
+# The port of an application left out may be used by something else.
+python3 -m http.server 8448 --bind "$IP" >/dev/null 2>&1 & other=$!
+sleep 1; "$HERE/install.sh" --yes "${IMG_FLAG[@]}" >/dev/null || fail "a port of an application left out blocks the installation"
+kill "$other"
 ok "--public, --local and --apps apply to a running box"
 
 # An installation that fails half-way leaves the box closed and says so; running it again repairs it. (An image that is

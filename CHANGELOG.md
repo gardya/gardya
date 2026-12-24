@@ -4,6 +4,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+- Box : **photos (Immich)**, avec le compte du foyer et une clé en lecture seule pour Hearthold créés d'office (`box secrets show photos`). Installé par défaut sur les machines de 8 Go ou plus ; une box existante ne le reçoit que si on le demande (`--apps`). Voir docs/box.md.
+
+### Corrigé
+- Box : seuls les ports des applications choisies sont exigés et ouverts (80 et 443 seulement avec un domaine).
+- Box : si `install.sh` échoue avant d'avoir appliqué les nouveaux réglages, il dit que la box tourne encore avec les anciens.
+
 ### Modifié
 - Box : image Hearthold 0.8.0-alpha.1 figée dans `box/versions.lock` (`box pair` fonctionne avec l'image publiée).
 

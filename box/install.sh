@@ -20,7 +20,7 @@ YES=0
 DRY=0
 INSTALL_DOCKER=ask
 HEARTHOLD_IMAGE=""
-OPTIONAL_APPS="radicale actual wallos"
+OPTIONAL_APPS="radicale actual wallos immich"
 APPS="paperless $OPTIONAL_APPS"   # Paperless is always there; --apps chooses among the others
 HEARTHOLD_UID=1000        # user « node » of the Hearthold image
 RADICALE_UID=2999         # user « radicale » of the Radicale image
@@ -29,8 +29,8 @@ APP_TABLE="paperless 8443 paperless paperless:8000
 hearthold 8444 hearthold hearthold:8765
 radicale 8445 cal radicale:5232
 actual 8446 budget actual:5006
-wallos 8447 subs wallos:80"
-PORTS="80 443 8443 8444 8445 8446 8447"
+wallos 8447 subs wallos:80
+immich 8448 photos immich:2283"
 
 usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; cat <<'EOF'
 Options:
@@ -40,7 +40,7 @@ Options:
   --local                back to the local network only, after --public
   --public               also answer outside the local network (default: local network only, even with a domain)
   --lang fr|en           language of the starter document types (default: from the system locale)
-  --apps LIST            applications besides Paperless, among radicale,actual,wallos (default: all; « none » for none)
+  --apps LIST            applications besides Paperless, among radicale,actual,wallos,immich (default: all, immich on 8 GB machines only; « none » for none)
   --no-install-docker    never install Docker (stop if it is missing)
   --dry-run              write the files only (no root, no Docker); with --install-dir and --ip
   --install-dir DIR      where the box files go (default /opt/hearthold-box)
@@ -73,13 +73,14 @@ say()  { printf '%s\n' "$*"; }
 # shellcheck disable=SC2086  # splitting on dots is the point
 valid_ipv4() { local IFS=. o; set -- $1; [ $# = 4 ] || return 1; for o; do case "$o" in ''|*[!0-9]*) return 1 ;; esac; [ "$o" -le 255 ] || return 1; done; }
 valid_domain() { printf '%s' "$1" | grep -Eq '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'; }
+services_of() { if [ "$1" = immich ]; then echo "immich immich-ml immich-db immich-redis"; else echo "$1"; fi; }
 enabled() { [ "$1" = hearthold ] || case " $APPS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 choose_apps() {
   [ -z "${APPS_OPT:-}" ] && return 0
   APPS=paperless
   local a
   for a in $(printf '%s' "$APPS_OPT" | tr ',' ' '); do
-    case "$a" in none|paperless) ;; radicale|actual|wallos) APPS="$APPS $a" ;; *) die "--apps: unknown application « $a » (radicale, actual, wallos)" ;; esac
+    case "$a" in none|paperless) ;; radicale|actual|wallos|immich) APPS="$APPS $a" ;; *) die "--apps: unknown application « $a » (radicale, actual, wallos, immich)" ;; esac
   done
 }
 absolute_dir() { case "$1" in /*) [ "$1" != / ] ;; *) return 1 ;; esac; }
@@ -117,6 +118,7 @@ check_host() {
   [ "$ram_mb" -ge 1800 ] || die "${ram_mb} MB of memory: 2 GB at least, 3 GB with Paperless"
   [ "$ram_mb" -ge "$need" ] || warn "${ram_mb} MB of memory, ${need} MB advised with Paperless: it will be slow"
   say "memory: ${ram_mb} MB"
+  check_immich "$ram_mb"
 
   check_disk
   check_ports
@@ -124,6 +126,19 @@ check_host() {
   if command -v timedatectl >/dev/null && [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" != yes ]; then
     warn "the clock is not synchronised (timedatectl): certificates and two-factor codes need the right time"
   fi
+}
+
+# Photos need more than the rest: 6 GB for Immich alone, and a processor with the x86-64-v2 instructions (about 2012).
+check_immich() {
+  enabled immich || return 0
+  local why=""
+  if [ "$(uname -m)" = x86_64 ] && ! { grep -qw sse4_2 /proc/cpuinfo && grep -qw popcnt /proc/cpuinfo; }; then why="this processor is too old for it"
+  elif [ -z "${APPS_OPT:-}" ] && [ "$1" -lt 7600 ]; then why="8 GB of memory are advised with it, this machine has $1 MB"; fi
+  if [ -z "${APPS_OPT:-}" ] && [ -n "$why" ]; then  # not asked for: left out rather than a slow box
+    APPS=${APPS% immich}
+    say "photos (Immich): not installed, $why (to have them anyway: --apps $(printf '%s' "${APPS#paperless }" | tr ' ' ','),immich)"
+  elif [ -n "$why" ]; then die "Immich: $why"
+  elif [ "$1" -lt 5800 ]; then warn "$1 MB of memory: Immich needs 6 GB, it may be slow or stop"; fi
 }
 
 existing_parent() { local d=$1; while [ ! -e "$d" ]; do d=$(dirname "$d"); done; printf '%s' "$d"; }
@@ -221,16 +236,24 @@ check_disk() {
   say "data: $DATA_DIR (${avail_gb} GB free)"
 }
 
+# Ports the box listens on: with a domain everything goes through 443, without one each application chosen has its own.
+box_ports() {
+  local name port _
+  printf '80 443'
+  [ -z "$DOMAIN" ] || return 0
+  while read -r name port _; do if enabled "$name"; then printf ' %s' "$port"; fi; done <<< "$APP_TABLE"
+}
+
 check_ports() {
-  local p line
-  for p in $PORTS; do
+  local p line ports; ports=$(box_ports)
+  for p in $ports; do
     # Only a listener on the box's address or on all addresses gets in the way (Caddy listens on $BOX_IP only).
     line=$(ss -Hltnp "sport = :$p" 2>/dev/null | awk -v ip="$BOX_IP" '{a=$4; sub(/:[0-9]+$/, "", a)} a=="0.0.0.0" || a=="*" || a=="[::]" || a==ip' | head -1)
     [ -z "$line" ] && continue
     case "$line" in *docker-proxy*) [ -f "$INSTALL_DIR/.env" ] && continue ;; esac   # our own Caddy, on a re-run
-    die "port $p is already used ($(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)): the box needs $PORTS"
+    die "port $p is already used ($(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)): the box needs $ports"
   done
-  say "ports $PORTS: free"
+  say "ports $ports: free"
 }
 
 check_docker() {
@@ -279,7 +302,7 @@ settings() {
   choose_apps
   if [ -n "$DOMAIN" ]; then URL_HOME="https://$DOMAIN"; else URL_HOME="https://$BOX_IP"; fi
   URL_PAPERLESS=$(app_url paperless); URL_HEARTHOLD="$(app_url hearthold)/mcp"
-  URL_RADICALE=$(app_url radicale); URL_ACTUAL=$(app_url actual); URL_WALLOS=$(app_url wallos)
+  URL_RADICALE=$(app_url radicale); URL_ACTUAL=$(app_url actual); URL_WALLOS=$(app_url wallos); URL_IMMICH=$(app_url immich)
   if [ -z "$CAL_USER" ]; then if [ "$BOX_LANG" = fr ]; then CAL_USER=famille; else CAL_USER=family; fi; fi
   while read -r name image _; do
     case "$name" in ''|'#'*) continue ;; esac
@@ -310,9 +333,12 @@ secrets() {
   gen_secret radicale_family_password 18
   gen_secret radicale_hearthold_password
   gen_secret actual_password 18
-  [ -e "$INSTALL_DIR/secrets/paperless_chat_ro" ] || : > "$INSTALL_DIR/secrets/paperless_chat_ro"
+  gen_secret immich_db_password
+  gen_secret immich_password 18
+  local f
+  for f in paperless_chat_ro immich_api_key; do [ -e "$INSTALL_DIR/secrets/$f" ] || : > "$INSTALL_DIR/secrets/$f"; done  # filled by the wiring
   chmod 600 "$INSTALL_DIR/secrets/"*
-  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/radicale_hearthold_password"
+  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/radicale_hearthold_password" "$INSTALL_DIR/secrets/immich_api_key"
   say "in $INSTALL_DIR/secrets (mode 600); « box secrets show APP » shows a password"
 }
 
@@ -321,8 +347,14 @@ owned_by_hearthold() { [ "$DRY" = 1 ] || chown "$HEARTHOLD_UID:$HEARTHOLD_UID" "
 # ---------------------------------------------------------------- 4. files
 render() {
   step "Files"
+  if [ "$DRY" = 0 ] && [ -f "$INSTALL_DIR/.env" ]; then PENDING=1; fi
   mkdir -p "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold/config" "$INSTALL_DIR/radicale"
-  cp "$HERE/compose.yaml" "$INSTALL_DIR/compose.yaml"
+  # Without the ports of applications left out (or of all of them, with a domain): something else may use them.
+  local port unused=(-e "") used; used=" $(box_ports) "
+  for port in $(printf '%s\n' "$APP_TABLE" | awk '{print $2}'); do
+    case "$used" in *" $port "*) ;; *) unused+=(-e "/:$port:$port\"/d") ;; esac
+  done
+  sed "${unused[@]}" "$HERE/compose.yaml" > "$INSTALL_DIR/compose.yaml"
   cp "$HERE/versions.lock" "$INSTALL_DIR/versions.lock"
   cp "$HERE/lib/paperless-chat-ro.py" "$HERE/lib/wallos-account.php" "$INSTALL_DIR/lib/"
   cp "$HERE/box" "$INSTALL_DIR/box"; chmod 755 "$INSTALL_DIR/box"
@@ -348,6 +380,10 @@ IMG_GOTENBERG=$IMG_GOTENBERG
 IMG_RADICALE=$IMG_RADICALE
 IMG_ACTUAL=$IMG_ACTUAL
 IMG_WALLOS=$IMG_WALLOS
+IMG_IMMICH=$IMG_IMMICH
+IMG_IMMICHML=$IMG_IMMICHML
+IMG_IMMICHDB=$IMG_IMMICHDB
+IMG_VALKEY=$IMG_VALKEY
 IMG_HEARTHOLD=$IMG_HEARTHOLD
 EOF
 
@@ -360,6 +396,7 @@ URL_HEARTHOLD=$URL_HEARTHOLD
 URL_RADICALE=$URL_RADICALE
 URL_ACTUAL=$URL_ACTUAL
 URL_WALLOS=$URL_WALLOS
+URL_IMMICH=$URL_IMMICH
 CAL_USER=$CAL_USER
 INSTALLED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 EOF
@@ -424,6 +461,8 @@ render_extra() {
   enabled radicale && printf ',\n  "caldav": { "url": "http://radicale:5232/%s/", "username": "hearthold", "calendars": [], "timezone": "%s", "write": false, "public_url": "%s" }' "$CAL_USER" "$TZ_NAME" "$URL_RADICALE"
   enabled actual && printf ',\n  "actual": { "files": "/actual/user-files", "budget": null, "currency": "%s", "public_url": "%s" }' "$([ "$BOX_LANG" = fr ] && echo EUR || echo USD)" "$URL_ACTUAL"
   enabled wallos && printf ',\n  "wallos": { "db": "/wallos/wallos.db", "public_url": "%s" }' "$URL_WALLOS"
+  # Only once the wiring got a key: Hearthold does not start with an Immich block and no key.
+  if enabled immich && { [ "$DRY" = 1 ] || [ -s "$INSTALL_DIR/secrets/immich_api_key" ]; }; then printf ',\n  "immich": { "url": "http://immich:2283", "public_url": "%s" }' "$URL_IMMICH"; fi
   printf '\n}\n'
 }
 
@@ -506,6 +545,7 @@ a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}</style></head>
 $(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
 $(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: box secrets show budget</small></a>' "$URL_ACTUAL")
 $(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: box secrets show subscriptions</small></a>' "$URL_WALLOS")
+$(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: box secrets show photos</small></a>' "$URL_IMMICH")
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
 $cert
 <p><small>No automatic backup yet: copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.</small></p>
@@ -518,8 +558,9 @@ EOF
 start() {
   step "Starting (the first time takes a few minutes: images to download)"
   mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold" \
-    "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos"
+    "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos" "$DATA_DIR"/immich/{library,db,models,cache}
   chown "$RADICALE_UID:$RADICALE_UID" "$DATA_DIR/radicale"
+  chmod 755 "$DATA_DIR/immich/db"   # its Postgres leaves root, then goes through here to its own private folder (db/19)
   chown -R "$HEARTHOLD_UID:$HEARTHOLD_UID" "$DATA_DIR/actual"
   [ -e "$DATA_DIR/$MARKER" ] || printf 'Data of the Hearthold box. « box uninstall --purge » deletes the folders of its applications here.\n' > "$DATA_DIR/$MARKER"
   chmod 755 "$DATA_DIR"
@@ -533,14 +574,14 @@ start() {
 # On a box already running: « compose up » does not restart a container when only the content of its files changed, so
 # Caddy would go on with the old addresses and access rules (after --local, still open to all). What reads the rendered
 # files is stopped here and started again at the end of « wire »: if something fails in between, the box stays closed.
-CLOSED=0
 close_box() {
   local a
-  CLOSED=1
+  CLOSED=1; PENDING=0
   compose stop caddy hearthold
   if enabled radicale; then compose stop radicale; fi
   for a in $OPTIONAL_APPS; do  # taken out by --apps: no container left running; the data stays
-    enabled "$a" || compose --profile "$a" rm --stop --force "$a"
+    # shellcheck disable=SC2046  # several services for one application
+    enabled "$a" || compose --profile "$a" rm --stop --force $(services_of "$a")
   done
 }
 
@@ -574,6 +615,7 @@ wire() {
       | compose exec -T paperless bash -c "$PAPERLESS_SHELL" >/dev/null 2>&1 || warn "could not delete the temporary Paperless administrator token"
   fi
   wire_others
+  render_extra > "$INSTALL_DIR/hearthold/extra.json"   # again: the Immich key is known now
   if [ -s "$INSTALL_DIR/hearthold/config/hearthold.json" ]; then
     # Kept as it is; only the blocks of applications installed since are added.
     compose run --rm --no-deps -T -v "$INSTALL_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
@@ -597,10 +639,11 @@ wire() {
 
 # Calendars, budget and subscriptions: started, then prepared, secrets read from files.
 wire_others() {
-  local apps=() a
-  for a in $OPTIONAL_APPS; do enabled "$a" && apps+=("$a"); done
+  local apps=() services=() a
+  # shellcheck disable=SC2207  # words without spaces
+  for a in $OPTIONAL_APPS; do enabled "$a" && apps+=("$a") && services+=($(services_of "$a")); done
   [ ${#apps[@]} = 0 ] && return 0
-  compose up -d --wait "${apps[@]}"
+  compose up -d --wait "${services[@]}"
   if enabled radicale; then
     compose run --rm --no-deps -T --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_RADICALE_USER="$CAL_USER" -e BOX_RADICALE_PASSWORD_FILE=/run/box/pw \
       -v "$INSTALL_DIR/secrets/radicale_family_password:/run/box/pw:ro" hearthold box-wire radicale
@@ -610,6 +653,7 @@ wire_others() {
       -v "$INSTALL_DIR/secrets/actual_password:/run/box/pw:ro" hearthold box-wire actual
   fi
   if enabled wallos; then wire_wallos; fi
+  if enabled immich; then wire_immich; fi
   say "applications: ${apps[*]}"
 }
 
@@ -640,6 +684,7 @@ The box is ready.
 $(enabled radicale && printf '  Calendars      %s   user « %s », password: box secrets show agenda\n' "$URL_RADICALE" "$CAL_USER")
 $(enabled actual && printf '  Budget         %s   server password: box secrets show budget\n' "$URL_ACTUAL")
 $(enabled wallos && printf '  Subscriptions  %s   user and password: box secrets show subscriptions\n' "$URL_WALLOS")
+$(enabled immich && printf '  Photos         %s   e-mail and password: box secrets show photos\n' "$URL_IMMICH")
   State          box status
   Phones         box pair   (QR codes)
 
@@ -648,8 +693,20 @@ To remove the box and keep the data: box uninstall
 EOF
 }
 
+# Immich: the household account (its first account is the administrator) and, for Hearthold, a key that can only read.
+wire_immich() {
+  local key="$INSTALL_DIR/secrets/immich_api_key" answer have=0
+  [ -s "$key" ] && have=1
+  answer=$(compose run --rm --no-deps -T --user 0:0 -e BOX_IMMICH_USER="$CAL_USER" -e BOX_IMMICH_HAVE_KEY="$have" -e BOX_IMMICH_PASSWORD_FILE=/run/box/pw \
+    -v "$INSTALL_DIR/secrets/immich_password:/run/box/pw:ro" hearthold box-wire immich) || die "could not prepare Immich"
+  if [ -n "$answer" ]; then printf '%s\n' "$answer" | sed -n 's/^HEARTHOLD_BOX_IMMICH_KEY //p' | tr -d '\n' > "$key"; fi
+  chmod 600 "$key"; owned_by_hearthold "$key"
+}
+
 # Not « box up »: it would open applications whose account is perhaps not created yet.
+CLOSED=0; PENDING=0
 closed_notice() {
+  [ "$PENDING" = 0 ] || printf '\nThe new settings are NOT applied: a box already running goes on with the old ones, access included.\nFix the error above, then run install.sh again.\n' >&2
   [ "$CLOSED" = 0 ] || printf '\nThe installation did not finish: the box is closed (nothing answers), its data is intact.\nFix the error above, then run install.sh again: it opens the box when everything is ready.\n' >&2
 }
 

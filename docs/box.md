@@ -1,15 +1,19 @@
 # La box (préversion)
 
 La box installe sur une seule machine les applications du foyer et Hearthold, déjà reliés entre eux, en une commande.
-Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements) et Hearthold, derrière Caddy
-(HTTPS). `--apps` choisit parmi Radicale, Actual et Wallos (`--apps actual,wallos`, ou `--apps none`) ; Paperless est
-toujours installé. Viendront ensuite les photos, les mots de passe et le blocage des pubs.
+Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements), Immich (photos) et Hearthold,
+derrière Caddy (HTTPS). `--apps` choisit parmi Radicale, Actual, Wallos et Immich (`--apps actual,wallos`, ou
+`--apps none`) ; Paperless est toujours installé. Viendront ensuite les mots de passe et le blocage des pubs.
 
 ## Ce qu'il faut
 
 - Debian 12 ou plus récent, ou Ubuntu 22.04 ou plus récent, en amd64 ou arm64 ;
 - 3 Go de mémoire (2 Go au minimum, mais ce sera lent) et 20 Go libres pour les données ;
-- les ports 80, 443 et 8443 à 8447 libres sur l'adresse de la machine ;
+- **avec les photos (Immich) : 8 Go de mémoire** (6 Go au minimum), un processeur d'après 2012 environ (x86-64-v2, ou
+  arm64) et la place de vos photos, plus 10 à 20 % pour les miniatures et les vidéos converties. Sans `--apps`, Immich est
+  laissé de côté si la machine n'a pas 8 Go, et l'installation le dit ;
+- les ports 80 et 443 libres sur l'adresse de la machine, et sans domaine ceux des applications choisies (8443 à 8448, voir
+  « Adresses ») ;
 - une adresse qui ne change pas : dans l'interface de votre box internet, réservez l'adresse de la machine (« bail fixe »,
   « bail statique » ou « réservation DHCP ») **avant** d'installer. Les applications ne répondent qu'à cette adresse ;
 - Docker : s'il manque, l'installation propose de l'installer depuis le dépôt officiel de Docker.
@@ -32,13 +36,15 @@ L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
    document. Sans elle, Paperless ne montre un document qu'au compte qui l'a ajouté ;
 5. crée dans Radicale le compte du foyer (`famille`, ou `family` en anglais) avec un premier agenda, et un compte
    `hearthold` qui ne peut que lire ; choisit le mot de passe du serveur Actual et crée le compte du foyer dans Wallos (sinon, le premier
-   visiteur le ferait, et serait administrateur) ;
+   visiteur le ferait, et serait administrateur). Même chose pour Immich, avec en plus une clé pour Hearthold qui ne peut
+   que lire les photos ;
 6. écrit la configuration de Hearthold avec `hearthold init` : les fiches de paie, relevés bancaires et papiers de santé
    sont refusés d'office, les documents sans type aussi. Hearthold lit les fichiers d'Actual et la base de Wallos en
    lecture seule ;
 7. affiche les adresses.
 
-Si les données sont sur le disque système et qu'il reste moins de 100 Go, l'installation propose les autres disques.
+Si les données sont sur le disque système et qu'il reste moins de 100 Go, l'installation propose les autres disques. Mettez
+tout le dossier de données sur le grand disque (`--data-dir`), pas `immich/library` seul.
 `--data-dir` choisit le dossier directement. Si ce dossier contient déjà autre chose, ou si c'est un disque entier, la box
 crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers avec les vôtres.
 
@@ -47,7 +53,7 @@ Les réglages aussi (dossier de données, domaine, langue, applications, `--publ
 `--local` annule `--public` et `--domain none` retire le domaine. Pour changer de dossier de données, déplacez-le d'abord :
 l'installation refuse de repartir sur un dossier vide.
 `--apps` remplace la liste : pour ajouter une application, redonnez aussi celles que vous gardez
-(`--apps radicale,actual,wallos`). Une application absente de la liste est arrêtée, mais ses données restent.
+(`--apps radicale,actual,wallos,immich`). Une application absente de la liste est arrêtée, mais ses données restent.
 Le compte du foyer (`famille` ou `family`) garde son nom si vous changez de langue.
 
 ## Adresses
@@ -62,6 +68,7 @@ Sans domaine, tout passe par l'adresse de la machine sur le réseau local :
 | Agendas (Radicale) | `https://<adresse>:8445` |
 | Budget (Actual) | `https://<adresse>:8446` |
 | Abonnements (Wallos) | `https://<adresse>:8447` |
+| Photos (Immich) | `https://<adresse>:8448` |
 
 **La box ne répond qu'au réseau local** : une connexion venant d'une adresse publique est coupée avant d'atteindre
 Paperless ou Hearthold, même si un port est ouvert sur la box internet. `--public` lève cette limite (avec un
@@ -73,7 +80,7 @@ que la connexion n'est pas privée.
 
 Avec un domaine (`--domain maison.example.org`), les adresses deviennent `https://maison.example.org`,
 `https://paperless.maison.example.org`, `https://hearthold.maison.example.org/mcp`, `https://cal.…`, `https://budget.…` et
-`https://subs.…`, avec des certificats Let's Encrypt.
+`https://subs.…`, `https://photos.…`, avec des certificats Let's Encrypt.
 Ces noms doivent pointer vers la box, et le port 80 doit être joignable depuis Internet : **il sert seulement à obtenir les
 certificats** (et à rediriger vers HTTPS). Les applications restent limitées au réseau local, sauf avec `--public`.
 N'ouvrez pas le port 443 si vous n'avez pas choisi `--public` : il ne servirait à rien.
@@ -87,6 +94,7 @@ box secrets show hearthold    # jeton à donner à l'assistant IA
 box secrets show agenda       # compte et mot de passe des agendas (DAVx5 sur Android, Réglages → Calendrier → Comptes sur iPhone)
 box secrets show budget       # mot de passe du serveur Actual
 box secrets show subscriptions  # compte et mot de passe de Wallos
+box secrets show photos       # adresse e-mail et mot de passe d'Immich
 box pair                      # QR codes pour régler un téléphone
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
@@ -120,6 +128,21 @@ signale et propose deux solutions :
 - **Abonnements** : ouvrez Wallos avec le compte du foyer (`box secrets show subscriptions`). L'adresse e-mail du compte est
   factice : remplacez-la dans votre profil si vous voulez des rappels par e-mail. Si Wallos avait déjà un compte, la box
   n'y touche pas.
+
+- **Photos** : installez l'application Immich sur les téléphones, avec l'adresse des photos, puis l'adresse e-mail et le mot
+  de passe de `box secrets show photos` (l'adresse est factice, elle sert seulement d'identifiant). Ce compte administre
+  Immich : créez-y un compte par personne. Hearthold cherche seulement dans les photos du compte du foyer. La première
+  recherche prend une minute ou plus : Immich télécharge ses modèles (environ 2 Go, depuis `huggingface.co` et `hf.co`), qui
+  tournent ensuite chez vous. Si elle ne finit jamais, un filtre DNS (Pi-hole, AdGuard Home…) bloque sans doute
+  `us.aws.cdn.hf.co` ou `xethub.hf.co` : autorisez-les.
+
+## Ce qu'il faut sauvegarder
+
+Tout est dans le dossier de données. À garder absolument : `paperless`, `radicale`, `actual`, `wallos`, `hearthold`, et pour les
+photos `immich/library/{upload,library,profile}` (les originaux) avec `immich/db` (sans elle, les originaux restent mais
+albums, personnes et dates corrigées sont perdus). Copier une base pendant qu'elle tourne ne donne pas une copie sûre :
+arrêtez la box, ou prenez l'export quotidien d'Immich dans `immich/library/backups`. Se recréent tout seuls :
+`immich/models`, `immich/cache`, et, en relançant les tâches dans Immich, `immich/library/{thumbs,encoded-video}`.
 
 ## Ce qui manque encore
 

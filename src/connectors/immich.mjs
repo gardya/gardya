@@ -15,8 +15,11 @@ export class Immich {
     const body = { query, size: Math.min(size, 100), withExif: true, withPeople: true, visibility: 'timeline' };
     if (from) body.takenAfter = `${from}T00:00:00.000Z`;
     if (to) body.takenBefore = `${to}T23:59:59.999Z`;
-    const r = await this.fetch(new URL(this.api + '/search/smart'), { method: 'POST', redirect: 'error', body: JSON.stringify(body),
-      headers: { 'x-api-key': this.key, 'Content-Type': 'application/json', Accept: 'application/json' } });
+    const r = await this.fetch(new URL(this.api + '/search/smart'), { method: 'POST', redirect: 'error', body: JSON.stringify(body), signal: AbortSignal.timeout(90_000),
+      headers: { 'x-api-key': this.key, 'Content-Type': 'application/json', Accept: 'application/json' } }).catch((e) => {
+      // The first search waits for Immich to download its model, for ever if a DNS filter blocks it.
+      throw e.name === 'TimeoutError' ? new Error('Immich: no answer in 90 s; is it still downloading its search model (huggingface.co, hf.co)?') : e;
+    });
     if (r.status === 401 || r.status === 403) throw new Error(`Immich: access refused (HTTP ${r.status}), check the API key and its asset.read permission`);
     if (!r.ok) throw new Error(`Immich HTTP ${r.status}`);
     const j = await r.json();
