@@ -57,6 +57,7 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(users, /^famille:\S{20,}\nhearthold:\S{40,}\n$/, 'household account and read-only account');
   assert.match(read('radicale/rights'), /^\[hearthold\]\nuser: hearthold\ncollection: \.\*\npermissions: Rr$/m, 'Hearthold only reads');
   const home = read('home/index.html');
+  assert.match(home, /guest-sheet.html\?lang=fr/); assert.match(read('home/guest-sheet.html'), /Content-Security-Policy/);
   assert.match(home, /box secrets show agenda/);
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8443"/);
   assert.match(home, /hearthold-box-root\.crt/);

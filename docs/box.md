@@ -213,6 +213,12 @@ signale et propose deux solutions :
 - Pas d'accès depuis l'extérieur ni de connexion unique pour l'instant.
 - Sur iPhone, le compte des agendas se saisit encore à la main (le QR code des agendas est pour DAVx5, sur Android).
 
+## Fiche pour un baby-sitter ou un invité
+
+Sur la page d'accueil de la box, « Sheet for a babysitter or a guest » ouvre une page à remplir puis à imprimer : numéros, adresse
+pour les secours, allergies, consignes, Wi-Fi avec son QR code. **Rien n'est envoyé, même à la box** : le texte reste dans le
+navigateur, et n'y est gardé que si vous cochez la case (jamais le mot de passe du Wi-Fi).
+
 ## Ce que contient la box
 
 Les images sont figées par empreinte (`@sha256:…`) dans `box/versions.lock`, avec leur source ; `box/scripts/pin.sh`

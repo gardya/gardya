@@ -570,12 +570,14 @@ $(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual.
 $(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: box secrets show subscriptions</small></a>' "$URL_WALLOS")
 $(enabled vaultwarden && printf '<a class="app" href="%s"><b>Passwords</b><small>Vaultwarden. On phones: the Bitwarden app, « self-hosted », with this address. To open an account: sudo box invite ADDRESS</small></a>' "$URL_VAULTWARDEN")
 $(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: box secrets show photos</small></a>' "$URL_IMMICH")
+<a class="app" href="guest-sheet.html?lang=$BOX_LANG"><b>Sheet for a babysitter or a guest</b><small>Fill in, print. What you type stays on your device</small></a>
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
 $cert
 <p><small>Backups: sudo box backup setup, then box status shows the last one.</small></p>
 </body></html>
 EOF
-  chmod 644 "$INSTALL_DIR/home/index.html"
+  cp "$HERE/lib/guest-sheet.html" "$INSTALL_DIR/home/guest-sheet.html"
+  chmod 644 "$INSTALL_DIR/home/index.html" "$INSTALL_DIR/home/guest-sheet.html"
 }
 
 # ---------------------------------------------------------------- 5. start and wire
