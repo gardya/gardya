@@ -1,10 +1,12 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { loadConfig } from '../src/config.mjs';
 import { buildApp } from '../src/app.mjs';
 import { createHttpServer } from '../src/http.mjs';
 import { parseMembers, scopeSources, owners, ambiguities } from '../src/members.mjs';
 import { Policy } from '../src/privacy.mjs';
+import { Paperless } from '../src/connectors/paperless.mjs';
 import { buildTools } from '../src/tools.mjs';
 
 // The fictional Martin family: Camille, Dominique and their child Sacha.
@@ -223,4 +225,56 @@ test('HTTP: member tokens must be long and all different', () => {
   assert.throws(() => make([m('camille', T.household)]), /different/);
   assert.throws(() => make([m('camille', T.camille), m('sacha', T.camille)]), /different/);
   assert.throws(() => make([m('camille', T.camille, T.cal)]), /different/);
+});
+
+// --- Documents of a real Paperless server (fake one here), whose tags may not all be readable ---------------
+
+async function fakePaperless(t, { docs, tags }) {
+  const s = http.createServer((q, r) => {
+    const u = new URL(q.url, 'http://x');
+    const page = (l) => {
+      const n = Number(u.searchParams.get('page_size')), k = Number(u.searchParams.get('page') || 1);
+      const next = new URL(u.pathname + u.search, `http://${q.headers.host}`); next.searchParams.set('page', k + 1);
+      return { count: l.length, results: l.slice((k - 1) * n, k * n), next: k * n < l.length ? next.href : null };
+    };
+    const one = /^\/api\/documents\/(\d+)\/$/.exec(u.pathname);
+    const o = one ? docs.find((d) => d.id === Number(one[1])) : page({ '/api/documents/': docs, '/api/tags/': tags || [], '/api/custom_fields/': [{ id: 7, name: 'Échéance' }] }[u.pathname] || []);
+    r.writeHead(!o ? 404 : u.pathname === '/api/tags/' && !tags ? 500 : 200, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(o ?? {}));
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  t.after(() => s.close());
+  const policy = new Policy({ documents: { deadline_field: 'Échéance' } });
+  const documents = new Paperless({ url: `http://127.0.0.1:${s.address().port}`, token: 'x' }, policy);
+  return (unassigned) => scopeSources({ policy, documents }, parseMembers([{ id: 'camille', paperless_tags: ['Camille'] }, { id: 'dominique', paperless_tags: ['Dominique'] }], {}, unassigned), 'camille').documents;
+}
+const paper = (id, ...tags) => ({ id, title: `papier ${id}`, tags, content: 'facture', custom_fields: [{ field: 7, value: '2027-01-05' }] });
+const CAMILLE = { id: 1, name: 'Camille' }, DOMINIQUE = { id: 2, name: 'Dominique' };
+
+test('a tag that cannot be read never makes a document everybody\'s', async (t) => {
+  const docs = [paper(100, 2), paper(10, 1), paper(20)];
+  const ids = async (d) => [(await d.search('facture')).documents, await d.withDeadlines()].map((l) => l.map((x) => x.id));
+  for (const [tags, seen] of [[[CAMILLE, DOMINIQUE], [10, 20]], [[CAMILLE], [10, 20]], [null, [20]]]) {
+    const d = (await fakePaperless(t, { docs, tags }))('shared');
+    assert.deepEqual(await ids(d), [seen, seen]);
+    assert.equal(await d.document(100), null);
+  }
+});
+
+test('search: a member finds their papers behind those of the others', async (t) => {
+  const others = Array.from({ length: 250 }, (_, i) => paper(1000 + i, 2));
+  const d = (await fakePaperless(t, { docs: [...others, paper(10, 1)], tags: [CAMILLE, DOMINIQUE] }))('hidden');
+  const r = await d.search('facture');
+  assert.deepEqual([r.total, r.documents.map((x) => x.id)], [1, [10]]);
+  const many = (await fakePaperless(t, { docs: Array.from({ length: 80 }, (_, i) => paper(i + 1, 1)), tags: [CAMILLE] }))('hidden');
+  assert.equal((await many.search('facture')).documents.length, 30);
+});
+
+test('two accounts or calendars with a name given to somebody: not shared with the others', async () => {
+  const cfg = parseMembers([{ id: 'camille' }, { id: 'dominique', accounts: ['Compte'], calendars: ['Perso'] }], {}, 'shared');
+  const finances = { snapshot: async () => ({ rows: [{ account: 'Compte', amount: -1 }, { account: 'Livret', amount: -2 }], accounts: [{ id: 'a', name: 'Compte' }, { id: 'b', name: 'Compte' }, { id: 'c', name: 'Livret' }, { id: 'd', name: 'Livret' }] }) };
+  const calendar = { events: async () => [{ calendar: 'Perso', calendar_path: 'a/perso', title: 'A' }, { calendar: 'Perso', calendar_path: 'b/perso', title: 'B' }, { calendar: 'École', title: 'C' }] };
+  const s = scopeSources({ policy: new Policy({}), finances, calendar }, cfg, 'camille');
+  assert.deepEqual((await s.finances.snapshot()).accounts.map((a) => a.name), ['Livret', 'Livret'], 'given to nobody: shared, as asked');
+  assert.deepEqual((await s.finances.snapshot()).rows.map((r) => r.account), ['Livret']);
+  assert.deepEqual((await s.calendar.events()).map((e) => e.title), ['C']);
 });

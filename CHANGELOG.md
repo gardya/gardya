@@ -13,7 +13,12 @@ Une version de correction. **Pour l'installer :** `sudo box update`.
 ### Sécurité
 
 - Box sans nom de domaine : chaque application ne reçoit plus que ses propres cookies de session.
+- Membres du foyer : avec `members_unassigned: "shared"`, une donnée dont Hearthold ne peut pas savoir à qui elle est (étiquette illisible, deux comptes ou agendas du même nom) n'est plus montrée à tous.
 - La page de `box secrets share` se vide aussi dans l'onglet resté ouvert, au bout de cinq minutes.
+
+### Corrigé
+
+- La recherche d'un membre du foyer trouve ses papiers même quand ceux des autres viennent avant.
 
 ### Modifié
 

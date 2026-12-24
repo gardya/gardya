@@ -66,7 +66,14 @@ export function visibleTo(cfg, memberId, kind, item) {
   const o = owners(cfg, kind, item);
   if (o.shared) return true;
   if (o.members.length) return o.members.includes(memberId);
-  return cfg.unassigned === 'shared';
+  return cfg.unassigned === 'shared' && !mayBelong(cfg, kind, item);
+}
+
+/** Assigned to nobody only for want of knowing: an unreadable tag, or a name given to a member but carried by two elements. */
+function mayBelong(cfg, kind, item) {
+  if (kind === 'document') return !!item.tags_unknown;
+  if (!item.ambiguous) return false;
+  return cfg.members.some((m) => (kind === 'event' ? any(m.calendars, [item.calendar]) : kind === 'row' && any(m.accounts, [item.account])));
 }
 
 /** Names used by more than one distinct element: { name → number of elements }. */
