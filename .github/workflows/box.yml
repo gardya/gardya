@@ -89,7 +89,7 @@ jobs:
       - run: docker build -t hearthold:ci .
       - name: free the ports the box needs
         run: sudo systemctl stop apache2 nginx 2>/dev/null || true
-      - run: sudo box/test/e2e-upgrade.sh 0.10.0-alpha.1 hearthold:ci
+      - run: sudo box/test/e2e-upgrade.sh 0.10.1-alpha.1 hearthold:ci
 
   # A box in use moves to a domain (certificates from a test ACME server), is updated, then goes back.
   domain:
