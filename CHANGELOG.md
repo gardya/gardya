@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Corrigé
+- Box : l'installation refuse un dossier de données sur un partage réseau ou un disque Windows, et dit pourquoi ; avant, la base des photos ne démarrait pas, sans explication.
+
 ## [0.9.0-alpha.1] - 2026-12-24
 
 La box garde aussi les photos et les mots de passe, bloque les pubs si on le demande, se met à jour en une commande et se sauvegarde chaque nuit une fois la destination choisie.
