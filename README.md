@@ -17,6 +17,22 @@ On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Ret
 
 > ⚠️ **Version alpha.** Le code vient d'un service utilisé au quotidien dans un homelab depuis novembre 2026, mais l'interface et la configuration peuvent encore changer. Retours bienvenus.
 
+## Par où commencer
+
+- **Rien d'installé chez vous, ou vous débutez ?** Prenez [la box](#la-box-préversion) : une machine à part, une commande. Jamais utilisé Linux ? [Avant de commencer](docs/avant-de-commencer.md) part d'un vieux PC.
+- **Vous avez déjà Paperless, Immich ou Actual ?** Ajoutez seulement Hearthold : [l'installer à côté de vos applications](#installer-à-côté-de-vos-applications).
+- **Juste voir ce que ça donne ?** [Essayez-le avec un foyer fictif](#essayer-en-1-minute-foyer-fictif), rien à relier.
+
+## La box (préversion)
+
+Rien d'installé chez vous ? La box met Hearthold et les applications du foyer sur une machine Debian ou Ubuntu, déjà reliés entre eux : papiers, photos, agendas, budget, abonnements, mots de passe. Elle ne répond qu'au réseau local, se met à jour en une commande, et se sauvegarde chaque nuit dès que vous avez choisi où.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh && sudo bash get.sh
+```
+
+C'est une préversion : gardez vos données ailleurs aussi. Prérequis et explications : [docs/box.md](docs/box.md).
+
 ## Pourquoi pas juste brancher Paperless sur une IA ?
 
 Parce que vos papiers contiennent vos fiches de paie, vos relevés de compte, vos ordonnances, vos pièces d'identité et parfois vos codes de récupération. Un modèle d'IA n'a pas à les voir, surtout s'il tourne dans le cloud.
@@ -64,7 +80,7 @@ Et le triage IA des nouveaux papiers, avec un modèle factice (aucun appel rése
 
 Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche de paie, un relevé bancaire, un compte-rendu médical, une carte d'identité et des codes de récupération. Demandez-les à votre IA : elle ne les obtiendra pas.
 
-## Installer chez soi
+## Installer à côté de vos applications
 
 1. Créez dans Paperless un **utilisateur dédié en lecture seule** (droit « voir » sur les documents, les types, les correspondants, les tags et les champs personnalisés), puis son jeton d'API.
 2. **Le plus simple : `hearthold init`**, qui interroge votre Paperless (noms des types et droits du jeton, jamais un document), propose les règles de confidentialité et écrit `config/hearthold.json`, `config/privacy.json` et `.env` sans aucun secret. Avec Docker, depuis le dossier d'installation : `docker run --rm -it --user "$(id -u):$(id -g)" --network <réseau de Paperless> -e HEARTHOLD_PAPERLESS_TOKEN -v "$PWD:/out" ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 init --out /out`. Essai à blanc : `hearthold init --demo`. Détails : [docs/installation.md](docs/installation.md). Sinon, à la main : copiez `config/hearthold.example.json` vers `config/hearthold.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 token`.
@@ -115,16 +131,6 @@ Chaque membre peut avoir son propre jeton (`HEARTHOLD_TOKEN_<ID>`) : il ne voit 
 - Les liens de pagination renvoyés par Paperless ne peuvent pas faire sortir les requêtes vers un autre hôte.
 
 Signaler une faille : [SECURITY.md](SECURITY.md).
-
-## La box (préversion)
-
-Rien d'installé chez vous ? La box met Hearthold et les applications du foyer sur une machine Debian ou Ubuntu, déjà reliés entre eux : papiers, photos, agendas, budget, abonnements, mots de passe. Elle ne répond qu'au réseau local, se met à jour en une commande, et se sauvegarde chaque nuit dès que vous avez choisi où.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh && sudo bash get.sh
-```
-
-C'est une préversion : gardez vos données ailleurs aussi. Prérequis et explications : [docs/box.md](docs/box.md).
 
 ## Feuille de route
 

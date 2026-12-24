@@ -17,6 +17,22 @@ Then ask: *"When does my home insurance renew?"*, *"Find my last property tax no
 
 > ⚠️ **Alpha.** Extracted from a service in daily use in a homelab since November 2026; interfaces and configuration may still change. Feedback welcome.
 
+## Where to start
+
+- **Nothing installed at home, or new to this?** Take [the box](#the-box-preview): a machine of its own, one command. Never used Linux? [Before you start](docs/avant-de-commencer.en.md) begins with an old PC.
+- **You already run Paperless, Immich or Actual?** Add Hearthold alone: [install it next to your apps](#install-next-to-your-apps).
+- **Just want to see it?** [Try it with a fictional household](#try-it-in-one-minute-fictional-household), nothing to connect.
+
+## The box (preview)
+
+Nothing installed at home yet? The box puts Hearthold and the household apps on a Debian or Ubuntu machine, already connected to each other: papers, photos, calendars, budget, subscriptions, passwords. It answers the local network only, updates with one command, and backs itself up every night once you have chosen where.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh && sudo bash get.sh
+```
+
+This is a preview: keep your data somewhere else too. Requirements and details: [docs/box.en.md](docs/box.en.md).
+
 ## Why not just plug Paperless into an AI?
 
 Because your papers include payslips, bank statements, medical letters, identity documents and sometimes recovery codes. An AI model does not need to see them, especially one running in the cloud.
@@ -54,7 +70,7 @@ The demo household deliberately contains a payslip, a bank statement, a medical 
 
 The demo household has three fictional members, Camille, Dominique and their child Sacha: the demo also prints one token per member, which only sees their own data and what is shared. To see what is in someone's name, and the plan if they leave: `node src/cli.mjs member report sacha --demo`, then `member remove sacha --demo`.
 
-## Install
+## Install next to your apps
 
 1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, tags, custom fields) and its API token.
 2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see docs/installation.md, in French). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 token` makes tokens).
@@ -101,16 +117,6 @@ Phone calendar: subscribe to `https://your-host/calendar.ics?key=<HEARTHOLD_CALE
 - Pagination links returned by Paperless cannot send requests to another host.
 
 Report a vulnerability: [SECURITY.md](SECURITY.md).
-
-## The box (preview)
-
-Nothing installed at home yet? The box puts Hearthold and the household apps on a Debian or Ubuntu machine, already connected to each other: papers, photos, calendars, budget, subscriptions, passwords. It answers the local network only, updates with one command, and backs itself up every night once you have chosen where.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh && sudo bash get.sh
-```
-
-This is a preview: keep your data somewhere else too. Requirements and details: [docs/box.en.md](docs/box.en.md).
 
 ## Roadmap
 
