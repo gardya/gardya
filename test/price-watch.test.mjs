@@ -18,6 +18,19 @@ test('names: what identifies a payee', () => {
   assert.equal(words('SEPA 42').size, 0);
 });
 
+test('bank labels: the subscription is recognised, its neighbour is not', () => {
+  const labels = { 'CB NETFLIX.COM 05/12 PARIS': 'Netflix', 'PRLV SEPA NETFLIX INTERNATIONAL B.V. REF 0012345': 'Netflix Standard', 'PAYPAL *SPOTIFY 35314369001': 'Spotify Famille',
+    'CARTE 04/12 DEEZER.COM 75PARIS': 'Deezer', 'PRLV SEPA FREE MOBILE 0612': 'Free Mobile', 'PRLV SEPA FREE TELECOM ECHEANCE 12/2026': 'Free', 'ACHAT CB CANAL+ 03.12.26': 'Canal Plus',
+    'PRELEVEMENT EUROPEEN BASICFIT0412': 'Basicfit', 'STRIPE*LEMONDE.FR': 'Lemonde', 'SUMUP *YOGA DU PARC': 'Yoga du parc', 'SALLE FORME MANDAT 88812': 'Salle Forme' };
+  const missed = [];
+  for (const [label, name] of Object.entries(labels)) {
+    const others = ['Free', 'Free Mobile', 'Disney Plus', 'Prime Video'].filter((n) => n !== name).map((n) => sub(n, 10));
+    const r = run([sub(name, 10), ...others], monthly(label, [10, 10, 10, 12]));
+    if (r.increases.length !== 1 || r.increases[0].name !== name || r.undeclared.length) missed.push(label);
+  }
+  assert.deepEqual(missed, []);
+});
+
 test('a price increase is found, with what it costs per year', () => {
   const r = run([sub('Netflix Premium', 13.49)], monthly('NETFLIX.COM', [11.99, 11.99, 11.99, 11.99, 13.49, 13.49]));
   assert.deepEqual(r.increases, [{ name: 'Netflix Premium', before: 11.99, now: 13.49, since: '2026-11', percent: 13, more_per_year: 18 }]);

@@ -4,15 +4,17 @@ import { addDays, monthlyCost, today } from './dates.mjs';
 import { clean } from './privacy.mjs';
 
 const NOISE = new Set(['the', 'les', 'des', 'and', 'com', 'www', 'net', 'org', 'sas', 'sarl', 'ltd', 'inc', 'llc', 'gmbh', 'europe', 'france', 'international',
-  'abonnement', 'abo', 'subscription', 'prlv', 'prelevement', 'sepa', 'paiement', 'payment', 'carte', 'card', 'achat', 'facture', 'mensuel', 'annuel']);
+  'abonnement', 'abo', 'subscription', 'prlv', 'prelevement', 'sepa', 'paiement', 'payment', 'carte', 'card', 'achat', 'facture', 'mensuel', 'annuel',
+  'paypal', 'sumup', 'stripe', 'visa', 'mastercard', 'paris', 'mandat', 'ref', 'echeance', 'recurrent',
+  'premium', 'standard', 'basic', 'famille', 'family', 'duo', 'solo', 'essentiel']);
 const euros = (cents) => Math.round(cents) / 100;
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const close = (a, b, share = 0.01) => Math.abs(a - b) <= Math.max(5, Math.abs(b) * share); // cents
 
 /** The words that identify a name: « PRLV SEPA Netflix.com 0123 » → netflix */
 export function words(name) {
-  return new Set(String(name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 2 && !/^\d+$/.test(w) && !NOISE.has(w)));
+  return new Set(String(name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z]+/)
+    .filter((w) => w.length > 2 && !NOISE.has(w)));
 }
 /** One name holds every word of the other: how many words they share, otherwise 0. */
 function common(a, b) {
