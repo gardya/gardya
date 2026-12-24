@@ -5,6 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ## [Unreleased]
 
 ### Ajouté
+- `hearthold notify` peut envoyer un récap une fois par mois, éteint par défaut (`notify.monthly_recap`) : dépensé et reçu, écart avec l'habitude, principales dépenses, budgets dépassés, abonnements et échéances des 30 jours. Mêmes règles de confidentialité que pour l'IA.
 - Outil `check_subscriptions`, éteint par défaut (`privacy.finances.subscription_checks`) : compare les abonnements de Wallos aux paiements d'Actual et signale les hausses de prix, les doubles paiements, les abonnements déclarés deux fois et les paiements réguliers sans abonnement. Sans IA, en lecture seule ; le nom des bénéficiaires non déclarés reste masqué sauf avec `"all"`.
 - Box : **photos (Immich)**, avec le compte du foyer et une clé en lecture seule pour Hearthold créés d'office (`box secrets show photos`). Installé par défaut sur les machines de 8 Go ou plus ; une box existante ne le reçoit que si on le demande (`--apps`). Voir docs/box.md.
 - Box : `sudo box update` installe la dernière version publiée, après vérification de sa signature. Si une application ne redevient pas saine, l'ancienne version revient avec ses données d'avant ; une mise à jour coupée (panne de courant) est remise en ordre au lancement suivant (docs/box.md).

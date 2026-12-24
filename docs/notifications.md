@@ -29,6 +29,7 @@ Dans `config/hearthold.json` :
 | `title` | `Hearthold` | titre du message (ASCII) |
 | `horizon_days` | 120 | jusqu'où regarder (le plus long rappel par défaut est de 90 jours) |
 | `max_items` | 20 | au-delà, « … et N de plus », envoyés au passage suivant |
+| `monthly_recap` | `false` | une fois par mois, le récap du mois passé (voir plus bas) |
 | `state_file` | `state/notify.json` | ce qui a déjà été envoyé (relatif au fichier de configuration) |
 
 L'adresse d'envoi est un **secret** (elle permet de publier) : `HEARTHOLD_NOTIFY_URL`, ou un fichier via `HEARTHOLD_NOTIFY_URL_FILE`. HTTPS obligatoire, sauf sur le réseau local (`http://ntfy:80/…` dans le même compose).
@@ -37,7 +38,16 @@ L'adresse d'envoi est un **secret** (elle permet de publier) : `HEARTHOLD_NOTIFY
 - **Discord** : l'URL du webhook du salon (Paramètres du salon → Intégrations → Webhooks). Les mentions sont désactivées : un titre comme « @everyone » ne notifie personne.
 - **json** : `POST` d'un objet `{ title, text, items: [{ date, title, source, stage, overdue, link }] }`.
 
+## Récap mensuel
+
+Avec `"monthly_recap": true`, `hearthold notify` envoie aussi, au premier passage de chaque mois, un résumé du mois passé : dépensé, reçu et reste, écart avec les trois mois d'avant, cinq principales dépenses, budgets dépassés, coût des abonnements et échéances des 30 jours. Si `subscription_checks` est ouvert dans les règles, il signale aussi les hausses de prix et les doubles paiements. `hearthold notify --demo` en montre un exemple.
+
+- Il est fait des chiffres que l'IA peut demander, avec les **mêmes règles** : les catégories masquées restent une seule ligne sans nom. Aucune IA n'intervient.
+- Il part **une seule fois**, après un envoi réussi. Si le budget n'a pas été mis à jour depuis la fin du mois, il attend jusqu'au 10, puis part en le disant.
+
 ## Ce qui sort de chez vous
+
+**Le récap mensuel contient des montants** : c'est pourquoi il est éteint par défaut. Avec `titles: false`, il garde les totaux, mais plus aucun nom de catégorie, d'abonnement ni de papier.
 
 Avec `titles: true`, les titres des échéances autorisées partent vers le service choisi, comme dans l'agenda du téléphone. Si ce service n'est pas chez vous (ntfy.sh, Discord), pesez-le : `titles: false` n'envoie que les dates et la nature (« un papier »). Chaque envoi est inscrit au journal d'audit (numéros des documents seulement).
 

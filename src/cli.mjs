@@ -12,6 +12,7 @@ import { serveStdio } from './stdio.mjs';
 import { runTriage, formatTriage, FakeLlm } from './triage.mjs';
 import { Llm } from './llm.mjs';
 import { runNotify } from './notify.mjs';
+import { runRecap } from './recap.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { runInit } from './init.mjs';
@@ -32,7 +33,7 @@ Usage:
   ${NAME} member remove ID [--json] --config FILE  exit plan for a member who leaves: writes nothing anywhere
   ${NAME} triage [--since DATE] [--json] --config FILE  AI triage of new Paperless documents: proposals only, nothing written
   ${NAME} triage --apply RUN | --undo RUN --config FILE  write the proposals of a run (empty fields only), or put back the originals
-  ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once); --demo shows the message
+  ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once), and last month's recap if notify.monthly_recap is on; --demo shows the messages
   ${NAME} token                                    print a new random access token
 
 Secrets (environment, or NAME_FILE pointing to a file):
@@ -140,11 +141,16 @@ async function main(argv) {
   if (cmd === 'notify') {
     if (!cfg.notify.enabled && !demo) throw new Error('notify is disabled: set notify.enabled to true (see docs/notifications.md)');
     const dryRun = demo || !!values['dry-run'];
-    const { audit, sources: { documents, subscriptions } } = buildApp(cfg, { log });
-    const r = await runNotify({ documents, subscriptions, policy: cfg.policy, notify: cfg.notify, url: cfg.notify.url, stateFile: demo ? null : cfg.notify.state_file, dryRun, audit });
-    if (values.json) console.log(JSON.stringify(r, null, 2));
-    else if (!r.text) console.log('nothing to announce today');
+    const { audit, sources: { documents, subscriptions, finances } } = buildApp(cfg, { log });
+    const opts = { documents, subscriptions, policy: cfg.policy, notify: cfg.notify, url: cfg.notify.url, stateFile: demo ? null : cfg.notify.state_file, dryRun, audit };
+    const r = await runNotify(opts);
+    // The deadlines first: a budget that cannot be read must not keep them from being sent.
+    const recap = cfg.notify.monthly_recap || demo ? await runRecap({ ...opts, finances }).catch((e) => { process.exitCode = 1; log(`recap: ${e.message}`); return { sent: 0, text: null, error: e.message }; }) : null;
+    if (values.json) { console.log(JSON.stringify(recap ? { ...r, recap } : r, null, 2)); return; }
+    if (!r.text) console.log('nothing to announce today');
     else console.log(`${r.text}\n\n${dryRun ? '(dry run: nothing sent, nothing remembered)' : `sent: ${r.sent}${r.pending ? `, ${r.pending} left for the next run` : ''}`}`);
+    if (recap?.text) console.log(`\n--- monthly recap\n${recap.text}\n\n${dryRun ? '(dry run: nothing sent, nothing remembered)' : 'sent'}`);
+    else if (recap?.waiting) console.log(`monthly recap: waiting, ${recap.waiting}`);
     return;
   }
   if (cmd === 'audit') {
