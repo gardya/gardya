@@ -101,6 +101,11 @@ subs=$(mcp list_subscriptions '{}')
 echo "$subs" | grep -q 'total_per_month_eur' || fail "Hearthold cannot read the Wallos database: $subs"
 ok "subscriptions: household account made by the box, registration closed, Hearthold reads its database (read-only)"
 
+codes=$(box pair </dev/null) || fail "box pair"
+[ "$(echo "$codes" | grep -c '▀')" -gt 20 ] || fail "box pair shows no QR code: $codes"
+echo "$codes" | grep -qF -- "$CALPW" && fail "box pair prints the calendar password in clear"
+ok "box pair: QR codes for the home page and the calendars"
+
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
 echo "$st" | grep -q 'no longer an address' && fail "box status: false alarm on the address: $st"
@@ -110,6 +115,8 @@ ok "box status"
 sed -i 's/^BOX_IP=.*/BOX_IP=203.0.113.99/' "$BOX/.env"
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q 'installed on 203.0.113.99, which is no longer an address' || fail "box status does not see a changed address: $st"
+warned=$(box pair </dev/null 2>&1 >/dev/null || true)
+echo "$warned" | grep -q 'no longer an address' || fail "box pair does not see a changed address: $warned"
 read -r -a again <<< "$(echo "$st" | sed -n 's#^ *sudo ./install.sh ##p')"
 [ "${again[*]}" = "--data-dir $DATA_DIR --lang fr --apps radicale,actual,wallos" ] || fail "box status shows the wrong command: ${again[*]}"
 "$HERE/install.sh" --yes "${again[@]}" --ip "$IP" "${IMG_FLAG[@]}" >/dev/null

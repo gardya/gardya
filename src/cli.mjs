@@ -16,6 +16,7 @@ import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { runInit } from './init.mjs';
 import { boxWire } from './box-wire.mjs';
+import { qrTerminal } from './qr.mjs';
 import { isDate } from './dates.mjs';
 import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
 
@@ -64,6 +65,10 @@ async function main(argv) {
 
   if (cmd === 'box-wire') { // internal: used by box/install.sh, not documented for people
     await boxWire(positionals[1]);
+    return;
+  }
+  if (cmd === 'box-qr') { // internal: used by « box pair »; the text comes on standard input, it may hold a password
+    process.stdout.write(qrTerminal(fs.readFileSync(0, 'utf8').trim()));
     return;
   }
   if (cmd === 'init') {

@@ -579,6 +579,7 @@ $(enabled radicale && printf '  Calendars      %s   user « %s », password: box
 $(enabled actual && printf '  Budget         %s   server password: box secrets show budget\n' "$URL_ACTUAL")
 $(enabled wallos && printf '  Subscriptions  %s   user and password: box secrets show subscriptions\n' "$URL_WALLOS")
   State          box status
+  Phones         box pair   (QR codes)
 
 No automatic backup yet (version 0.7): copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.
 To remove the box and keep the data: box uninstall
