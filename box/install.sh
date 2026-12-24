@@ -991,7 +991,7 @@ announce() {
   local before; before=$(cat -- "$conf")
   # The box answers in IPv4 only: no IPv6 address under its name.
   sed -E '/^#?(host-name|publish-aaaa-on-ipv4|use-ipv6)=/d' "$kept" | sed -e "/^\[server\]/a host-name=$LOCAL_NAME\nuse-ipv6=no" -e '/^\[publish\]/a publish-aaaa-on-ipv4=no' > "$conf"
-  { systemctl enable -q avahi-daemon && systemctl restart avahi-daemon; } || die 'avahi-daemon does not start: journalctl -u avahi-daemon'
+  { systemctl enable -q avahi-daemon && systemctl restart avahi-daemon; } || true   # not started: no state below
   # When another device has that name already, avahi takes hearthold-2, which nobody expects.
   # State 2: registered. Before it, avahi still gives the name it was asked for, taken or not.
   local got="" state=""
@@ -1036,8 +1036,8 @@ main() {
   settings
   check_host
   secrets
+  announce   # before the settings are written: a name that is refused leaves the box as it was, its next update included
   render
-  announce   # before anything stops: a name that is refused leaves a running box as it was
   start
   wire
   answers

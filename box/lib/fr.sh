@@ -351,7 +351,6 @@ FR['--name is for a box without a domain: choose one of --name and --domain']='-
 FR['--name: letters, digits and dashes are expected (like hearthold), not « %s »']='--name : des lettres, des chiffres et des tirets sont attendus (comme hearthold), pas « %s »'
 FR['Announcing %s.local on the home network']='Annonce de %s.local sur le réseau de la maison'
 FR['avahi-daemon could not be installed']='avahi-daemon n’a pas pu être installé'
-FR['avahi-daemon does not start: journalctl -u avahi-daemon']='avahi-daemon ne démarre pas : journalctl -u avahi-daemon'
 FR['\n3. That address stays right even if your router moves the box. A device that does not find it can use:   https://%s']='\n3. Cette adresse reste bonne même si votre box internet déplace la box Hearthold. Un appareil qui ne la trouve pas peut utiliser :   https://%s'
 FR['%s.local could not be announced on the home network: systemctl status avahi-daemon']='%s.local n’a pas pu être annoncé sur le réseau de la maison : systemctl status avahi-daemon'
 FR['the box did not take the name %s.local']='la box n’a pas pris le nom %s.local'

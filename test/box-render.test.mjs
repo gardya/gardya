@@ -292,3 +292,20 @@ test('new address of a box with a name: said only when AdGuard or Tailscale keep
   assert.match(run('maison', 'paperless,adguard').stderr, /new address \(192\.168\.1\.20, before: 192\.168\.1\.10\).*maison\.local/);
   assert.match(run('', 'paperless').stderr, /no longer an address/);
 });
+
+test('--name: a name refused stops before any setting is written, and never stops a box that has it already', { skip }, () => {
+  const src = fs.readFileSync(SCRIPT, 'utf8'), main = src.match(/^main\(\)[^]*?^}/m)[0];
+  assert.ok(main.lastIndexOf('\n  announce ') < main.lastIndexOf('\n  render\n') && main.lastIndexOf('\n  announce ') > 0);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'avahi-')), conf = path.join(dir, 'conf').replaceAll('\\', '/');
+  const f = src.match(/^announce\(\)[^]*?^}/m)[0].replace('/etc/avahi/avahi-daemon.conf', conf);
+  const run = (before, state, got) => { fs.writeFileSync(conf, before); return sh(`set -euo pipefail; . '${lib('i18n.sh')}'; INSTALL_DIR='${dir}'; LOCAL_NAME=maison; BOX_IP=192.168.1.10
+    avahi-daemon() { :; }; sleep() { :; }; systemctl() { ${state === '' ? 'return 1' : ':'}; }; busctl() { case "$*" in *GetState) echo '${state}' ;; *) echo 's "${got}"' ;; esac; }
+    ${f}\nannounce`); };
+  const fresh = '[server]\n#host-name=foo\n[publish]\n', named = '[server]\nhost-name=maison\n[publish]\n';
+  assert.equal(run(fresh, 'i 2', 'maison').status, 0); assert.match(fs.readFileSync(conf, 'utf8'), /^host-name=maison$/m);
+  for (const [state, got] of [['i 2', 'maison-2'], ['', '']]) {
+    const r = run(fresh, state, got); assert.notEqual(r.status, 0); assert.match(r.stderr, /did not take the name/); assert.equal(fs.readFileSync(conf, 'utf8'), fresh);
+    const kept = run(named, state, got); assert.equal(kept.status, 0, kept.stderr); assert.match(kept.stderr, /WARNING/);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
