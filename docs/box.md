@@ -186,7 +186,7 @@ signale et propose deux solutions :
 
 ## Premiers pas
 
-- **Téléphones** : `box pair` affiche deux QR codes à scanner avec l'appareil photo, téléphone sur le Wi-Fi de la maison. Le
+- **Téléphones** : pas à pas, application par application, dans [docs/telephones.md](telephones.md). `box pair` affiche deux QR codes à scanner avec l'appareil photo, téléphone sur le Wi-Fi de la maison. Le
   premier ouvre la page d'accueil (certificat à installer, liens vers tout). Le second, pour Android, ouvre DAVx5 avec
   l'adresse, le compte et le mot de passe des agendas déjà remplis : il contient ce mot de passe, ne le montrez qu'au foyer.
 - **Agendas** : sans QR code, sur Android, DAVx5 → « Connexion avec une URL et un nom d'utilisateur » ; sur iPhone, Réglages →
