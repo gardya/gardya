@@ -74,7 +74,7 @@ Without a domain, everything goes through the address of the machine on the loca
 |---|---|
 | Home page (links to everything) | `https://<address>` |
 | Paperless | `https://<address>:8443` |
-| Hearthold (MCP, for the AI assistant) | `https://<address>:8444/mcp` |
+| Hearthold (MCP, for the AI assistant: [connect it](clients.md), in French) | `https://<address>:8444/mcp` |
 | Calendars (Radicale) | `https://<address>:8445` |
 | Budget (Actual) | `https://<address>:8446` |
 | Subscriptions (Wallos) | `https://<address>:8447` |

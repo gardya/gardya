@@ -76,7 +76,7 @@ Sans domaine, tout passe par l'adresse de la machine sur le réseau local :
 |---|---|
 | Page d'accueil (liens vers tout) | `https://<adresse>` |
 | Paperless | `https://<adresse>:8443` |
-| Hearthold (MCP, pour l'assistant IA) | `https://<adresse>:8444/mcp` |
+| Hearthold (MCP, pour l'assistant IA : [le brancher](clients.md)) | `https://<adresse>:8444/mcp` |
 | Agendas (Radicale) | `https://<adresse>:8445` |
 | Budget (Actual) | `https://<adresse>:8446` |
 | Abonnements (Wallos) | `https://<adresse>:8447` |
@@ -111,7 +111,7 @@ certificat de la box installé sur les téléphones ne sert plus, mais gardez-le
 ```sh
 box status                    # état, adresse et version de chaque application
 sudo box secrets show paperless    # identifiant et mot de passe de l'administrateur (celui de départ : le changer dans Paperless est possible, la réinstallation n'y touche pas)
-sudo box secrets show hearthold    # jeton à donner à l'assistant IA
+sudo box secrets show hearthold    # jeton à donner à l'assistant IA (docs/clients.md)
 sudo box secrets show agenda       # compte et mot de passe des agendas (DAVx5 sur Android, Réglages → Calendrier → Comptes sur iPhone)
 sudo box secrets show budget       # mot de passe du serveur Actual
 sudo box secrets show subscriptions  # compte et mot de passe de Wallos

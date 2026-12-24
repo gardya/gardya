@@ -683,6 +683,7 @@ $(enabled adguard && printf '<a class="app" href="%s"><b>Ad blocking</b><small>A
 $(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: sudo box secrets show photos</small></a>' "$URL_IMMICH")
 <a class="app" href="guest-sheet.html?lang=$BOX_LANG"><b>Sheet for a babysitter or a guest</b><small>Fill in, print. What you type stays on your device</small></a>
 <a class="app" href="${URL_HEARTHOLD%/mcp}/home/"><b>The week, on your phone</b><small>Appointments and deadlines. To connect a phone: box devices add</small></a>
+$([ -s "$INSTALL_DIR/home/hearthold.mcpb" ] && printf '<a class="app" href="hearthold.mcpb" download><b>Claude Desktop</b><small>Windows and macOS: download, double-click, then paste the token: sudo box secrets share hearthold. If the address of the box changes, download it again here</small></a>')
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
 $cert
 <p><small>Backups: sudo box backup setup, then box status shows the last one.</small></p>
@@ -690,6 +691,18 @@ $cert
 EOF
   cp "$HERE/lib/guest-sheet.html" "$INSTALL_DIR/home/guest-sheet.html"
   chmod 644 "$INSTALL_DIR/home/index.html" "$INSTALL_DIR/home/guest-sheet.html"
+}
+
+# The extension for Claude Desktop, on the home page: address and public certificate of this box, never the token.
+claude_desktop() {
+  local out="$INSTALL_DIR/home/hearthold.mcpb" crt="$INSTALL_DIR/home/hearthold-box-root.crt"
+  [ -z "$DOMAIN" ] || crt=/dev/null
+  if [ -r "$crt" ] && compose run --rm --no-deps -T -e BOX_HEARTHOLD_URL="$URL_HEARTHOLD" -e BOX_LANG="$BOX_LANG" hearthold box-wire claude-desktop < "$crt" > "$out.new" && [ -s "$out.new" ]; then
+    chmod 644 "$out.new"; mv -- "$out.new" "$out"
+  else
+    rm -f -- "$out.new" "$out"; warn "the extension for Claude Desktop could not be prepared: docs/clients.md tells how to do without it"
+  fi
+  render_home
 }
 
 # ---------------------------------------------------------------- 5. start and wire
@@ -803,6 +816,7 @@ wire() {
     for _ in $(seq 1 30); do [ -s "$crt" ] && break; sleep 1; done
     if [ -s "$crt" ]; then install -m 644 "$crt" "$INSTALL_DIR/home/hearthold-box-root.crt"; else warn "Caddy's root certificate not found yet: re-run install.sh"; fi
   fi
+  claude_desktop
   compose run --rm --no-deps -T hearthold check --config /config/hearthold.json | sed -n '1,3p;/WARNING/p'
 }
 

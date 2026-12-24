@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 
 export class ZipWriter {
-  /** The file must not exist: nothing is ever overwritten. Readable by its owner only. */
+  /** The file must not exist: nothing is ever overwritten. Readable by its owner only. `null`: in memory, end() returns it. */
   constructor(file, now = new Date()) {
-    this.fd = fs.openSync(file, 'wx', 0o600);
+    this.fd = file === null ? null : fs.openSync(file, 'wx', 0o600);
+    this.parts = file === null ? [] : null;
     this.at = 0;
     this.central = [];
     this.time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
@@ -13,7 +14,8 @@ export class ZipWriter {
   }
 
   write(buf) {
-    for (let o = 0; o < buf.length;) o += fs.writeSync(this.fd, buf, o);
+    if (this.parts) this.parts.push(buf);
+    else for (let o = 0; o < buf.length;) o += fs.writeSync(this.fd, buf, o);
     this.at += buf.length;
   }
 
@@ -47,6 +49,7 @@ export class ZipWriter {
     e.writeUInt32LE(start, 16);
     this.write(e);
     this.close();
+    return this.parts && Buffer.concat(this.parts);
   }
 
   close() {

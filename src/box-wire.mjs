@@ -1,6 +1,7 @@
 // Internal command used by the box installer (box/install.sh), not by people: `hearthold box-wire <app>`.
 // It prepares an application the box has just installed, through its API, so that `hearthold init --yes` finds
 // something sensible. Secrets are read from files (never from arguments, which `ps` shows) and never printed.
+import { claudeDesktopExtension } from './claude-desktop.mjs';
 import { calendarProfile } from './apple.mjs';
 import fs from 'node:fs';
 import dns from 'node:dns/promises';
@@ -308,6 +309,8 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
       return wireAdguard({ url: env.BOX_ADGUARD_URL || 'http://adguard:80', user: env.BOX_ADGUARD_USER, passwordFile: env.BOX_ADGUARD_PASSWORD_FILE, fetchImpl, log });
     case 'iphone-calendars': // the password comes on standard input
       return process.stdout.write(calendarProfile({ url: env.BOX_CALENDARS_URL, user: env.BOX_CALENDARS_USER, password: fs.readFileSync(0, 'utf8').trim() }));
+    case 'claude-desktop': // the certificate comes on standard input, empty with a domain
+      return process.stdout.write(claudeDesktopExtension({ url: env.BOX_HEARTHOLD_URL, certificate: fs.readFileSync(0, 'utf8').trim(), lang: env.BOX_LANG }));
     case 'remote':
       return process.stdout.write(remoteSteps(JSON.parse(fs.readFileSync(0, 'utf8')), env.BOX_IP));
     case 'vault-invite':

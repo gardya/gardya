@@ -28,6 +28,19 @@ curl -fsS "${CA[@]}" "https://$IP/" | grep -q 'Paperless' || fail "home page"
 curl -fsS "${CA[@]}" -o /dev/null "https://$IP/hearthold-box-root.crt" || fail "root certificate on the home page"
 ok "home page and certificate"
 
+if [ "$IMAGE" != release ]; then  # the image pinned until the next release does not do it yet
+  # The extension for Claude Desktop, as downloaded: its bridge reaches this box with the box's certificate and the token.
+  EXT=$(mktemp -d); curl -fsS "${CA[@]}" -o "$EXT/h.mcpb" "https://$IP/hearthold.mcpb" || fail "Claude Desktop extension on the home page"
+  python3 -m zipfile -e "$EXT/h.mcpb" "$EXT/x"
+  grep -rqF -- "$(cat "$BOX/secrets/hearthold_token")" "$EXT/x" && fail "the Claude Desktop extension holds the token"
+  chmod -R a+rX "$EXT"
+  printf '%s' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | docker run --rm -i --network host -v "$EXT/x:/x:ro" --entrypoint node \
+    -e HEARTHOLD_TOKEN="$(cat "$BOX/secrets/hearthold_token")" "$IMAGE" /x/server/index.js \
+    | grep -q search_documents || fail "Claude Desktop extension: no answer from the box"
+  rm -rf -- "$EXT"
+  ok "Claude Desktop extension: reaches the box, without the token inside"
+fi
+
 # Paperless: the read-only account reads, and cannot write.
 RO=$(cat "$BOX/secrets/paperless_chat_ro")
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "Authorization: Token $RO" "https://$IP:8443/api/documents/")
