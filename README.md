@@ -17,7 +17,7 @@ On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Ret
 
 > ⚠️ **Version alpha.** Le code vient d'un service utilisé au quotidien dans un homelab depuis novembre 2026, mais l'interface et la configuration peuvent encore changer. Retours bienvenus.
 
-<p align="center"><img src="docs/img/accueil.png" width="300" alt="L'écran du foyer sur un téléphone : rendez-vous de la semaine, choses à faire, échéances, budget du mois (foyer fictif)"></p>
+<p align="center"><img src="docs/img/accueil.png" width="300" alt="L'écran du foyer sur un téléphone : rendez-vous de la semaine, choses à faire, échéances (foyer fictif)"></p>
 
 ## Par où commencer
 

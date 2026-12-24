@@ -17,7 +17,7 @@ Then ask: *"When does my home insurance renew?"*, *"Find my last property tax no
 
 > ⚠️ **Alpha.** Extracted from a service in daily use in a homelab since November 2026; interfaces and configuration may still change. Feedback welcome.
 
-<p align="center"><img src="docs/img/accueil.en.png" width="300" alt="The household's screen on a phone: appointments of the week, things to do, deadlines, budget of the month (invented household)"></p>
+<p align="center"><img src="docs/img/accueil.en.png" width="300" alt="The household's screen on a phone: appointments of the week, things to do, deadlines (invented household)"></p>
 
 ## Where to start
 
