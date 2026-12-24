@@ -252,12 +252,19 @@ EOT
 }
 # The photos of the objects, for « inventaire » alone: a key of Immich that can open them, made for the time of the command and
 # written nowhere. Without it, the inventory comes without photos.
-INVENTORY_KEY=""
+INVENTORY_KEY="" INVENTORY_OPEN=0 NO_PHOTOS=0
 immich_inventory() { # immich-inventory | immich-inventory-done
   compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -e BOX_IMMICH_USER="$CAL_USER" -e BOX_IMMICH_PASSWORD_FILE=/run/box/pw \
     -v "$BOX_DIR/secrets/immich_password:/run/box/pw:ro" hearthold box-wire "$1" </dev/null
 }
-inventory_done() { [ -z "$INVENTORY_KEY" ] || { INVENTORY_KEY=""; immich_inventory immich-inventory-done >/dev/null || true; }; }
+inventory_done() { # also when the command was stopped while the key was being made
+  [ "$INVENTORY_OPEN" = 1 ] || return 0
+  INVENTORY_KEY="" INVENTORY_OPEN=0
+  trap '' INT
+  immich_inventory immich-inventory-done >/dev/null 2>&1 || say 'the key of the photos could not be removed from Immich: the next inventory removes it' >&2
+  trap 'exit 130' INT
+}
+no_photos() { [ "$NO_PHOTOS" = 0 ] || say '\nWARNING: this inventory has NO photos, Immich does not let the box in or does not answer (sudo box check).' >&2; }
 # The papers of a file, from Paperless to the computer of the person: made in memory, offered on a page of the box, never on its disk.
 dossier() {
   local name="" recipient="" zip=0 dry=0 private=0 yes=0 a args=() file size
@@ -290,11 +297,13 @@ dossier() {
   if [ "$name" = inventaire ] && [[ " $APPS " == *" immich "* ]]; then
     [ "$(id -u)" = 0 ] || { say 'run it as root: sudo box dossier inventaire' >&2; exit 1; }
     trap inventory_done EXIT; trap 'exit 130' INT TERM HUP
+    INVENTORY_OPEN=1
     INVENTORY_KEY=$(immich_inventory immich-inventory) || INVENTORY_KEY=""
+    [ -n "$INVENTORY_KEY" ] || INVENTORY_OPEN=0 NO_PHOTOS=1
     [ -z "$INVENTORY_KEY" ] || cmd=(exec -T -e HEARTHOLD_IMMICH_INVENTORY_KEY_FILE=/dev/stdin "${cmd[@]:2}")
   fi
   ask_papers() { printf '%s' "$INVENTORY_KEY" | compose "${cmd[@]}" "$@"; }   # the key by the standard input: no list of processes shows it
-  if [ "$dry" = 1 ]; then ask_papers --dry-run || exit 1; return 0; fi
+  if [ "$dry" = 1 ]; then ask_papers --dry-run || exit 1; no_photos; return 0; fi
   check_address
   if [ "$private" = 1 ]; then
     if [ "$yes" = 0 ]; then
@@ -319,6 +328,7 @@ dossier() {
   inventory_done
   size=$(compose exec -T caddy stat -c %s "$dir/$file" </dev/null) || exit 1
   [ "$size" -gt 0 ] || exit 1   # nothing to put in it: the list above says so
+  no_photos
   dossier_page "$file" "$size" | brief index.html || exit 1
   brief_until 300
   printf '\n'

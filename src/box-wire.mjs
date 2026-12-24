@@ -165,7 +165,7 @@ export async function wireImmichInventory({ url, user, passwordFile, album = 'In
   const api = url.replace(/\/+$/, '') + '/api';
   const call = async (method, path, { body, token } = {}) => {
     const r = await fetchImpl(api + path, { method, redirect: 'error', body: body && JSON.stringify(body), signal: AbortSignal.timeout(30_000),
-      headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) } });
+      headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) } }).catch(() => { throw new Error(tr('Immich does not answer')); });
     return { status: r.status, ok: r.ok, body: await r.json().catch(() => ({})) };
   };
   const must = (r, what) => { if (!r.ok) throw new Error(tr('Immich: %s (HTTP %s)', what, r.status)); return r.body; };
