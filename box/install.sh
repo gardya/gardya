@@ -474,6 +474,7 @@ BOX_NAME=$NAME
 BOX_LISTEN=$([ -z "$NAME" ] || echo 0.0.0.0)
 BOX_PUBLIC=$PUBLIC
 PAPERLESS_URL=$URL_PAPERLESS
+PAPERLESS_TRUSTED_ORIGINS=$(if [ -n "$NAME" ]; then printf 'https://%s:%s' "$BOX_IP" "$(app_field paperless 2)"; else printf '%s' "$URL_PAPERLESS"; fi)
 PAPERLESS_ALLOWED_HOSTS=$(printf '%s' "$URL_PAPERLESS" | sed -E 's#^https?://([^:/]+).*#\1#')$([ -z "$NAME" ] || printf ',%s' "$BOX_IP"),paperless,localhost
 PAPERLESS_OCR_TASKS=$(ocr_tasks "$(nproc)" "$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)")
 PAPERLESS_OCR_LANGUAGE=$([ "$BOX_LANG" = fr ] && echo fra+eng || echo eng)
