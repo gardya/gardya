@@ -31,7 +31,8 @@ curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/ge
 sudo bash get.sh
 ```
 
-This small script installs the **latest published version**. A `git clone` of the repository would give the work in progress,
+This small script installs the **latest published version**, after checking its signature (with a tool of 150 MB, downloaded
+for that and removed afterwards). A `git clone` of the repository would give the work in progress,
 not tested yet: for development only.
 
 The installer checks the machine before touching anything, then:

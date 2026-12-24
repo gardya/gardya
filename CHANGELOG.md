@@ -19,7 +19,7 @@ La box parle français, le foyer arrive sur les téléphones, Claude Desktop se 
 
 **Installer et utiliser la box**
 - Un guide « Avant de commencer », d'un vieux PC à une machine prête, sans rien savoir de Linux ([français](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/avant-de-commencer.md), [anglais](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/avant-de-commencer.en.md)). Toute la documentation existe aussi en anglais, en commençant par [la box](https://github.com/hearthold-app/hearthold/blob/v0.10.0-alpha.1/docs/box.en.md).
-- Une commande installe la dernière version publiée (`box/get.sh`). Elle vérifie la signature de l'archive si Docker est déjà là ; sinon, l'archive vient de GitHub en HTTPS, et `box update` vérifiera toujours les suivantes. La fin de l'installation dit quoi faire, dans l'ordre.
+- Une commande installe la dernière version publiée (`box/get.sh`). Elle vérifie d'abord la signature de l'archive, même sur une machine neuve, et n'installe rien si elle n'est pas valable. La fin de l'installation dit quoi faire, dans l'ordre.
 - L'installation, les commandes `box`, la page d'accueil et les alertes parlent français ou anglais, selon la langue du système. Pour en changer : `sudo box setup --lang fr` ou `--lang en`.
 - La page d'accueil de la box commence par les premiers pas, dans l'ordre : certificat, mots de passe, premier papier, téléphone, adresse à réserver, sauvegarde. Un bouton les replie quand c'est fait.
 - `sudo box secrets share` montre les mots de passe sur une page de la box pendant 5 minutes, pour les copier sans les recopier à la main.
