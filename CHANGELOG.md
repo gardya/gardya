@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Modifié
+- Box : image Hearthold 0.8.0-alpha.1 figée dans `box/versions.lock` (`box pair` fonctionne avec l'image publiée).
+
 ## [0.8.0-alpha.1] - 2026-12-24
 
 La box se règle sur un téléphone par QR code, crée le compte Wallos elle-même et signale quand son adresse a changé.
