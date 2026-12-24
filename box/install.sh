@@ -453,6 +453,9 @@ EOF
   render_home
 
   # Blocks of the Hearthold configuration that only the box knows; merged by « hearthold init --extra ».
+  # written.json: these blocks as last merged into the configuration, so that addresses written by the box follow a new one
+  # and those changed by hand stay. Made here from the last extra.json, then kept up to date by « box-wire config ».
+  if [ -s "$INSTALL_DIR/hearthold/extra.json" ] && [ ! -e "$INSTALL_DIR/hearthold/written.json" ]; then cp -p "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/hearthold/written.json"; fi
   render_extra > "$INSTALL_DIR/hearthold/extra.json"
   render_radicale
   chmod 644 "$INSTALL_DIR/compose.yaml" "$INSTALL_DIR/.env" "$INSTALL_DIR/state.env" "$INSTALL_DIR/caddy/Caddyfile" "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/lib/"*
@@ -649,9 +652,9 @@ wire() {
   wire_others
   render_extra > "$INSTALL_DIR/hearthold/extra.json"   # again: the Immich key is known now
   if [ -s "$INSTALL_DIR/hearthold/config/hearthold.json" ]; then
-    # Kept as it is; only the blocks of applications installed since are added.
+    # Kept as it is; only the blocks of applications installed since are added, and the addresses of the box follow it.
     compose run --rm --no-deps -T -v "$INSTALL_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
-      hearthold box-wire config
+      -e BOX_WRITTEN=/out/written.json hearthold box-wire config
   else
     compose run --rm --no-deps -T -v "$INSTALL_DIR/hearthold:/out" hearthold \
       init --yes --paperless-url http://paperless:8000 --out /out --extra /out/extra.json --no-env

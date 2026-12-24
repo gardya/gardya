@@ -13,6 +13,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ### Corrigé
 - Box : après une mise à jour coupée, `box update` refuse de remettre en ordre une box dont le disque de données n'est pas monté (elle repartait vide).
 - Box : une machine de 3 Go n'est plus signalée comme trop petite (elle annonce un peu moins de 3 Go utilisables).
+- Box : quand l'adresse ou le domaine de la box change, les liens donnés par l'assistant suivent ; une adresse changée à la main dans `hearthold.json` est gardée.
 - Box : seuls les ports des applications choisies sont exigés et ouverts (80 et 443 seulement avec un domaine).
 - Box : si `install.sh` échoue avant d'avoir appliqué les nouveaux réglages, il dit que la box tourne encore avec les anciens.
 
