@@ -171,7 +171,7 @@ uninstall() {
     rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
-    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/alerts.state"
+    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/alerts.state" "$BOX_DIR/stopped"
     rmdir -- "$BOX_DIR" 2>/dev/null || echo "kept $BOX_DIR: it holds other files"
     echo "box and data deleted"
   else
@@ -183,8 +183,8 @@ uninstall() {
 
 case "${1:-}" in
   status) status ;;
-  up) not_updating; check_address; compose up -d --wait ;;
-  down) not_updating; warn_dns; compose down ;;
+  up) not_updating; check_address; rm -f -- "$BOX_DIR/stopped"; compose up -d --wait ;;
+  down) not_updating; warn_dns; compose down; touch "$BOX_DIR/stopped" ;;    # wanted: nothing to tell about
   logs) shift; compose logs --tail 100 "$@" ;;
   secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
   pair) pair ;;

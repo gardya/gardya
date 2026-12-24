@@ -172,10 +172,14 @@ box alerts watch; [ "$(messages)" = 1 ] || fail "told at once, before it lasts"
 box alerts watch; box alerts watch
 [ "$(messages)" = 2 ] || fail "a problem that lasts: $(messages) messages instead of 2"
 grep -q 'wallos does not work' "$MSG" || fail "the message does not name the application"
+box down >"$OUT" 2>&1 || fail "box down"
+box check >"$OUT" 2>&1 || fail "box check complains about a box stopped on purpose"
 box up >"$OUT" 2>&1 || fail "box up"
 box alerts watch; box alerts watch
 [ "$(messages)" = 3 ] || fail "all is well again: $(messages) messages instead of 3"
 tail -n 1 "$MSG" | grep -q 'All is well again' || fail "all is well again: not told"
+mv "$BOX/compose.yaml" "$OUT.yaml"; echo '{' > "$BOX/compose.yaml"; box check >"$OUT" 2>&1 && fail "box check: all is well with settings that cannot be read"
+mv "$OUT.yaml" "$BOX/compose.yaml"; grep -q 'settings of the box cannot be read' "$OUT" || fail "unreadable settings: unexpected message"
 box alerts off >/dev/null
 [ ! -e /etc/systemd/system/hearthold-box-alerts.timer ] || fail "alerts off: the timer is still there"
 kill "$LISTENER"
