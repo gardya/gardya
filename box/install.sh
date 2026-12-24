@@ -465,6 +465,7 @@ EOF
     cat > "$INSTALL_DIR/caddy/Caddyfile" <<EOF
 # Written by install.sh. Certificates from Let's Encrypt: the names must point to this box and port 80 be reachable
 # (it only serves the certificate challenge and the redirect to HTTPS).
+$(test_authority)
 $(local_only_snippet)
 $DOMAIN {
 $(local_only_import)
@@ -511,6 +512,9 @@ EOF
   chmod 755 "$INSTALL_DIR" "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
   say "in $INSTALL_DIR"
 }
+
+# Tests only (box/test/e2e-domain.sh): certificates from a test server instead of Let's Encrypt.
+test_authority() { [ -z "${BOX_ACME_CA:-}" ] || printf '{\n\tacme_ca %s\n\tacme_ca_root /data/acme-root.pem\n}\n' "$BOX_ACME_CA"; }
 
 # One Caddy site per application installed.
 app_sites() {
