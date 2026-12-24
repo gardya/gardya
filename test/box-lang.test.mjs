@@ -59,3 +59,11 @@ test('a French warning of the installation is still told after an update', () =>
   assert.match('ATTENTION : x', new RegExp(pattern)); assert.match('WARNING: x', new RegExp(pattern));
   assert.match(read('lib/fr.sh'), /^FR\['WARNING: '\]='ATTENTION : '$/m);
 });
+
+test('get.sh, alone when it runs: each text in both languages, with the same values', () => {
+  const src = read('get.sh').replace(/ \\\n\s*/g, ' ').split('\n').filter((l) => !/^(#|say\(\)|die\(\))/.test(l)).join('\n');
+  const calls = [...src.matchAll(/(?:^|[;&|{( ])(?:say|die) (?=['"$])/gm)], pairs = [...src.matchAll(/(?:^|[;&|{( ])(?:say|die) '([^']*)' '([^']*)'/gm)];
+  assert.ok(pairs.length >= 12); assert.equal(pairs.length, calls.length, 'two texts without any variable at each message');
+  for (const [, en, fr] of pairs) { assert.equal(values(en), values(fr), en); assert.notEqual(en, fr); }
+  assert.doesNotMatch(src, /\becho "|printf '[^'%]*[A-Z][a-z]+ [a-z]/, 'a text printed directly');
+});

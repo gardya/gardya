@@ -99,7 +99,7 @@ check_address() {
 }
 
 status() {
-  printf '%-22s %-10s %-34s %s\n' SERVICE STATE ADDRESS VERSION
+  say 'SERVICE                STATE      ADDRESS                            VERSION'
   compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.Image}}' | sort | while IFS='|' read -r svc state health image; do
     local ref=${image%@*} tag; tag=${ref##*:}
     printf '%-22s %-10s %-34s %s\n' "$svc" "${health:-$state}" "$(url_of "$svc")" "$tag"
