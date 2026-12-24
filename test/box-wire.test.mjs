@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { wirePaperless, wireRadicale, wireActual, wireImmich, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
+import { wirePaperless, wireRadicale, wireActual, inviteToVault, wireImmich, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
 import { classifyType, deepMerge, runInit } from '../src/init.mjs';
 import { Readable, Writable } from 'node:stream';
 
@@ -180,5 +180,32 @@ test('Immich: household account, then a key that can only read assets; nothing i
   assert.equal(await wireImmich(args), null, 'password changed: left alone');
   assert.match(logs.at(-1), /WARNING/);
   assert.ok(!logs.join().includes('pw-immich') && !logs.join().includes('kkkk'), 'no secret in the logs');
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('Vaultwarden: « box invite » opens sign-up for one address, and says why when it cannot', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bxv-')), token = path.join(d, 'token');
+  fs.writeFileSync(token, 'vault-token\n');
+  const invited = [];
+  const answer = (status, cookie) => ({ ok: status < 300, status, headers: { get: (h) => (h === 'set-cookie' && cookie) || null } });
+  let limited = false;
+  const fetchImpl = async (url, { body, headers = {} } = {}) => {
+    const p = new URL(url).pathname;
+    if (p === '/alive') return answer(200);
+    if (p === '/admin') return limited ? answer(429) : body === 'token=vault-token' ? answer(303, 'VW_ADMIN=jwt; HttpOnly; Path=/admin') : answer(401);
+    if (headers.Cookie !== 'VW_ADMIN=jwt') return answer(401);
+    const { email } = JSON.parse(body);
+    if (invited.includes(email)) return answer(409);
+    invited.push(email); return answer(200);
+  };
+  const logs = [], args = { url: 'http://vaultwarden:80', email: ' Lea@Example.org ', tokenFile: token, fetchImpl, log: (m) => logs.push(m), wait: { sleep: async () => {} } };
+  await inviteToVault(args);
+  assert.deepEqual(invited, ['lea@example.org']);
+  await assert.rejects(inviteToVault(args), /already invited, or already has an account/);
+  for (const email of ['', 'lea', 'lea@home', 'a b@example.org']) await assert.rejects(inviteToVault({ ...args, email }), /e-mail address is expected/);
+  limited = true; await assert.rejects(inviteToVault(args), /too many invitations/); limited = false;
+  fs.writeFileSync(token, 'other\n');
+  await assert.rejects(inviteToVault(args), /refused the administration token/);
+  assert.ok(!logs.join().includes('vault-token'), 'no secret in the logs');
   fs.rmSync(d, { recursive: true, force: true });
 });

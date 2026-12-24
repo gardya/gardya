@@ -22,13 +22,13 @@ function dryRun(...args) {
 test('dry run: every file of the box, images pinned by digest, no secret outside secrets/', { skip }, () => {
   const { dir, read } = dryRun();
   const env = read('.env');
-  for (const name of ['CADDY', 'POSTGRES', 'REDIS', 'PAPERLESS', 'TIKA', 'GOTENBERG', 'RADICALE', 'ACTUAL', 'WALLOS', 'IMMICH', 'IMMICHML', 'IMMICHDB', 'VALKEY', 'HEARTHOLD']) assert.match(env, new RegExp(`^IMG_${name}=\\S+@sha256:[0-9a-f]{64}$`, 'm'), name);
+  for (const name of ['CADDY', 'POSTGRES', 'REDIS', 'PAPERLESS', 'TIKA', 'GOTENBERG', 'RADICALE', 'ACTUAL', 'WALLOS', 'VAULTWARDEN', 'IMMICH', 'IMMICHML', 'IMMICHDB', 'VALKEY', 'HEARTHOLD']) assert.match(env, new RegExp(`^IMG_${name}=\\S+@sha256:[0-9a-f]{64}$`, 'm'), name);
   assert.match(env, /^PAPERLESS_URL=https:\/\/192\.168\.1\.10:8443$/m);
   assert.match(env, /^PAPERLESS_OCR_LANGUAGE=fra\+eng$/m);
   assert.match(env, /^PAPERLESS_ALLOWED_HOSTS=192\.168\.1\.10,paperless,localhost$/m);
   const secrets = fs.readdirSync(path.join(dir, 'secrets'));
-  assert.deepEqual(secrets.sort(), ['actual_password', 'hearthold_token', 'immich_api_key', 'immich_db_password', 'immich_password', 'paperless_admin_password', 'paperless_chat_ro', 'paperless_db_password', 'paperless_secret_key', 'radicale_family_password', 'radicale_hearthold_password']);
-  assert.match(env, /^COMPOSE_PROFILES=paperless,radicale,actual,wallos,immich$/m);
+  assert.deepEqual(secrets.sort(), ['actual_password', 'hearthold_token', 'immich_api_key', 'immich_db_password', 'immich_password', 'paperless_admin_password', 'paperless_chat_ro', 'paperless_db_password', 'paperless_secret_key', 'radicale_family_password', 'radicale_hearthold_password', 'vaultwarden_admin_token']);
+  assert.match(env, /^COMPOSE_PROFILES=paperless,radicale,actual,wallos,vaultwarden,immich$/m);
   const values = secrets.map((s) => read(`secrets/${s}`)).filter(Boolean);
   assert.ok(values.every((v) => v.length >= 24), 'long random secrets');
   for (const f of ['.env', 'state.env', 'caddy/Caddyfile', 'home/index.html', 'hearthold/extra.json', 'compose.yaml']) for (const v of values) assert.ok(!read(f).includes(v), `no secret in ${f}`);
@@ -37,12 +37,15 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(caddy, /^\(local_only\) \{\n\t@outside not remote_ip private_ranges\n\tabort @outside\n\}/m);
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8443 \{\n\timport local_only\n\ttls internal\n\treverse_proxy paperless:8000/);
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8444 \{\n\timport local_only\n\ttls internal\n\treverse_proxy hearthold:8765/);
-  assert.equal(caddy.match(/import local_only/g).length, 7, 'every site is local only');
+  assert.equal(caddy.match(/import local_only/g).length, 8, 'every site is local only');
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8445 \{\n\timport local_only\n\ttls internal\n\treverse_proxy radicale:5232/);
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8446 \{[^}]*reverse_proxy actual:5006/);
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8447 \{[^}]*reverse_proxy wallos:80/);
+  assert.match(caddy, /https:\/\/192\.168\.1\.10:8449 \{[^}]*@admin path \/admin \/admin\/\*\n\trespond @admin 404\n\treverse_proxy vaultwarden:80/);
+  assert.equal(caddy.match(/@admin path/g).length, 1, 'only for Vaultwarden');
+  assert.match(env, /^URL_VAULTWARDEN=https:\/\/192\.168\.1\.10:8449$/m);
   const extra = JSON.parse(read('hearthold/extra.json'));
-  assert.deepEqual(Object.keys(extra), ['paperless', 'caldav', 'actual', 'wallos', 'immich']);
+  assert.deepEqual(Object.keys(extra), ['paperless', 'caldav', 'actual', 'wallos', 'immich'], 'passwords are never linked to Hearthold');
   assert.equal(extra.caldav.url, 'http://radicale:5232/famille/');
   assert.equal(extra.caldav.username, 'hearthold');
   assert.equal(extra.caldav.write, false);
@@ -70,7 +73,7 @@ test('dry run again: secrets kept; with a domain: Let\'s Encrypt names, no certi
   assert.equal(first.read('secrets/hearthold_token'), token, 'same secret on a re-run');
   const caddy = first.read('caddy/Caddyfile');
   assert.match(caddy, /^paperless\.maison\.example\.org \{\n\timport local_only\n/m);
-  assert.equal(caddy.match(/import local_only/g).length, 7, 'local network only, even with a domain');
+  assert.equal(caddy.match(/import local_only/g).length, 8, 'local network only, even with a domain');
   assert.match(caddy, /^cal\.maison\.example\.org \{\n\timport local_only\n\treverse_proxy radicale:5232/m);
   assert.doesNotMatch(caddy, /tls internal/);
   assert.doesNotMatch(first.read('home/index.html'), /hearthold-box-root\.crt/);
@@ -121,7 +124,7 @@ test('--apps: only the chosen applications, Paperless always', { skip }, () => {
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless,actual$/m);
   assert.deepEqual(Object.keys(JSON.parse(read('hearthold/extra.json'))), ['paperless', 'actual']);
-  assert.doesNotMatch(read('caddy/Caddyfile'), /radicale|wallos|immich/);
+  assert.doesNotMatch(read('caddy/Caddyfile'), /radicale|wallos|immich|vaultwarden/);
   assert.doesNotMatch(read('home/index.html'), /Calendars|Subscriptions|Photos/);
   r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', '--apps', 'none'], { encoding: 'utf8' });
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless$/m);
@@ -134,7 +137,7 @@ test('--apps: only the chosen applications, Paperless always', { skip }, () => {
 test('ports: only those of the applications chosen, only 80 and 443 with a domain', { skip }, () => {
   const ports = (...a) => { const { dir, read } = dryRun(...a); const c = read('compose.yaml'); fs.rmSync(dir, { recursive: true, force: true });
     assert.match(c, /\n {4}volumes:\n {6}- \.\/caddy\/Caddyfile/, 'the rest of the file is kept'); return [...c.matchAll(/"\$\{BOX_BIND:-\$\{BOX_IP\}\}:(\d+):\1"/g)].map((m) => +m[1]); };
-  assert.deepEqual(ports(), [80, 443, 8443, 8444, 8445, 8446, 8447, 8448]);
+  assert.deepEqual(ports(), [80, 443, 8443, 8444, 8445, 8446, 8447, 8448, 8449]);
   assert.deepEqual(ports('--apps', 'actual'), [80, 443, 8443, 8444, 8446]);
   assert.deepEqual(ports('--domain', 'maison.example.org'), [80, 443]);
 });

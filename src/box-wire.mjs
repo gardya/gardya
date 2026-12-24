@@ -140,6 +140,27 @@ export async function wireImmich({ url, user, passwordFile, haveKey, fetchImpl =
   return key;
 }
 
+/**
+ * Vaultwarden: allow one address to open an account while sign-up stays closed (« box invite »). Without a mail server,
+ * nothing is sent: the invitation is only written in its database.
+ */
+export async function inviteToVault({ url, email, tokenFile, fetchImpl = fetch, log = () => {}, wait = {} }) {
+  const address = String(email || '').trim().toLowerCase();
+  if (!/^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/.test(address)) throw new Error('an e-mail address is expected, e.g. you@example.org');
+  const base = url.replace(/\/+$/, '');
+  await waitFor(base + '/alive', { fetchImpl, ...wait });
+  const login = await fetchImpl(base + '/admin', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token: readSecret(tokenFile, 'Vaultwarden administration token') }).toString() });
+  const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+  if (login.status === 429) throw new Error('Vaultwarden: too many invitations in a row, try again in 5 minutes');
+  if (!cookie) throw new Error(`Vaultwarden refused the administration token of the box (HTTP ${login.status})`);
+  const r = await fetchImpl(base + '/admin/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ email: address }) });
+  if (r.status === 409) throw new Error(`${address} is already invited, or already has an account`);
+  if (!r.ok) throw new Error(`Vaultwarden did not accept the invitation (HTTP ${r.status})`);
+  log(`vaultwarden: ${address} invited`);
+  return { invited: address };
+}
+
 /** Add to an existing Hearthold configuration the blocks of applications installed since; nothing else changes. */
 export function mergeMissing({ configFile, extraFile, log = () => {} }) {
   const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
@@ -166,6 +187,8 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
       if (key) process.stdout.write(`HEARTHOLD_BOX_IMMICH_KEY ${key}\n`); // read by install.sh, never shown
       return key;
     }
+    case 'vault-invite':
+      return inviteToVault({ url: env.BOX_VAULTWARDEN_URL || 'http://vaultwarden:80', email: env.BOX_VAULT_EMAIL, tokenFile: env.BOX_VAULT_TOKEN_FILE, fetchImpl, log });
     case 'config':
       return mergeMissing({ configFile: env.BOX_CONFIG, extraFile: env.BOX_EXTRA, log });
     default:

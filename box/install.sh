@@ -20,7 +20,7 @@ YES=0
 DRY=0
 INSTALL_DOCKER=ask
 HEARTHOLD_IMAGE=""
-OPTIONAL_APPS="radicale actual wallos immich"
+OPTIONAL_APPS="radicale actual wallos vaultwarden immich"
 APPS="paperless $OPTIONAL_APPS"   # Paperless is always there; --apps chooses among the others
 HEARTHOLD_UID=1000        # user « node » of the Hearthold image
 RADICALE_UID=2999         # user « radicale » of the Radicale image
@@ -30,7 +30,8 @@ hearthold 8444 hearthold hearthold:8765
 radicale 8445 cal radicale:5232
 actual 8446 budget actual:5006
 wallos 8447 subs wallos:80
-immich 8448 photos immich:2283"
+immich 8448 photos immich:2283
+vaultwarden 8449 vault vaultwarden:80"
 
 usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; cat <<'EOF'
 Options:
@@ -40,7 +41,7 @@ Options:
   --local                back to the local network only, after --public
   --public               also answer outside the local network (default: local network only, even with a domain)
   --lang fr|en           language of the starter document types (default: from the system locale)
-  --apps LIST            applications besides Paperless, among radicale,actual,wallos,immich (default: all, immich on 8 GB machines only; « none » for none)
+  --apps LIST            applications besides Paperless, among radicale,actual,wallos,vaultwarden,immich (default: all, immich on 8 GB machines only; « none » for none)
   --no-install-docker    never install Docker (stop if it is missing)
   --dry-run              write the files only (no root, no Docker); with --install-dir and --ip
   --install-dir DIR      where the box files go (default /opt/hearthold-box)
@@ -80,7 +81,7 @@ choose_apps() {
   APPS=paperless
   local a
   for a in $(printf '%s' "$APPS_OPT" | tr ',' ' '); do
-    case "$a" in none|paperless) ;; radicale|actual|wallos|immich) APPS="$APPS $a" ;; *) die "--apps: unknown application « $a » (radicale, actual, wallos, immich)" ;; esac
+    case "$a" in none|paperless) ;; radicale|actual|wallos|vaultwarden|immich) APPS="$APPS $a" ;; *) die "--apps: unknown application « $a » (radicale, actual, wallos, vaultwarden, immich)" ;; esac
   done
 }
 absolute_dir() { case "$1" in /*) [ "$1" != / ] ;; *) return 1 ;; esac; }
@@ -117,7 +118,7 @@ check_host() {
   local ram_mb need=3072
   ram_mb=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)
   [ "$ram_mb" -ge 1800 ] || die "${ram_mb} MB of memory: 2 GB at least, 3 GB with Paperless"
-  [ "$ram_mb" -ge "$need" ] || warn "${ram_mb} MB of memory, ${need} MB advised with Paperless: it will be slow"
+  [ "$ram_mb" -ge $((need - 300)) ] || warn "${ram_mb} MB of memory, ${need} MB advised with Paperless: it will be slow"
   say "memory: ${ram_mb} MB"
   check_immich "$ram_mb"
 
@@ -315,7 +316,7 @@ settings() {
   choose_apps
   if [ -n "$DOMAIN" ]; then URL_HOME="https://$DOMAIN"; else URL_HOME="https://$BOX_IP"; fi
   URL_PAPERLESS=$(app_url paperless); URL_HEARTHOLD="$(app_url hearthold)/mcp"
-  URL_RADICALE=$(app_url radicale); URL_ACTUAL=$(app_url actual); URL_WALLOS=$(app_url wallos); URL_IMMICH=$(app_url immich)
+  URL_RADICALE=$(app_url radicale); URL_ACTUAL=$(app_url actual); URL_WALLOS=$(app_url wallos); URL_IMMICH=$(app_url immich); URL_VAULTWARDEN=$(app_url vaultwarden)
   if [ -z "$CAL_USER" ]; then if [ "$BOX_LANG" = fr ]; then CAL_USER=famille; else CAL_USER=family; fi; fi
   while read -r name image _; do
     case "$name" in ''|'#'*) continue ;; esac
@@ -346,6 +347,7 @@ secrets() {
   gen_secret radicale_family_password 18
   gen_secret radicale_hearthold_password
   gen_secret actual_password 18
+  gen_secret vaultwarden_admin_token
   gen_secret immich_db_password
   gen_secret immich_password 18
   local f
@@ -393,7 +395,9 @@ IMG_GOTENBERG=$IMG_GOTENBERG
 IMG_RADICALE=$IMG_RADICALE
 IMG_ACTUAL=$IMG_ACTUAL
 IMG_WALLOS=$IMG_WALLOS
+IMG_VAULTWARDEN=$IMG_VAULTWARDEN
 IMG_IMMICH=$IMG_IMMICH
+URL_VAULTWARDEN=$URL_VAULTWARDEN
 IMG_IMMICHML=$IMG_IMMICHML
 IMG_IMMICHDB=$IMG_IMMICHDB
 IMG_VALKEY=$IMG_VALKEY
@@ -411,6 +415,7 @@ URL_RADICALE=$URL_RADICALE
 URL_ACTUAL=$URL_ACTUAL
 URL_WALLOS=$URL_WALLOS
 URL_IMMICH=$URL_IMMICH
+URL_VAULTWARDEN=$URL_VAULTWARDEN
 CAL_USER=$CAL_USER
 INSTALLED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 EOF
@@ -464,6 +469,7 @@ app_sites() {
     if [ -n "$DOMAIN" ]; then printf '%s.%s {\n' "$sub" "$DOMAIN"; else printf 'https://%s:%s {\n' "$BOX_IP" "$port"; fi
     local_only_import; [ "$PUBLIC" = 1 ] || printf '\n'
     [ -z "$DOMAIN" ] && printf '\ttls internal\n'
+    [ "$name" = vaultwarden ] && printf '\t@admin path /admin /admin/*\n\trespond @admin 404\n'
     printf '\treverse_proxy %s\n}\n' "$upstream"
   done <<< "$APP_TABLE"
 }
@@ -559,6 +565,7 @@ a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}</style></head>
 $(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
 $(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: box secrets show budget</small></a>' "$URL_ACTUAL")
 $(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: box secrets show subscriptions</small></a>' "$URL_WALLOS")
+$(enabled vaultwarden && printf '<a class="app" href="%s"><b>Passwords</b><small>Vaultwarden. On phones: the Bitwarden app, « self-hosted », with this address. To open an account: sudo box invite ADDRESS</small></a>' "$URL_VAULTWARDEN")
 $(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: box secrets show photos</small></a>' "$URL_IMMICH")
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
 $cert
@@ -572,7 +579,7 @@ EOF
 start() {
   step "Starting (the first time takes a few minutes: images to download)"
   mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold" \
-    "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos" "$DATA_DIR"/immich/{library,db,models,cache}
+    "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos" "$DATA_DIR/vaultwarden" "$DATA_DIR"/immich/{library,db,models,cache}
   chown "$RADICALE_UID:$RADICALE_UID" "$DATA_DIR/radicale"
   chmod 755 "$DATA_DIR/immich/db"   # its Postgres leaves root, then goes through here to its own private folder (db/19)
   chown -R "$HEARTHOLD_UID:$HEARTHOLD_UID" "$DATA_DIR/actual"
@@ -709,6 +716,7 @@ The box is ready.
 $(enabled radicale && printf '  Calendars      %s   user « %s », password: box secrets show agenda\n' "$URL_RADICALE" "$CAL_USER")
 $(enabled actual && printf '  Budget         %s   server password: box secrets show budget\n' "$URL_ACTUAL")
 $(enabled wallos && printf '  Subscriptions  %s   user and password: box secrets show subscriptions\n' "$URL_WALLOS")
+$(enabled vaultwarden && printf '  Passwords      %s   open an account: sudo box invite you@example.org\n' "$URL_VAULTWARDEN")
 $(enabled immich && printf '  Photos         %s   e-mail and password: box secrets show photos\n' "$URL_IMMICH")
   State          box status
   Phones         box pair   (QR codes)

@@ -24,6 +24,7 @@ services:
       - "${BOX_BIND:-${BOX_IP}}:8446:8446"    # Actual, budget (without a domain)
       - "${BOX_BIND:-${BOX_IP}}:8447:8447"    # Wallos, subscriptions (without a domain)
       - "${BOX_BIND:-${BOX_IP}}:8448:8448"    # Immich, photos (without a domain)
+      - "${BOX_BIND:-${BOX_IP}}:8449:8449"    # Vaultwarden, passwords (without a domain)
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./home:/srv/home:ro
@@ -140,6 +141,27 @@ services:
       - ${DATA_DIR}/wallos/db:/var/www/html/db
       - ${DATA_DIR}/wallos/logos:/var/www/html/images/uploads/logos
 
+  # Passwords. Never linked to Hearthold. Nobody can sign up without « box invite », and Caddy hides its administration page.
+  vaultwarden:
+    <<: *common
+    image: ${IMG_VAULTWARDEN}
+    profiles: [vaultwarden]
+    environment:
+      TZ: ${TZ}
+      DOMAIN: ${URL_VAULTWARDEN}
+      SIGNUPS_ALLOWED: "false"
+      IP_HEADER: X-Forwarded-For    # set by Caddy: attempts are limited per device, not for the whole household at once
+      ADMIN_TOKEN_FILE: /run/secrets/vaultwarden_admin_token
+      ADMIN_RATELIMIT_MAX_BURST: 30    # « box invite » for a whole family; that page is not reachable from the network
+    secrets: [vaultwarden_admin_token]
+    volumes:
+      - ${DATA_DIR}/vaultwarden:/data
+    healthcheck:
+      test: ["CMD", "/healthcheck.sh"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
   # Photos. Only « library » (originals, and what Immich derives from them) and « db » hold data; models are downloaded again.
   immich:
     <<: *common
@@ -235,3 +257,4 @@ secrets:
   radicale_hearthold_password: { file: ./secrets/radicale_hearthold_password }
   immich_db_password: { file: ./secrets/immich_db_password }
   immich_api_key: { file: ./secrets/immich_api_key }
+  vaultwarden_admin_token: { file: ./secrets/vaultwarden_admin_token }
