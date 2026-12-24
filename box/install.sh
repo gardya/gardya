@@ -204,7 +204,10 @@ own_data_dir() {
 own_install_dir() {
   absolute_dir "$INSTALL_DIR" || die '--install-dir must be an absolute path other than /'
   INSTALL_DIR=${INSTALL_DIR%/}
-  if [ -d "$INSTALL_DIR" ] && [ ! -e "$INSTALL_DIR/state.env" ] && [ -n "$(ls -A "$INSTALL_DIR" 2>/dev/null)" ]; then
+  # An installation stopped early (name refused, Ctrl+C) left these two only: they are its own, the next one goes on.
+  local others; others=$(find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 ! -name avahi-daemon.conf.before -printf '%f\n' 2>/dev/null) || true
+  [ "$others" != secrets ] || [ ! -e "$INSTALL_DIR/secrets/paperless_db_password" ] || others=""
+  if [ -n "$others" ] && [ ! -e "$INSTALL_DIR/state.env" ]; then
     die '%s already holds files not made by the box: choose another --install-dir' "$INSTALL_DIR"
   fi
 }
@@ -988,7 +991,8 @@ announce() {
   fi
   step 'Announcing %s.local on the home network' "$LOCAL_NAME"
   command -v avahi-daemon >/dev/null || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends avahi-daemon >/dev/null; } || die 'avahi-daemon could not be installed'
-  [ -f "$kept" ] || cp -- "$conf" "$kept"
+  local first=0
+  [ -f "$kept" ] || { first=1; mkdir -p "$INSTALL_DIR"; cp -- "$conf" "$kept"; }
   local before; before=$(cat -- "$conf")
   # The box answers in IPv4 only: no IPv6 address under its name.
   sed -E '/^#?(host-name|publish-aaaa-on-ipv4|use-ipv6)=/d' "$kept" | sed -e "/^\[server\]/a host-name=$LOCAL_NAME\nuse-ipv6=no" -e '/^\[publish\]/a publish-aaaa-on-ipv4=no' > "$conf"
@@ -1008,6 +1012,8 @@ announce() {
     else warn 'another device of the home already answers to %s.local: choose another name' "$LOCAL_NAME"; fi
     ! grep -qxF "host-name=$LOCAL_NAME" <<< "$before" || return 0
     printf '%s\n' "$before" > "$conf"; systemctl restart avahi-daemon || true
+    # Nothing left in the folder of a new box: the next try would take it for somebody else's.
+    [ "$first" = 0 ] || { rm -f -- "$kept"; rmdir -- "$INSTALL_DIR" 2>/dev/null || true; }
     die 'the box did not take the name %s.local' "$LOCAL_NAME"
   fi
   say '%s.local → %s' "$LOCAL_NAME" "$BOX_IP"
@@ -1036,8 +1042,8 @@ main() {
   fi
   settings
   check_host
+  announce   # before anything is written: a name that is refused leaves the box as it was, its next update included
   secrets
-  announce   # before the settings are written: a name that is refused leaves the box as it was, its next update included
   render
   start
   wire
