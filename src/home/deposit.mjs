@@ -1,14 +1,16 @@
 // Add papers: photos of the pages made into one PDF on the phone, or files already there. Shown to the phones allowed to.
 const T = document.documentElement.lang === 'fr' ? {
-  title: 'Ajouter un papier', scan: 'Photographier un papier', pick: 'Choisir un fichier', frame: 'Cadrez la page', focus: 'Mise au point…', page: (n) => `${n} page${n > 1 ? 's' : ''}`, undo: 'Retirer', cancel: 'Annuler', send: 'Envoyer', shoot: 'Prendre la page',
-  sending: 'envoi', pending: 'en cours', added: 'reçu, à classer', received: 'reçu', duplicate: 'déjà envoyé', failed: 'refusé', later: 'à vérifier', big: 'trop gros (30 Mo au plus)', type: 'type refusé', off: 'échec', many: 'trop d\'envois, attendez', denied: 'L\'appareil photo est refusé ou absent : autorisez-le pour cette page, ou choisissez un fichier.', scanned: 'Papier', member: 'Un papier envoyé n\'apparaît pas tout de suite ici : une personne du foyer doit d\'abord le classer. Inutile de le renvoyer.',
+  title: 'Ajouter un papier', scan: 'Photographier un papier', pick: 'Choisir un fichier', frame: 'Cadrez la page', focus: 'Mise au point…', page: (n) => `${n} page${n > 1 ? 's' : ''}`, undo: 'Retirer', cancel: 'Annuler', shared: 'Envoyer ces fichiers à Paperless ?', send: 'Envoyer', shoot: 'Prendre la page',
+  sending: 'envoi', pending: 'en cours', added: 'reçu, à classer', received: 'reçu', duplicate: 'déjà envoyé', failed: 'refusé', later: 'à vérifier', big: 'trop gros (30 Mo au plus)', type: 'type refusé', off: 'échec', many: 'trop d\'envois, attendez', denied: 'L\'appareil photo est refusé ou absent : autorisez-le pour cette page, ou choisissez un fichier.', scanned: 'Papier', kb: 'Ko', mb: 'Mo', member: 'Un papier envoyé n\'apparaît pas tout de suite ici : une personne du foyer doit d\'abord le classer. Inutile de le renvoyer.',
 } : {
-  title: 'Add a paper', scan: 'Photograph a paper', pick: 'Choose a file', frame: 'Frame the page', focus: 'Focusing…', page: (n) => `${n} page${n > 1 ? 's' : ''}`, undo: 'Remove', cancel: 'Cancel', send: 'Send', shoot: 'Take the page',
-  sending: 'sending', pending: 'in progress', added: 'received, to be filed', received: 'received', duplicate: 'already sent', failed: 'refused', later: 'to check', big: 'too large (30 MB at most)', type: 'type refused', off: 'failed', many: 'too many files, wait', denied: 'The camera is refused or missing: allow it for this page, or choose a file.', scanned: 'Paper', member: 'A paper you send does not show here at once: someone of the household files it first. No need to send it again.',
+  title: 'Add a paper', scan: 'Photograph a paper', pick: 'Choose a file', frame: 'Frame the page', focus: 'Focusing…', page: (n) => `${n} page${n > 1 ? 's' : ''}`, undo: 'Remove', cancel: 'Cancel', shared: 'Send these files to Paperless?', send: 'Send', shoot: 'Take the page',
+  sending: 'sending', pending: 'in progress', added: 'received, to be filed', received: 'received', duplicate: 'already sent', failed: 'refused', later: 'to check', big: 'too large (30 MB at most)', type: 'type refused', off: 'failed', many: 'too many files, wait', denied: 'The camera is refused or missing: allow it for this page, or choose a file.', scanned: 'Paper', kb: 'KB', mb: 'MB', member: 'A paper you send does not show here at once: someone of the household files it first. No need to send it again.',
 };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const button = (text, onclick, className = '') => { const b = el('button', { type: 'button', textContent: text, className }); b.addEventListener('click', onclick); return b; };
+const size = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} ${T.kb}` : `${(n / 1048576).toFixed(1)} ${T.mb}`);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const asked = el('div', { className: 'shared', hidden: true });
 const list = el('ul', { hidden: true }), problem = el('p', { className: 'soft', hidden: true, textContent: T.denied });
 let queue = Promise.resolve();
 
@@ -36,14 +38,19 @@ async function follow(task, state) {
   state.textContent = T.later;
 }
 
-/** What « Share » of Android gave to the service worker: taken once, deleted before it is sent. Left from long ago: only deleted. */
+/** What « Share » of Android gave to the service worker: taken once and deleted at once. Another
+ * site can post a form to the same place, without anyone knowing: nothing is sent before a tap on « Send ». Left from long ago: only deleted. */
 async function shared() {
   const names = globalThis.caches ? await caches.keys() : [];
   if (!names.includes('hearthold-shared')) return;
   const box = await caches.open('hearthold-shared'), files = [];
   for (const k of await box.keys()) { const r = await box.match(k); if (Date.now() - Number(r.headers.get('X-Shared-At')) < 600e3) files.push(new File([await r.blob()], decodeURIComponent(r.headers.get('X-File-Name') || ''))); }
   await caches.delete('hearthold-shared');
-  send(files);
+  if (!files.length) return;
+  const done = (then) => () => { asked.hidden = true; asked.replaceChildren(); then?.(); };
+  asked.replaceChildren(el('p', { textContent: T.shared }), el('ul', {}, ...files.map((f) => el('li', {}, el('span', { className: 'when', textContent: size(f.size) }), el('span', { textContent: f.name || T.scanned })))),
+    button(T.send, done(() => send(files))), button(T.cancel, done(), 'quiet'));
+  asked.hidden = false;
 }
 
 /** This phone may not add papers: what was shared to it does not stay. */
@@ -109,5 +116,5 @@ export function depositSection(who) {
   const input = el('input', { type: 'file', multiple: true, hidden: true, accept: 'application/pdf,image/jpeg,image/png,image/webp,image/tiff' });
   input.addEventListener('change', () => { send([...input.files]); input.value = ''; });
   shared().catch(() => {});
-  return [el('h2', { textContent: T.title }), el('div', { className: 'links' }, button(T.scan, camera), button(T.pick, () => input.click())), input, problem, list, ...(who === 'member' ? [el('p', { className: 'soft', textContent: T.member })] : [])];
+  return [el('h2', { textContent: T.title }), asked, el('div', { className: 'links' }, button(T.scan, camera), button(T.pick, () => input.click())), input, problem, list, ...(who === 'member' ? [el('p', { className: 'soft', textContent: T.member })] : [])];
 }

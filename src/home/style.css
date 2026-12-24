@@ -30,3 +30,4 @@ button:disabled{opacity:.45}
 .camera .bar{display:flex;justify-content:space-between;align-items:center;padding:.6rem;padding-bottom:max(.6rem,env(safe-area-inset-bottom))}
 .camera .bar button{margin:0;align-self:center}
 .camera .shoot{width:4.2rem;height:4.2rem;border-radius:50%;background:#fff;border:.4rem solid #888}
+.shared{margin-bottom:1rem}.shared button{margin:.8rem 1rem 0 0}

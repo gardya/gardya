@@ -124,9 +124,32 @@ test('deposit: a separate token, never given to the AI', () => {
   fs.writeFileSync(file, JSON.stringify({ paperless: { url: 'http://p' }, home: { enabled: true, deposit: true } }));
   const load = (env) => loadConfig({ file, env });
   assert.throws(() => load(vars), /must not be the token used for reading/);
+  assert.throws(() => load({ ...vars, HEARTHOLD_PAPERLESS_DEPOSIT_TOKEN: 'w', HEARTHOLD_PAPERLESS_WRITE_TOKEN: 'w' }), /applies the triage/);
   assert.throws(() => load({ ...vars, HEARTHOLD_PAPERLESS_DEPOSIT_TOKEN: '' }), /only add documents/);
   assert.ok(!JSON.stringify(load({ ...vars, HEARTHOLD_PAPERLESS_DEPOSIT_TOKEN: KEY })).includes(KEY), 'not in the configuration the tools are built from');
   const src = new URL('../src/', import.meta.url);
   const using = fs.readdirSync(src).filter((f) => f.endsWith('.mjs') && /deposit\.mjs|DEPOSIT_TOKEN/.test(fs.readFileSync(new URL(f, src), 'utf8'))).sort();
   assert.deepEqual(using, ['cli.mjs', 'config.mjs', 'home.mjs']);
+});
+
+test('deposit: shared files, which another site can imitate, wait for a tap', async () => {
+  const el = (tag) => ({ tag, kids: [], on: {}, append(...k) { this.kids.push(...k); }, prepend(...k) { this.kids.unshift(...k); }, replaceChildren(...k) { this.kids = k; }, addEventListener(e, f) { this.on[e] = f; } });
+  const buttons = (e) => [...(e.tag === 'button' ? [e] : []), ...e.kids.flatMap(buttons)], tick = () => new Promise((r) => setTimeout(r, 20));
+  const posts = [], store = new Map(), saved = Object.fromEntries(['document', 'caches', 'fetch'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  const set = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  const share = (age = 0) => store.set('x', new Response('%PDF-', { headers: { 'X-File-Name': 'a.pdf', 'X-Shared-At': String(Date.now() - age) } }));
+  try {
+    set('document', { documentElement: { lang: 'fr' }, createElement: el });
+    set('caches', { keys: async () => (store.size ? ['hearthold-shared'] : []), open: async () => ({ keys: async () => [...store.keys()], match: async (k) => store.get(k) }), delete: async () => store.clear() });
+    set('fetch', async (u, o) => { posts.push(o?.method); return new Response('{}', { status: 502 }); });
+    const { depositSection } = await import('../src/home/deposit.mjs'), open = async () => { const s = depositSection('household'); await tick(); return s[1]; };
+    share(); let box = await open();
+    assert.deepEqual([posts.length, store.size, box.hidden, buttons(box).map((b) => b.textContent)], [0, 0, false, ['Envoyer', 'Annuler']]);
+    buttons(box)[1].on.click(); await tick();
+    assert.deepEqual([posts.length, box.hidden], [0, true]);
+    share(3600e3); box = await open();
+    assert.deepEqual([posts.length, store.size, box.hidden], [0, 0, true], 'left from long ago');
+    share(); box = await open(); buttons(box)[0].on.click(); await tick();
+    assert.deepEqual(posts, ['POST']);
+  } finally { for (const [k, d] of Object.entries(saved)) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
 });

@@ -20,12 +20,13 @@ Une page pour le téléphone, à l'adresse `/home/` de Hearthold : les rendez-vo
 `"deposit": true` permet à **certains** téléphones d'envoyer des papiers dans Paperless : photo d'une ou plusieurs pages (réunies en un PDF sur le téléphone), fichier déjà présent ou, sur Android, menu « Partager » une fois l'écran installé. C'est éteint par défaut.
 
 1. Dans Paperless, créez un utilisateur à part qui a **seulement** le droit d'ajouter des documents et de voir ses tâches, puis son jeton d'API.
-2. Donnez ce jeton dans `HEARTHOLD_PAPERLESS_DEPOSIT_TOKEN` (ou `HEARTHOLD_PAPERLESS_DEPOSIT_TOKEN_FILE`). Hearthold refuse de démarrer si c'est le même que le jeton de lecture.
+2. Donnez ce jeton dans `HEARTHOLD_PAPERLESS_DEPOSIT_TOKEN` (ou `HEARTHOLD_PAPERLESS_DEPOSIT_TOKEN_FILE`). Hearthold refuse de démarrer si c'est le même que le jeton de lecture ou celui du tri.
 3. Reliez le téléphone avec `--deposit` : `hearthold home pair --household --deposit --config …`. Un téléphone déjà relié ne gagne pas ce droit : reliez-le de nouveau.
 
 - **L'IA reste en lecture seule** : aucun outil MCP ne reçoit ce jeton, ni ne peut ajouter un papier.
 - PDF, JPEG, PNG, WebP et TIFF, 30 Mo au plus, 60 envois par heure et par téléphone. Le type est vérifié sur le contenu.
 - Hearthold ne garde pas le fichier sur son disque. Le journal d'audit note le téléphone, le type et la taille, pas le nom.
+- Rien ne part d'un « Partager » sans un appui sur « Envoyer » : un site malveillant pourrait imiter ce menu.
 - Le téléphone n'apprend que l'état de ses propres envois. Un membre ne sait pas si quelqu'un d'autre avait déjà ajouté le même papier.
 - Avec des membres, un papier qui vient d'arriver n'est attribué à personne : il leur reste caché tant que vous ne l'avez pas classé ([membres.md](membres.md)).
 - Dans Paperless, un papier ajouté par l'API appartient au compte qui l'envoie : le compte de lecture ne le voit pas. Créez un workflow Paperless (déclencheur « début de la consommation ») qui retire ce propriétaire. **Un papier sans propriétaire est visible de tous les comptes Paperless qui ont le droit de voir les documents**, jusqu'à ce que vous lui en donniez un.
