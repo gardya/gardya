@@ -7,6 +7,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ### Ajouté
 - La documentation de la box existe en anglais ([docs/box.en.md](docs/box.en.md)).
 
+### Sécurité
+- Box : chaque application n'atteint plus que ce dont elle a besoin. Les bases de données ne sont joignables que par leur application, et Vaultwarden seulement par la page web de la box. Avant, toutes les applications partageaient un même réseau.
+- Box : `--public` n'ouvre plus l'administration d'AdGuard, et son avertissement dit qu'il ouvre toutes les autres applications (il ne citait que Paperless et Hearthold).
+
 ## [0.9.0-alpha.1] - 2026-12-24
 
 La box garde aussi les photos et les mots de passe, bloque les pubs si on le demande, se met à jour en une commande et se sauvegarde chaque nuit une fois la destination choisie.
