@@ -30,7 +30,7 @@ export const DOSSIERS = {
     maybe('Revenus de placements (IFU)', '\\bifu\\b', 'imprime fiscal unique'), maybe('Pension alimentaire, épargne retraite', 'pension alimentaire', '\\bper\\b.*(attestation|versement)', 'epargne retraite')] },
 };
 
-const MAX_FILE = 32 << 20, MAX_TOTAL = 300 << 20;
+const MAX_FILE = 32 << 20, MAX_TOTAL = 300 << 20, MAX_PDF = 100 << 20;   // one PDF is made in memory
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 function patterns(list, where) {
@@ -159,6 +159,31 @@ export async function writeDossier({ documents, plan, file, audit = null }) {
   return { file, files: found.length, private: found.filter((x) => x.doc.private).length };
 }
 
+/** The same papers in one PDF, each page stamped with the recipient. A paper that cannot go in it is told, never dropped in silence. */
+export async function writeDossierPdf({ documents, plan, file, pdf, recipient, audit = null }) {
+  const found = plan.lines.flatMap((l) => l.found.map((doc) => ({ paper: l.paper, doc })));
+  if (!found.length) return { file: null, files: 0 };
+  if (fs.existsSync(file)) throw new Error(`${file} already exists: choose another name with --out`);
+  await pdf.check();
+  const pages = [], inside = [], skipped = [];
+  let size = 0;
+  for (const { paper, doc } of found) {
+    const f = await documents.download(doc.id, MAX_FILE);
+    if ((size += f.data.length) > MAX_PDF) throw new Error('dossier: more than 100 MB, too much for one PDF: ask for fewer papers, or for a ZIP file (without --recipient)');
+    const data = await pdf.stamped(f, recipient);
+    if (data) { pages.push(data); inside.push(doc); } else skipped.push({ paper: paper.name, link: doc.link });
+  }
+  if (pages.length) {
+    const data = await pdf.merge(pages);
+    try { fs.writeFileSync(file, data, { flag: 'wx', mode: 0o600 }); } catch (e) {
+      if (e.code !== 'EEXIST') fs.rmSync(file, { force: true });
+      throw new Error(e.code === 'EEXIST' ? `${file} already exists: choose another name with --out` : `cannot write ${file} (${e.code || e.message}): choose another place with --out`);
+    }
+    audit?.record({ tool: 'dossier', args: { dossier: plan.dossier, pdf: true, ...(plan.with_private ? { with_private: true, private: inside.filter((d) => d.private).map((d) => d.id) } : {}) }, shown: inside.map((d) => d.id), withheld: plan.lines.flatMap((l) => l.withheld.map((w) => w.id)), client: 'command' });
+  }
+  return { file: pages.length ? file : null, files: inside.length, private: pages.length ? inside.filter((d) => d.private).length : 0, recipient, skipped };
+}
+
 /** result: null when only the list was asked. */
 export function formatDossier(plan, result) {
   const L = [plan.title, ''];
@@ -173,7 +198,8 @@ export function formatDossier(plan, result) {
   const asked = plan.lines.filter((l) => !l.none), ok = asked.filter((l) => !l.missing && !l.withheld.length).length;
   const items = plan.lines.flatMap((l) => l.found);
   L.push('', plan.inventory ? `${items.length} proof(s) of purchase, ${items.filter((d) => d.item.price === null).length} without a price read.` : `${ok} of ${asked.length} requests complete.`);
-  L.push(!result ? '(list only: no file written)' : result.file ? `${result.files} file(s) in ${result.file}. Open it and check every paper before sending it.${plan.inventory ? ` ${plan.dossier}.csv in it is the table.` : ''}` : 'No file written: nothing to put in it.');
+  for (const s of result?.skipped ?? []) L.push(`NOT IN THE PDF (protected by a password, damaged, or neither a PDF nor a photo), send it yourself: ${s.paper}, ${s.link}`);
+  L.push(!result ? '(list only: no file written)' : result.file ? `${result.files} ${result.recipient ? `paper(s), each page marked for « ${result.recipient} »,` : 'file(s)'} in ${result.file}. Open it and check every paper before sending it.${plan.inventory ? ` ${plan.dossier}.csv in it is the table.` : ''}` : 'No file written: nothing to put in it.');
   if (result?.private) L.push(`WARNING: ${result.private} private paper(s) in it, not encrypted: delete the file once it is sent.`);
   return L.join('\n');
 }

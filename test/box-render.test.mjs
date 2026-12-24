@@ -47,7 +47,7 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.equal(caddy.match(/@admin path/g).length, 1, 'only for Vaultwarden');
   assert.match(env, /^URL_VAULTWARDEN=https:\/\/192\.168\.1\.10:8449$/m);
   const extra = JSON.parse(read('hearthold/extra.json'));
-  assert.deepEqual(Object.keys(extra), ['paperless', 'caldav', 'actual', 'wallos', 'immich', 'home'], 'passwords are never linked to Hearthold');
+  assert.deepEqual(Object.keys(extra), ['paperless', 'caldav', 'actual', 'wallos', 'immich', 'pdf', 'home'], 'passwords are never linked to Hearthold');
   assert.equal(extra.home.enabled, true); assert.equal(extra.home.public_url, 'https://192.168.1.10:8444');
   assert.deepEqual(extra.home.links.map((l) => `${l.name} ${l.url.slice(-4)}`), ['Papiers 8443', 'Budget 8446', 'Abonnements 8447', 'Photos 8448', 'Coffre 8449']);
   parseHome(extra.home);
@@ -131,7 +131,7 @@ test('--apps: only the chosen applications, Paperless always', { skip }, () => {
   assert.equal(r.status, 0, r.stderr);
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless,actual$/m);
-  assert.deepEqual(Object.keys(JSON.parse(read('hearthold/extra.json'))), ['paperless', 'actual', 'home']);
+  assert.deepEqual(Object.keys(JSON.parse(read('hearthold/extra.json'))), ['paperless', 'actual', 'pdf', 'home']);
   assert.deepEqual(JSON.parse(read('hearthold/extra.json')).home.links.map((l) => l.url.slice(-4)), ['8443', '8446'], 'links to the installed applications only');
   assert.doesNotMatch(read('caddy/Caddyfile'), /reverse_proxy (radicale|wallos|immich|vaultwarden|adguard)/);
   assert.doesNotMatch(read('home/index.html'), /Calendars|Subscriptions|Photos/);

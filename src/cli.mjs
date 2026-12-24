@@ -16,7 +16,8 @@ import { Llm } from './llm.mjs';
 import { runNotify } from './notify.mjs';
 import { createScheduler } from './triage-schedule.mjs';
 import { runRecap } from './recap.mjs';
-import { planDossier, writeDossier, formatDossier, privatePapers, addPrivate } from './dossier.mjs';
+import { Gotenberg, checkRecipient } from './pdf.mjs';
+import { planDossier, writeDossier, writeDossierPdf, formatDossier, privatePapers, addPrivate } from './dossier.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { Devices, createHome } from './home.mjs';
@@ -40,7 +41,7 @@ Usage:
   ${NAME} triage [--since DATE] [--json] --config FILE  AI triage of new Paperless documents: proposals only, nothing written
   ${NAME} triage --apply RUN | --undo RUN --config FILE  write the proposals of a run (empty fields only), or put back the originals
   ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once), and last month's recap if notify.monthly_recap is on; --demo shows the messages
-  ${NAME} dossier [NAME] [--for PERSON | --member ID] [--year YEAR] [--out FILE] [--dry-run] [--with-private [--yes]] --config FILE  the papers of a rental, loan… file in one ZIP, and what is missing
+  ${NAME} dossier [NAME] [--for PERSON | --member ID] [--year YEAR] [--recipient NAME] [--out FILE] [--dry-run] [--with-private [--yes]] --config FILE  the papers of a rental, loan… file in one ZIP (or one PDF marked for NAME, with --recipient), and what is missing
   ${NAME} home pair [--member ID | --household] [--deposit] --config FILE   one-time code to show the week and the deadlines on a phone
   ${NAME} home devices | remove DEVICE --config FILE   phones connected, or disconnect one
   ${NAME} token                                    print a new random access token
@@ -64,7 +65,7 @@ process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); thr
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, household: { type: 'boolean' }, deposit: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'with-private': { type: 'boolean' }, for: { type: 'string' }, year: { type: 'string' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, household: { type: 'boolean' }, deposit: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'with-private': { type: 'boolean' }, for: { type: 'string' }, recipient: { type: 'string' }, year: { type: 'string' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -155,6 +156,9 @@ async function main(argv) {
     const dossier = cfg.dossiers.get(id);
     if (!dossier) throw new Error(`unknown dossier "${id}": ${[...cfg.dossiers.keys()].join(', ')}`);
     if (values.member && !cfg.household.members.some((m) => m.id === values.member)) throw new Error(`unknown member: ${values.member}`);
+    const recipient = values.recipient === undefined ? null : checkRecipient(values.recipient);
+    if (recipient && dossier.inventory) throw new Error(`the dossier "${id}" comes with a table: ZIP file only, without --recipient`);
+    if (recipient && !cfg.pdf && !demo) throw new Error('--recipient needs Gotenberg (pdf.url, see docs/dossier.en.md). Without it, the papers go in a ZIP file');
     const { audit, sources: { documents } } = buildApp(cfg, { log });
     let plan = await planDossier({ documents, policy: cfg.policy, dossier, person: values.for ?? null, year: values.year ?? null, ...(values.member ? { sees: (d) => visibleTo(cfg.household, values.member, 'document', d) } : {}) });
     const listOnly = demo || values['dry-run'], extra = values['with-private'] ? privatePapers(plan) : [];
@@ -169,10 +173,11 @@ async function main(argv) {
       }
       plan = addPrivate(plan);
     }
-    const result = listOnly ? null : await writeDossier({ documents, plan, file: path.resolve(values.out || `dossier-${id}-${today()}.zip`), audit });
+    const target = path.resolve(values.out || `dossier-${id}-${today()}.${recipient ? 'pdf' : 'zip'}`);
+    const result = listOnly ? null : recipient ? await writeDossierPdf({ documents, plan, file: target, pdf: new Gotenberg(cfg.pdf), recipient, audit }) : await writeDossier({ documents, plan, file: target, audit });
     const lines = plan.lines.map(({ paper, found, withheld, ...l }) => ({ paper: paper.name, asked: paper.count, found: found.map((d) => ({ id: d.id, title: d.title, created: d.created, link: d.link, private: !!d.private, ...d.item })),
       withheld: withheld.map(({ doc, ...w }) => w), ...l }));
-    console.log(values.json ? JSON.stringify({ ...plan, lines, file: result?.file ?? null }, null, 2) : formatDossier(plan, result));
+    console.log(values.json ? JSON.stringify({ ...plan, lines, file: result?.file ?? null, ...(result?.skipped ? { recipient, skipped: result.skipped } : {}) }, null, 2) : formatDossier(plan, result));
     return;
   }
   if (cmd === 'notify') {

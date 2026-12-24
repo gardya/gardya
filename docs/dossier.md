@@ -10,6 +10,7 @@ hearthold dossier logement --dry-run --config …     # la liste seulement, sans
 hearthold dossier logement --out /data/dossier.zip --config …
 hearthold dossier logement --for "Camille" --config …   # les papiers personnels de Camille seulement
 hearthold dossier impots --year 2025 --config …     # les justificatifs des revenus 2025
+hearthold dossier logement --recipient "Agence Dupont" --config …   # un seul PDF, marqué à ce nom
 hearthold dossier logement --demo                   # foyer fictif, liste seulement
 ```
 
@@ -21,6 +22,23 @@ hearthold dossier logement --demo                   # foyer fictif, liste seulem
 - **Plusieurs adultes ?** `--for "Camille"` ne prend, parmi les papiers personnels (identité, salaire, impôts…), que ceux qui portent ce nom dans le titre, le correspondant ou les tags. Les papiers communs (quittances, factures) restent. `--member ID` se limite aux papiers visibles par un membre configuré ([membres.md](membres.md)).
 - Une pièce d'identité dont l'échéance est passée n'est pas prise : la commande dit qu'elle a expiré.
 - `impots` cherche les justificatifs d'une année de revenus (`--year`, l'année dernière par défaut) : l'année écrite dans le titre ou, sans elle, un document daté entre janvier de cette année et juin de la suivante. La liste ne remplace pas impots.gouv.fr.
+
+## Un seul PDF, marqué au nom du destinataire
+
+`--recipient "Agence Dupont"` met tous les papiers dans un seul PDF. Chaque page porte en travers « Document exclusivement destiné à Agence Dupont » : si le fichier circule, on sait à qui vous l'aviez envoyé, et il se réutilise moins facilement ailleurs.
+
+- Ce marquage **décourage, il ne protège pas** : quelqu'un d'équipé peut l'enlever.
+- Un papier protégé par un mot de passe, abîmé, ou qui n'est ni un PDF ni une photo (JPEG, PNG, TIFF) ne peut pas y entrer. La commande le dit et donne son lien : envoyez-le à part.
+- Le nom fait 60 caractères au plus, en lettres d'Europe de l'Ouest. Un caractère impossible à écrire est refusé, jamais enlevé en silence.
+- Limites : 100 Mo par PDF. `inventaire` reste en ZIP, à cause de son tableau.
+
+Le PDF est fait par [Gotenberg](https://gotenberg.dev), que Paperless utilise déjà. Sur la box, tout est réglé. Ailleurs, il faut Gotenberg 8, à partir de la 8.28, sur cette machine ou le réseau local (une autre adresse est refusée) :
+
+```json
+"pdf": { "url": "http://gotenberg:3000" }
+```
+
+Sans Gotenberg, retirez `--recipient` : les papiers vont dans un ZIP, sans marquage.
 
 ## Inventaire pour l'assurance
 
@@ -78,4 +96,4 @@ Cinq dossiers sont fournis : `logement`, `pret`, `caf`, `impots` et `inventaire`
 
 `"year": true`, à côté de `title`, limite toute la liste à une année. `"inventory": true` ne garde que les preuves d'achat et ajoute le tableau.
 
-Limites : 32 Mo par document, 300 Mo par dossier.
+Limites : 32 Mo par document, 300 Mo par dossier (100 Mo pour un seul PDF).

@@ -624,6 +624,7 @@ render_extra() {
   enabled wallos && printf ',\n  "wallos": { "db": "/wallos/wallos.db", "public_url": "%s" }' "$URL_WALLOS"
   # Only once the wiring got a key: Hearthold does not start with an Immich block and no key.
   if enabled immich && { [ "$DRY" = 1 ] || [ -s "$INSTALL_DIR/secrets/immich_api_key" ]; }; then printf ',\n  "immich": { "url": "http://immich:2283", "public_url": "%s" }' "$URL_IMMICH"; fi
+  printf ',\n  "pdf": { "url": "http://paperless-gotenberg:3000" }'
   printf ',\n  "home": { "enabled": true, "state_dir": "/data/home", "public_url": "%s", "links": [%s] }' "${URL_HEARTHOLD%/mcp}" "$(home_links)"
   printf '\n}\n'
 }

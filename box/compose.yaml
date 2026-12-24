@@ -78,7 +78,7 @@ services:
 
   paperless-gotenberg:
     <<: *common
-    networks: [paperless]
+    networks: [paperless, pdf]
     image: ${IMG_GOTENBERG}
     profiles: [paperless]
     command: ["gotenberg", "--chromium-disable-javascript=true", "--chromium-allow-list=^file:///tmp/.*"]
@@ -297,6 +297,7 @@ services:
 
   hearthold:
     <<: *common
+    networks: [default, pdf]
     image: ${IMG_HEARTHOLD}
     read_only: true
     cap_drop: [ALL]
@@ -335,6 +336,7 @@ networks:
   default: {}
   vault: {}        # with Caddy only
   paperless: {}
+  pdf: {}          # Hearthold and Gotenberg only: the papers of a file in one PDF
   immich: {}       # its machine learning downloads its models: Internet stays open
   remote: {}       # Tailscale alone: it only talks to the machine
 

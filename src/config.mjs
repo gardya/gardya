@@ -9,6 +9,7 @@ import { parseTriage } from './triage.mjs';
 import { parseNotify, checkNotifyUrl } from './notify.mjs';
 import { parseDossiers } from './dossier.mjs';
 import { checkLlmUrl } from './llm.mjs';
+import { parsePdf } from './pdf.mjs';
 
 const DEFAULTS = {
   paperless: null, // { url, public_url? }
@@ -26,6 +27,7 @@ const DEFAULTS = {
   triage: {}, //      AI triage of new documents (hearthold triage), see docs/triage.en.md
   notify: {}, //      deadline notifications (hearthold notify), see docs/notifications.en.md
   dossiers: {}, //    lists of papers for hearthold dossier, see docs/dossier.en.md
+  pdf: null, //       { url } of Gotenberg: hearthold dossier --recipient, all the papers in one stamped PDF
   llm: null, //       { url, model, timeout_s? }: any OpenAI-compatible API, for the triage only
 };
 
@@ -81,6 +83,7 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
   }
   cfg.triage.state_dir = path.resolve(base, cfg.triage.state_dir);
   cfg.dossiers = parseDossiers(raw.dossiers);
+  cfg.pdf = parsePdf(raw.pdf);
   cfg.notify = parseNotify(raw.notify);
   cfg.notify.state_file = path.resolve(base, cfg.notify.state_file);
   if (cfg.notify.enabled && !demo) {

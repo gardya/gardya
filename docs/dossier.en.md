@@ -12,6 +12,7 @@ hearthold dossier logement --dry-run --config …     # what it would take, no f
 hearthold dossier logement --out /data/dossier.zip --config …
 hearthold dossier logement --for "Camille" --config …   # only Camille's personal papers
 hearthold dossier impots --year 2025 --config …     # papers about the income of 2025
+hearthold dossier logement --recipient "Agence Dupont" --config …   # one PDF, marked with that name
 hearthold dossier logement --demo                   # fictional household, list only
 ```
 
@@ -21,6 +22,23 @@ hearthold dossier logement --demo                   # fictional household, list 
 - In the ZIP, a file bears the name of the request and its date, never its Paperless title.
 - An existing file is never replaced. The ZIP can be read by its owner only and is **not encrypted**: delete it once it is sent.
 - **Several adults?** `--for "Camille"` only takes, among personal papers, those with that name in the title, the correspondent or the tags. `--member ID` is limited to what a [member](membres.en.md) may see.
+
+## One PDF, marked with the name of the recipient
+
+`--recipient "Agence Dupont"` puts all the papers in one PDF. Each page bears "Document exclusivement destiné à Agence Dupont" (in French: for the sole use of…) across it: if the file goes around, you know who you had sent it to, and it is harder to use elsewhere.
+
+- This mark **deters, it does not protect**: somebody with the right tool can remove it.
+- A paper that is protected by a password, damaged, or neither a PDF nor a photo (JPEG, PNG, TIFF) cannot go in it. The command says so and gives its link: send it separately.
+- The name has 60 characters at most, in Western European letters. A character that cannot be written is refused, never dropped in silence.
+- Limit: 100 MB per PDF. `inventaire` stays a ZIP file, because of its table.
+
+The PDF is made by [Gotenberg](https://gotenberg.dev), which Paperless already uses. On the box, everything is set. Elsewhere, you need Gotenberg 8, from 8.28, on this machine or the local network (any other address is refused):
+
+```json
+"pdf": { "url": "http://gotenberg:3000" }
+```
+
+Without Gotenberg, leave `--recipient` out: the papers go in a ZIP file, without a mark.
 
 ## Home inventory for the insurance
 
