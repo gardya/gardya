@@ -148,6 +148,12 @@ services:
     volumes:
       - ${DATA_DIR}/wallos/db:/var/www/html/db
       - ${DATA_DIR}/wallos/logos:/var/www/html/images/uploads/logos
+    # The check of the image looks for 20 s, then every 2 minutes only: a slower first start kept the whole box waiting.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/health.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
 
   # Passwords. Never linked to Hearthold. Nobody can sign up without « box invite », and Caddy hides its administration page.
   vaultwarden:
