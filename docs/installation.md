@@ -1,5 +1,7 @@
 # Installation guidée : `hearthold init`
 
+[English version](installation.en.md)
+
 `hearthold init` écrit une première configuration à partir de ce que Paperless dit de lui-même : les noms des types de documents, les champs personnalisés et les droits du jeton.
 
 - Il lit **des noms et des droits, jamais un document**, et n'envoie rien ailleurs qu'à votre Paperless.

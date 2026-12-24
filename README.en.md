@@ -51,7 +51,7 @@ In Hearthold, **privacy rules are enforced in code, on the server**, before anyt
 
 When confidential documents match a search, the AI is only told that they exist, so it can tell you to open them yourself.
 
-Details: [docs/confidentialite.md](docs/confidentialite.md) (French) and the `privacy_rules` tool.
+Details: [docs/confidentialite.en.md](docs/confidentialite.en.md) and the `privacy_rules` tool.
 
 ## Try it in one minute (fictional household)
 
@@ -73,7 +73,7 @@ The demo household has three fictional members, Camille, Dominique and their chi
 ## Install next to your apps
 
 1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, tags, custom fields) and its API token.
-2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see docs/installation.md, in French). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 token` makes tokens).
+2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see [guided setup](docs/installation.en.md)). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 token` makes tokens).
 3. **Adapt the privacy file to your own Paperless document types.** It is the list of what the AI may see. Check it with `hearthold check`.
 4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.en.md](docs/clients.en.md).
 
@@ -85,7 +85,7 @@ The demo household has three fictional members, Camille, Dominique and their chi
 
 **Immich (optional).** Create an Immich API key with the `asset.read` permission **only**, put it in `HEARTHOLD_IMMICH_API_KEY` and set `immich.url`. Tool `search_photos`: date, town and a link per photo; never an image, a caption, GPS coordinates or a file name. Immich's default search model only understands English, hence `immich.english_only: true` (the AI translates); set `false` with a multilingual model.
 
-**CalDAV calendars (optional).** Set `caldav.url` (the folder of your calendars, e.g. `https://cal.example.org/camille/`), `caldav.username` and the password in `HEARTHOLD_CALDAV_PASSWORD`. Calendars are discovered; `caldav.calendars` narrows the list; recurring events are expanded by the server. Tool `upcoming_events` (private events only show as "busy", descriptions are never shared). **Read-only by default**: `caldav.write: true` plus `caldav.write_calendar` add `create_reminder`, which only adds one event at a time (never edits or deletes), at most 10 a day (`write_limit_per_day`, reset when Hearthold restarts). Beware: a booby-trapped document read by the AI can push it to create reminders (prompt injection); the impact is bounded, see docs/confidentialite.md (French). Recurring events are expanded by the server: without `<C:expand>` support, only the first occurrence shows.
+**CalDAV calendars (optional).** Set `caldav.url` (the folder of your calendars, e.g. `https://cal.example.org/camille/`), `caldav.username` and the password in `HEARTHOLD_CALDAV_PASSWORD`. Calendars are discovered; `caldav.calendars` narrows the list; recurring events are expanded by the server. Tool `upcoming_events` (private events only show as "busy", descriptions are never shared). **Read-only by default**: `caldav.write: true` plus `caldav.write_calendar` add `create_reminder`, which only adds one event at a time (never edits or deletes), at most 10 a day (`write_limit_per_day`, reset when Hearthold restarts). Beware: a booby-trapped document read by the AI can push it to create reminders (prompt injection); the impact is bounded, see [privacy rules](docs/confidentialite.en.md). Recurring events are expanded by the server: without `<C:expand>` support, only the first occurrence shows.
 
 **AI triage of new papers (optional).** `hearthold triage` proposes a generic title, type, correspondent and deadline for the empty fields of new Paperless documents, with any OpenAI-compatible API (`llm.url`, `llm.model`, `HEARTHOLD_LLM_KEY`; a local model works). Proposals only: `--apply` and `--undo` write to Paperless only with `triage.write: true` and a separate write token. Refused types, date-only types and secrets are never sent; daily caps on documents and tokens. Try it with a fake model, no network call: `node src/cli.mjs triage --demo`. See docs/triage.md (French).
 

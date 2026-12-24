@@ -4,7 +4,7 @@
 
 ## With the box
 
-What the assistant reads goes to its provider (Anthropic for Claude), after Hearthold has sorted it: the papers it withholds do not leave. To keep everything at home, see [Which model?](#which-model)
+What the assistant reads goes to its provider (Anthropic for Claude), after Hearthold has sorted it: the papers it withholds do not leave ([privacy rules](confidentialite.en.md)). To keep everything at home, see [Which model?](#which-model)
 
 ### Claude Desktop (Windows, macOS)
 
