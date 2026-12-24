@@ -24,6 +24,7 @@ import { runInit } from './init.mjs';
 import { boxWire } from './box-wire.mjs';
 import { qrTerminal } from './qr.mjs';
 import { isDate, today } from './dates.mjs';
+import { tr } from './lang.mjs';
 import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
 
 const HELP = `${NAME} ${VERSION} — household data for your AI assistant, with privacy rules enforced in code.
@@ -88,20 +89,20 @@ async function main(argv) {
     return;
   }
   const cfg = loadConfig({ file, demo });
-  for (const w of cfg.warnings) log(`WARNING: ${w}`);
+  for (const w of cfg.warnings) log(tr('WARNING: ') + w);
 
   if (cmd === 'check') {
     const { tools, sources } = buildApp(cfg, { log });
-    console.log(`configuration OK — tools: ${tools.map((t) => t.name).join(', ')}`);
+    console.log(tr('configuration OK — tools: %s', tools.map((t) => t.name).join(', ')));
     for (const m of cfg.household.members) {
       const t = secret('TOKEN' + envSuffix(m.id));
       console.log(`member ${m.id} (${m.name}): token ${!t ? `missing (${ENV_PREFIX}TOKEN${envSuffix(m.id)}): not served over HTTP` : t.length < 32 ? 'TOO SHORT (32 characters minimum)' : 'set'}`
         + `, calendar ${secret('CALENDAR_TOKEN' + envSuffix(m.id)) ? 'set' : 'off'}; data assigned to nobody: ${cfg.household.unassigned}`);
     }
-    if (cfg.household.members.length) for (const w of await ambiguities(sources)) console.log(`WARNING: ${w}`);
-    console.log(`privacy: ${cfg.policy.sensitive.length} sensitive-content patterns active (misfiled payslips, bank statements, medical papers…)`);
-    if (cfg.policy.trusted.size) console.log(`WARNING: trusted_types ${[...cfg.policy.trusted].join(', ')}: sensitive content shared with the model on purpose; a local model is recommended`);
-    for (const t of cfg.policy.rules.documents.trusted_types.filter((x) => !cfg.policy.allowed.has(x))) console.log(`WARNING: trusted type "${t}" is not in allowed_types: it stays withheld`);
+    if (cfg.household.members.length) for (const w of await ambiguities(sources)) console.log(tr('WARNING: ') + w);
+    console.log(tr('privacy: %s sensitive-content patterns active (misfiled payslips, bank statements, medical papers…)', cfg.policy.sensitive.length));
+    if (cfg.policy.trusted.size) console.log(tr('WARNING: trusted_types %s: sensitive content shared with the model on purpose; a local model is recommended', [...cfg.policy.trusted].join(', ')));
+    for (const t of cfg.policy.rules.documents.trusted_types.filter((x) => !cfg.policy.allowed.has(x))) console.log(tr('WARNING: trusted type "%s" is not in allowed_types: it stays withheld', t));
     console.log(cfg.notify.enabled ? `notify: on, ${cfg.notify.format}, titles ${cfg.notify.titles ? 'sent' : 'hidden'}, URL set` : 'notify: off');
     console.log(cfg.triage.enabled ? `triage: on, model "${cfg.llm?.model ?? 'demo'}", documents without a type ${cfg.triage.untyped === 'send' ? 'SENT' : 'not sent'}, ${cfg.triage.max_docs_per_day} documents / ${cfg.triage.max_tokens_per_day} tokens a day` : 'triage: off');
     if (cfg.triage.enabled && cfg.triage.schedule) console.log(`triage schedule: every day at ${cfg.triage.schedule.at} (${cfg.triage.schedule.timezone}), ${cfg.triage.schedule.max_docs} documents at most, proposals only (serve --http)`);
@@ -109,7 +110,7 @@ async function main(argv) {
       let s = null;
       try { s = await sources.finances.snapshot(); } catch (e) {
         if (!/^actual: no budget file/.test(e.message)) throw e;
-        console.log('WARNING: budget: no budget in Actual yet (fine on a new installation: create one in Actual, Hearthold will find it)');
+        console.log(tr('Budget: none in Actual yet. Open Actual and create one: Hearthold will find it by itself.'));
       }
       if (s) console.log(`budget OK — "${s.budget}", data as of ${s.updated || 'unknown'}, ${new Set(s.rows.map((r) => r.month)).size} months`);
     }
@@ -193,26 +194,28 @@ async function main(argv) {
     if (!cfg.home.enabled) throw new Error('the home screen is disabled: set home.enabled to true (see docs/accueil.en.md)');
     const [, action, id] = positionals, devices = new Devices(cfg.home.state_dir), { members } = cfg.household;
     if (action === 'devices') {
-      const list = devices.list().map((d) => ({ ...d, sees: d.member === null ? 'THE WHOLE HOUSEHOLD' : members.find((m) => m.id === d.member)?.name ?? 'nothing (no longer a member)' }));
+      const say = values.json ? (x) => x : tr;    // --json is read by programs: always in English
+      const list = devices.list().map((d) => ({ ...d, sees: d.member === null ? say('THE WHOLE HOUSEHOLD') : members.find((m) => m.id === d.member)?.name ?? say('nothing (no longer a member)') }));
       if (values.json) console.log(JSON.stringify(list, null, 2));
-      else console.log(list.length ? list.map((d) => `${d.id}  ${d.name.padEnd(8)} sees: ${d.sees}  ${d.deposit ? 'MAY ADD PAPERS  ' : ''}paired ${d.paired}, last used ${d.last_used}`).join('\n') : 'no device');
+      else console.log(list.length ? list.map((d) => `${d.id}  ${d.name.padEnd(8)} ${tr('sees: %s  %spaired %s, last used %s', d.sees, d.deposit ? tr('MAY ADD PAPERS  ') : '', d.paired, d.last_used)}`).join('\n') : tr('no device'));
       return;
     }
     if (action === 'remove') {
-      if (!devices.remove(id ?? '')) throw new Error('no such device: see « home devices »');
-      return console.log('device disconnected');
+      if (!devices.remove(id ?? '')) throw new Error(tr('no such device: see « home devices »'));
+      return console.log(tr('device disconnected'));
     }
     if (action !== 'pair') { console.error(HELP); process.exit(2); }
-    if (values.member && values.household) throw new Error('--member or --household, not both');
-    if (values.member && !members.some((m) => m.id === values.member)) throw new Error(`unknown member: ${values.member}`);
-    if (members.length && !values.member && !values.household) throw new Error(`whose phone? --member ${members.map((m) => m.id).join(' | --member ')}, or --household to show everything`);
+    if (values.member && values.household) throw new Error(tr('--member or --household, not both'));
+    if (values.member && !members.some((m) => m.id === values.member)) throw new Error(tr('unknown member: %s', values.member));
+    if (members.length && !values.member && !values.household) throw new Error(tr('whose phone? --member %s, or --household to show everything', members.map((m) => m.id).join(' | --member ')));
     if (values.deposit && !cfg.home.deposit) throw new Error('--deposit: set home.deposit to true first (see docs/accueil.en.md)');
     const code = devices.newCode(values.member || null, !!values.deposit);
     const link = cfg.home.public_url ? `${cfg.home.public_url}/home/#${code}` : null;
     if (values.json) return console.log(JSON.stringify({ code, link }));
-    console.log(`This phone will see: ${values.member ? `what ${members.find((m) => m.id === values.member).name} may see` : 'the papers and calendars of the WHOLE household, within the privacy rules'}.${values.deposit ? ' It may ADD papers to Paperless.' : ''}`);
+    console.log((values.member ? tr('This phone will see: what %s may see.', members.find((m) => m.id === values.member).name)
+      : tr('This phone will see: the papers and calendars of the WHOLE household, within the privacy rules.')) + (values.deposit ? tr(' It may ADD papers to Paperless.') : ''));
     if (link && process.stdout.isTTY) process.stdout.write('\n' + qrTerminal(link));
-    console.log(`\n${link ? `Scan the code, or open ${cfg.home.public_url}/home/` : 'Open /home/ at the HTTPS address of Hearthold'} and type: ${code}\nIt works once, for 5 minutes.`);
+    console.log('\n' + (link ? tr('Scan the code, or open %s and type: %s', `${cfg.home.public_url}/home/`, code) : tr('Open /home/ at the HTTPS address of Hearthold and type: %s', code)) + '\n' + tr('It works once, for 5 minutes.'));
     return;
   }
   if (cmd === 'audit') {
@@ -260,4 +263,4 @@ async function main(argv) {
   process.on('SIGINT', stop);
 }
 
-main(process.argv.slice(2)).catch((e) => { log(`error: ${e.message}`); process.exit(1); });
+main(process.argv.slice(2)).catch((e) => { log(tr('error: ') + e.message); process.exit(1); });

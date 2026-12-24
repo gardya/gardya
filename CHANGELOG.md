@@ -8,6 +8,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box sans nom de domaine : chaque application ne reçoit plus que ses propres cookies de session.
 - Box : la page de `box secrets share` se vide aussi dans l'onglet resté ouvert, au bout de cinq minutes.
 
+### Modifié
+- Box : ce que Hearthold affiche lui-même est aussi en français (`box remote`, `box devices`, `box invite`, installation). Ses journaux et `--json` restent en anglais.
+- Box : la fin de l'installation dit en trois lignes ce que l'IA peut lire, et ne parle plus de réglages qui ne concernent pas une box. Un budget pas encore créé n'est plus annoncé comme une anomalie.
+
 ## [0.10.0-alpha.1] - 2026-12-24
 
 La box parle français, le foyer arrive sur les téléphones, Claude Desktop se branche en trois gestes, et la box sait prévenir et se mettre à jour seule si vous le demandez.
