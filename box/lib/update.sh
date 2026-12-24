@@ -480,8 +480,6 @@ if [ -n "$(phase)" ]; then # cut by a power failure or a kill
   # shellcheck disable=SC1091
   . "$WORK/journal"
   say "The last update (to version $TO) was interrupted."
-  # Going back moves folders: without its disk, there would be nothing to move, and the copy would be taken for restored.
-  [ -e "$DATA_DIR/.hearthold-box" ] || { auto_result 1; die "the data of the box is not in $DATA_DIR: is its disk mounted? Then: sudo box update"; }
   trap '' INT TERM HUP
   was=$(phase)
   recover || { auto_result 1; exit 1; }
