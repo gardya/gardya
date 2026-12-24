@@ -17,6 +17,8 @@ compose() { docker compose --project-directory "$BOX_DIR" -f "$BOX_DIR/compose.y
 usage() {
   cat <<'EOF'
 box status                     health, address and version of each application
+box check                      what is wrong now, if anything (exit code 1)
+box alerts on | off | test     a message on your phone (ntfy, Discord) when something goes wrong
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
 box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
@@ -135,11 +137,11 @@ pair() {
   printf 'davx5://%s:%s@%s/%s/' "$CAL_USER" "$pw" "${URL_RADICALE#https://}" "$CAL_USER" | qr
 }
 
-no_timer() { # nightly backup and automatic updates; the backups themselves stay where they are
+no_timer() { # nightly backup, automatic updates and alerts; the backups themselves stay where they are
   local units=/etc/systemd/system/hearthold-box
-  [ -f "$units-backup.timer" ] || [ -f "$units-update.timer" ] || return 0
-  systemctl disable --now hearthold-box-backup.timer hearthold-box-update.timer hearthold-box-update-repair.service >/dev/null 2>&1 || true
-  rm -f "$units-backup.service" "$units-backup.timer" "$units-update.service" "$units-update-repair.service" "$units-update.timer"
+  [ -f "$units-backup.timer" ] || [ -f "$units-update.timer" ] || [ -f "$units-alerts.timer" ] || return 0
+  systemctl disable --now hearthold-box-backup.timer hearthold-box-update.timer hearthold-box-update-repair.service hearthold-box-alerts.timer >/dev/null 2>&1 || true
+  rm -f "$units-backup.service" "$units-backup.timer" "$units-update.service" "$units-update-repair.service" "$units-update.timer" "$units-alerts.service" "$units-alerts.timer"
   systemctl daemon-reload || true
 }
 
@@ -169,7 +171,7 @@ uninstall() {
     rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
-    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked"
+    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/alerts.state"
     rmdir -- "$BOX_DIR" 2>/dev/null || echo "kept $BOX_DIR: it holds other files"
     echo "box and data deleted"
   else
@@ -187,6 +189,8 @@ case "${1:-}" in
   secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
   pair) pair ;;
   invite) shift; invite "$@" ;;
+  check) BOX_COMMAND=check exec bash "$BOX_DIR/lib/alerts.sh" check ;;
+  alerts) shift; exec bash "$BOX_DIR/lib/alerts.sh" "$@" ;;
   backup) shift; exec bash "$BOX_DIR/lib/backup.sh" "$@" ;;
   restore) shift; exec bash "$BOX_DIR/lib/backup.sh" restore "$@" ;;
   uninstall) shift; uninstall "$@" ;;

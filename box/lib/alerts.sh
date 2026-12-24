@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# box check, box alerts: what is wrong with the box, and a message on the phone when something is.
+#   alerts.sh check | on [--to ADDRESS] | off | test | watch | timer       (called by « box », as root; « watch » by the timer)
+# Messages name applications and folders of the box only: never a paper, a person nor an amount. They are sent by the machine
+# itself, not by a container: Docker may be what is broken.
+set -euo pipefail
+umask 077
+BOX_DIR=${BOX_DIR:-/opt/hearthold-box}
+TARGET="$BOX_DIR/secrets/alert_url"    # a secret: whoever has it can post there
+STATE="$BOX_DIR/alerts.state"          # « seen KEY » at the last watch, « sent KEY » already told
+UNIT=/etc/systemd/system/hearthold-box-alerts
+
+say()  { printf '%s\n' "$*"; }
+die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+compose() { docker compose --project-directory "$BOX_DIR" -f "$BOX_DIR/compose.yaml" --env-file "$BOX_DIR/.env" "$@"; }
+setting() { sed -n "s/^$1=//p" "$BOX_DIR/.env" | head -n 1; }
+
+[ "$(id -u)" = 0 ] || die "run it as root: sudo box ${BOX_COMMAND:-alerts}"
+[ -f "$BOX_DIR/state.env" ] || die "no box in $BOX_DIR"
+# shellcheck disable=SC1091
+. "$BOX_DIR/state.env"
+
+# One problem a line: KEY|text. The key tells the same problem from one time to the next.
+low_disk() { # KEY FOLDER: less than 5 GB, or less than 10 % and 50 GB
+  local free total
+  read -r total free < <(df -Pm "$2" 2>/dev/null | awk 'NR == 2 {print $2, $4}') || return 0
+  if [ "$free" -lt 5120 ] || { [ "$free" -lt 51200 ] && [ $((free * 10)) -lt "$total" ]; }; then
+    printf '%s|the disk of %s is almost full: %s GB free\n' "$1" "$2" $((free / 1024))
+  fi
+}
+problems() {
+  local svc all line last age when rc root ip
+  if [ ! -e "$DATA_DIR/.hearthold-box" ]; then printf 'data|the data of the box is not in %s: is its disk connected?\n' "$DATA_DIR"; else low_disk disk "$DATA_DIR"; fi
+  if ! root=$(timeout 60 docker info -f '{{.DockerRootDir}}' 2>/dev/null); then
+    printf 'docker|Docker does not answer: nothing of the box works\n'
+  else
+    if [ -d "$root" ] && [ "$(stat -c %d "$root")" != "$(stat -c %d "$DATA_DIR" 2>/dev/null)" ]; then low_disk system "$root"; fi
+    all=$(compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}' 2>/dev/null) || all=""
+    for svc in $(compose config --services 2>/dev/null); do
+      line=$(printf '%s\n' "$all" | grep -m1 "^$svc|" || true)
+      case "$line" in "$svc|running|"|"$svc|running|healthy"|"$svc|running|starting") ;; *) printf 'app-%s|%s does not work: box logs %s\n' "$svc" "$svc" "$svc" ;; esac
+    done
+  fi
+  ip=$(setting BOX_IP)
+  if [ -n "$ip" ] && ! ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $4}' | grep -xF -- "$ip" >/dev/null; then
+    printf 'address|the address of the machine has changed, it was %s: box status says what to do\n' "$ip"
+  fi
+  if [ -s "$BOX_DIR/backup.env" ]; then
+    last=$(cat "$BOX_DIR/backup.last" 2>/dev/null || stat -c %Y "$BOX_DIR/backup.env"); age=$((($(date +%s) - last) / 86400))
+    [ "$age" -le 2 ] || printf 'backup|no backup for %s days: sudo box backup, to see why\n' "$age"
+  fi
+  if [ -s "$BOX_DIR/.update/phase" ]; then printf 'update|an update was interrupted: sudo box update\n'
+  elif [ -f /etc/systemd/system/hearthold-box-update.timer ] && read -r when rc 2>/dev/null < "$BOX_DIR/.update/auto.last" && [ "$rc" != 0 ]; then
+    printf 'update|the automatic update of %s did not work: box status\n' "$(date -d "@$when" '+%Y-%m-%d')"
+  fi
+}
+
+# The address goes through a file descriptor, never on the command line, where any user of the machine would read it.
+post() { # TEXT [FILE HOLDING THE ADDRESS]
+  local url json
+  url=$(cat "${2:-$TARGET}")
+  case "$url" in
+    https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*)
+      json=$(printf '%s' "$1" | sed -e 's/[\\"]/\\&/g' -e 's/[[:cntrl:]]/ /g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/\\n/g')
+      curl -fsS --max-time 20 --proto '=https' -o /dev/null -H 'Content-Type: application/json' \
+        --data-binary "{\"content\":\"**Hearthold box**\\n$json\",\"allowed_mentions\":{\"parse\":[]}}" --config - <<< "url = \"$url\"" ;;
+    *) curl -fsS --max-time 20 --proto '=http,https' -o /dev/null -H 'Title: Hearthold box' -H 'Tags: warning' --data-binary "$1" --config - <<< "url = \"$url\"" ;;
+  esac
+}
+
+local_address() { # plain http is for the home only
+  case "${1#http://}" in localhost[:/]*|127.*|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;; *) return 1 ;; esac
+}
+turn_on() {
+  local url=""
+  if [ "${1:-}" = --to ]; then url=${2:?}
+  elif [ -t 0 ]; then
+    say "Address to send to: an ntfy topic (https://ntfy.sh/a-long-name-nobody-can-guess) or a Discord webhook."
+    read -r -s -p "Address (not shown): " url || url=""; say ""
+  else die "give the address: box alerts on --to ADDRESS"; fi
+  case "$url" in *[\"\\[:space:]]*) die "this address holds characters that are not accepted" ;; esac
+  case "$url" in https://?*/?*) ;; http://?*/?*) local_address "$url" || die "plain http is for the home network only: use https" ;; *) die "an address like https://ntfy.sh/your-topic is expected" ;; esac
+  printf '%s' "$url" > "$TARGET.new"
+  # Tried first: an address that does not work must not replace one that does.
+  if ! post "Alerts are on: a message will come here if the box has a problem." "$TARGET.new"; then rm -f -- "$TARGET.new"; die "the message could not be sent: nothing was changed"; fi
+  mv -- "$TARGET.new" "$TARGET"; rm -f -- "$STATE"
+  timer
+  say "Alerts are on: a test message was just sent. The box is checked every 15 minutes."
+  say "If the whole machine stops, nothing can tell you: only a check from another machine would."
+}
+timer() {
+  [ -d /run/systemd/system ] || die "no systemd here: run « box check » yourself"
+  printf '[Unit]\nDescription=Check of the Hearthold box\nAfter=docker.service network-online.target\nWants=network-online.target\n[Service]\nType=oneshot\nEnvironment=BOX_DIR=%s\nExecStart=/usr/local/bin/box alerts watch\n' "$BOX_DIR" > "$UNIT.service"
+  printf '[Unit]\nDescription=Check of the Hearthold box, every 15 minutes\n[Timer]\nOnBootSec=15min\nOnUnitActiveSec=15min\n[Install]\nWantedBy=timers.target\n' > "$UNIT.timer"
+  chmod 644 "$UNIT.service" "$UNIT.timer"
+  systemctl daemon-reload
+  systemctl enable --now "${UNIT##*/}.timer" >/dev/null 2>&1 || die "could not start the timer (systemctl status ${UNIT##*/}.timer)"
+}
+turn_off() {
+  systemctl disable --now "${UNIT##*/}.timer" >/dev/null 2>&1 || true
+  rm -f -- "$UNIT.service" "$UNIT.timer" "$TARGET" "$STATE"
+  systemctl daemon-reload 2>/dev/null || true
+  say "Alerts are off."
+}
+
+# Told once, when seen twice in a row (15 minutes): an application that restarts is not a problem. Then once more, when all is well.
+watch() {
+  local now key text new="" lines="" was=""
+  [ -s "$TARGET" ] || die "alerts are off: sudo box alerts on"
+  exec 9> /run/hearthold-box.lock
+  flock -n 9 || { say "another command is working on the box: nothing checked"; exit 0; }
+  flock -u 9; exec 9>&-    # an installation must not wait for this
+  now=$(problems)
+  touch "$STATE"
+  : > "$STATE.new"
+  while IFS='|' read -r key text; do
+    [ -n "$key" ] || continue
+    printf 'seen %s\n' "$key" >> "$STATE.new"
+    if grep -qxF -- "sent $key" "$STATE"; then printf 'sent %s\n' "$key" >> "$STATE.new"
+    elif grep -qxF -- "seen $key" "$STATE"; then new="$new $key"; lines="$lines- $text"$'\n'; fi
+  done <<< "$now"
+  if grep -q '^sent ' "$STATE"; then was=1; fi
+  if [ -n "$lines" ]; then post "${lines%$'\n'}"; for key in $new; do printf 'sent %s\n' "$key" >> "$STATE.new"; done
+  elif [ -n "$was" ] && [ -z "$now" ]; then post "All is well again."; fi
+  # Something was told and all is not well yet: « all is well » is still due.
+  if [ -n "$now" ] && [ -n "$was$lines" ]; then printf 'sent open\n' >> "$STATE.new"; fi
+  mv -- "$STATE.new" "$STATE"    # only after a message that went out: otherwise it is tried again
+}
+
+case "${1:-}" in
+  check) p=$(problems); if [ -z "$p" ]; then say "All is well."; else printf '%s\n' "$p" | cut -d'|' -f2-; exit 1; fi ;;
+  on) shift; turn_on "$@" ;;
+  off) turn_off ;;
+  test) [ -s "$TARGET" ] || die "alerts are off: sudo box alerts on"; post "Test: alerts work."; say "Sent." ;;
+  watch) watch ;;
+  timer) timer ;;
+  *) echo "box alerts on [--to ADDRESS] | off | test" >&2; exit 2 ;;
+esac

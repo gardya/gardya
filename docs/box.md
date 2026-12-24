@@ -154,6 +154,18 @@ ne peut pas toujours être relue par l'ancienne. L'état raté est mis de côté
     [page des versions](https://github.com/hearthold-app/hearthold/releases), puis `tar -xzf hearthold-box-<version>.tar.gz` et
     `sudo ./hearthold-box-<version>/install.sh`.
 
+## Être prévenu quand quelque chose ne va pas
+
+`sudo box alerts on` demande où envoyer les messages : un sujet [ntfy](https://ntfy.sh) (`https://ntfy.sh/un-nom-long-et-imprevisible`,
+à ouvrir dans l'application ntfy du téléphone) ou un webhook Discord. Un message d'essai part aussitôt. C'est éteint au départ.
+
+La box se contrôle toutes les 15 minutes et prévient si une application ne marche plus, si le disque est presque plein ou absent,
+si la sauvegarde a plus de deux jours, si l'adresse de la machine a changé, ou si une mise à jour a échoué. **Un seul message** par
+problème, seulement s'il dure, puis un autre quand tout est rentré dans l'ordre. `sudo box check` fait le contrôle tout de suite.
+
+Les messages nomment des applications et des dossiers de la box, jamais un papier, une personne ou un montant. Si la machine
+entière s'arrête, elle ne peut plus prévenir : il faudrait qu'une autre la surveille.
+
 ## Sauvegarder et restaurer
 
 `sudo box backup setup --to /mnt/disque-usb/hearthold` choisit un dossier sur **un autre disque** : disque USB ou NAS déjà monté.
@@ -241,7 +253,6 @@ n'y revient pas. Hearthold et l'assistant IA n'ont pas accès à cet historique.
 
 ## Ce qui manque encore
 
-- Une sauvegarde qui échoue ne prévient pas encore toute seule : regardez `box status` de temps en temps.
 - Les mises à jour ne se lancent pas toutes seules : `sudo box update`, quand vous le voulez.
 - Pas d'accès depuis l'extérieur ni de connexion unique pour l'instant.
 - Sur iPhone, le compte des agendas se saisit encore à la main (le QR code des agendas est pour DAVx5, sur Android).
