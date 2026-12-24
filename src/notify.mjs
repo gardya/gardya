@@ -14,6 +14,7 @@ export const NOTIFY_DEFAULTS = {
   title: 'Hearthold', //    title of the message (ASCII: it travels in an HTTP header for ntfy)
   horizon_days: 120, //     how far ahead to look (the longest reminder is usually 90 days)
   max_items: 20,
+  monthly_recap: false, //  once a month, last month's figures (src/recap.mjs): amounts leave the house
   state_file: 'state/notify.json',
   timeout_s: 15,
 };
@@ -23,6 +24,7 @@ export function parseNotify(raw = {}) {
   if (typeof n.enabled !== 'boolean') throw new Error('notify.enabled: true or false');
   if (!['ntfy', 'discord', 'json'].includes(n.format)) throw new Error('notify.format: "ntfy", "discord" or "json"');
   if (typeof n.titles !== 'boolean') throw new Error('notify.titles: true or false');
+  if (typeof n.monthly_recap !== 'boolean') throw new Error('notify.monthly_recap: true or false');
   if (!['fr', 'en'].includes(n.lang)) throw new Error('notify.lang: "fr" or "en"');
   if (typeof n.title !== 'string' || !/^[\x20-\x7e]{1,60}$/.test(n.title)) throw new Error('notify.title: 1 to 60 ASCII characters');
   const int = (k, lo, hi) => { if (!(Number.isInteger(n[k]) && n[k] >= lo && n[k] <= hi)) throw new Error(`notify.${k}: integer in ${lo}..${hi}`); };
@@ -102,11 +104,11 @@ export async function send({ format, url, title, text, notices, timeout_s = 15 }
   if (!r.ok) throw new Error(`notify: the service answered HTTP ${r.status}`);
 }
 
-function loadState(file) {
+export function loadState(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return {}; throw new Error(`notify: unreadable state file ${file}: ${e.message}`); }
 }
 
-function saveState(file, state) {
+export function saveState(file, state) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(state), { mode: 0o600 });
