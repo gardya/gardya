@@ -40,7 +40,7 @@ Usage:
   ${NAME} triage --apply RUN | --undo RUN --config FILE  write the proposals of a run (empty fields only), or put back the originals
   ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once), and last month's recap if notify.monthly_recap is on; --demo shows the messages
   ${NAME} dossier [NAME] [--for PERSON | --member ID] [--year YEAR] [--out FILE] [--dry-run] [--with-private [--yes]] --config FILE  the papers of a rental, loan… file in one ZIP, and what is missing
-  ${NAME} home pair [--member ID | --household] --config FILE   one-time code to show the week and the deadlines on a phone
+  ${NAME} home pair [--member ID | --household] [--deposit] --config FILE   one-time code to show the week and the deadlines on a phone
   ${NAME} home devices | remove DEVICE --config FILE   phones connected, or disconnect one
   ${NAME} token                                    print a new random access token
 
@@ -51,6 +51,7 @@ Secrets (environment, or NAME_FILE pointing to a file):
   ${ENV_PREFIX}TOKEN_<ID>        bearer token of a household member (see docs/membres.md)
   ${ENV_PREFIX}CALENDAR_TOKEN_<ID>  calendar key of a member (optional; their own deadlines only)
   ${ENV_PREFIX}PAPERLESS_WRITE_TOKEN  Paperless token with the « change » permission, for triage --apply/--undo only
+  ${ENV_PREFIX}PAPERLESS_DEPOSIT_TOKEN  Paperless token of an account that can only ADD documents, for home.deposit
   ${ENV_PREFIX}NOTIFY_URL        ntfy topic, Discord webhook or webhook URL for notify (a secret: it grants posting)
   ${ENV_PREFIX}LLM_KEY           API key of the model provider used by the triage (optional for a local model)
 
@@ -62,7 +63,7 @@ process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); thr
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, household: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'with-private': { type: 'boolean' }, for: { type: 'string' }, year: { type: 'string' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, household: { type: 'boolean' }, deposit: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'with-private': { type: 'boolean' }, for: { type: 'string' }, year: { type: 'string' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -194,7 +195,7 @@ async function main(argv) {
     if (action === 'devices') {
       const list = devices.list().map((d) => ({ ...d, sees: d.member === null ? 'THE WHOLE HOUSEHOLD' : members.find((m) => m.id === d.member)?.name ?? 'nothing (no longer a member)' }));
       if (values.json) console.log(JSON.stringify(list, null, 2));
-      else console.log(list.length ? list.map((d) => `${d.id}  ${d.name.padEnd(8)} sees: ${d.sees}  paired ${d.paired}, last used ${d.last_used}`).join('\n') : 'no device');
+      else console.log(list.length ? list.map((d) => `${d.id}  ${d.name.padEnd(8)} sees: ${d.sees}  ${d.deposit ? 'MAY ADD PAPERS  ' : ''}paired ${d.paired}, last used ${d.last_used}`).join('\n') : 'no device');
       return;
     }
     if (action === 'remove') {
@@ -205,10 +206,11 @@ async function main(argv) {
     if (values.member && values.household) throw new Error('--member or --household, not both');
     if (values.member && !members.some((m) => m.id === values.member)) throw new Error(`unknown member: ${values.member}`);
     if (members.length && !values.member && !values.household) throw new Error(`whose phone? --member ${members.map((m) => m.id).join(' | --member ')}, or --household to show everything`);
-    const code = devices.newCode(values.member || null);
+    if (values.deposit && !cfg.home.deposit) throw new Error('--deposit: set home.deposit to true first (see docs/accueil.md)');
+    const code = devices.newCode(values.member || null, !!values.deposit);
     const link = cfg.home.public_url ? `${cfg.home.public_url}/home/#${code}` : null;
     if (values.json) return console.log(JSON.stringify({ code, link }));
-    console.log(`This phone will see: ${values.member ? `what ${members.find((m) => m.id === values.member).name} may see` : 'the papers and calendars of the WHOLE household, within the privacy rules'}.`);
+    console.log(`This phone will see: ${values.member ? `what ${members.find((m) => m.id === values.member).name} may see` : 'the papers and calendars of the WHOLE household, within the privacy rules'}.${values.deposit ? ' It may ADD papers to Paperless.' : ''}`);
     if (link && process.stdout.isTTY) process.stdout.write('\n' + qrTerminal(link));
     console.log(`\n${link ? `Scan the code, or open ${cfg.home.public_url}/home/` : 'Open /home/ at the HTTPS address of Hearthold'} and type: ${code}\nIt works once, for 5 minutes.`);
     return;
@@ -241,7 +243,7 @@ async function main(argv) {
     if (!t) { log(`member ${p.id}: no ${ENV_PREFIX}TOKEN${envSuffix(p.id)}, not served over HTTP`); continue; }
     members.push({ id: p.id, server: p.server, sources: p.sources, token: t, calendarToken: secret('CALENDAR_TOKEN' + envSuffix(p.id)) || null });
   }
-  const srv = createHttpServer({ server, token, calendarToken, sources, members, home: cfg.home.enabled ? createHome({ home: cfg.home, principals, policy: cfg.policy, audit, log }) : null, cfg, log });
+  const srv = createHttpServer({ server, token, calendarToken, sources, members, home: cfg.home.enabled ? createHome({ home: cfg.home, principals, policy: cfg.policy, audit, log, depositTo: cfg.home.deposit && !demo ? { url: cfg.paperless.url, token: secret('PAPERLESS_DEPOSIT_TOKEN') } : null }) : null, cfg, log });
   srv.listen(cfg.http.port, cfg.http.host, () => log(`${VERSION} ready on http://${cfg.http.host}:${cfg.http.port}/mcp${demo ? ' (demo household)' : ''}`));
   const { schedule } = cfg.triage;
   if (cfg.triage.enabled && schedule && !demo) {

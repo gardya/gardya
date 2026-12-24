@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildTools, collectDeadlines } from './tools.mjs';
 import { addDays, today } from './dates.mjs';
+import { createDeposit } from './deposit.mjs';
 
 const CODE_MINUTES = 5, TRIES = 5, DAY = 864e5, KEEP_DAYS = 180;
 const COOKIE = '__Secure-hearthold_home';
@@ -15,10 +16,10 @@ const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.lengt
 
 export function parseHome(raw = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('home: an object is expected');
-  const h = { enabled: false, state_dir: 'home-state', public_url: null, links: [], budget: false, ...raw };
-  for (const k of Object.keys(h)) if (!['enabled', 'state_dir', 'public_url', 'links', 'budget'].includes(k)) throw new Error(`home: unknown setting "${k}"`);
+  const h = { enabled: false, state_dir: 'home-state', public_url: null, links: [], budget: false, deposit: false, ...raw };
+  for (const k of Object.keys(h)) if (!['enabled', 'state_dir', 'public_url', 'links', 'budget', 'deposit'].includes(k)) throw new Error(`home: unknown setting "${k}"`);
   if (typeof h.enabled !== 'boolean') throw new Error('home.enabled: true or false');
-  if (typeof h.budget !== 'boolean') throw new Error('home.budget: true or false');
+  for (const k of ['budget', 'deposit']) if (typeof h[k] !== 'boolean') throw new Error(`home.${k}: true or false`);
   if (typeof h.state_dir !== 'string' || !h.state_dir) throw new Error('home.state_dir: a folder is expected');
   const web = (u, what) => { let x; try { x = new URL(u); } catch { throw new Error(`${what}: a web address is expected`); } if (!['http:', 'https:'].includes(x.protocol)) throw new Error(`${what}: http or https only`); return x; };
   if (h.public_url !== null) { const u = web(h.public_url, 'home.public_url'); if (u.protocol !== 'https:') throw new Error('home.public_url: https is required (the phone keeps its key in a cookie)'); h.public_url = u.origin; }
@@ -40,10 +41,10 @@ export class Devices {
 
   static read(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }
 
-  /** A new code; it replaces the previous one. `member`: null for the whole household. */
-  newCode(member) {
+  /** A new code; it replaces the previous one. `member`: null for the whole household. `deposit`: this phone may add papers. */
+  newCode(member, deposit = false) {
     const code = Array.from({ length: 10 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
-    this.write(this.pairing, { hash: sha(code), member, expires: Date.now() + CODE_MINUTES * 60e3, tries: 0 });
+    this.write(this.pairing, { hash: sha(code), member, deposit, expires: Date.now() + CODE_MINUTES * 60e3, tries: 0 });
     return `${code.slice(0, 5)}-${code.slice(5)}`;
   }
 
@@ -59,7 +60,7 @@ export class Devices {
     }
     drop(); // before the device exists: if this fails, nothing is given
     const id = crypto.randomBytes(4).toString('hex'), key = crypto.randomBytes(32).toString('base64url');
-    this.write(path.join(this.dir, `${id}.json`), { hash: sha(key), member: p.member, name, created: today() });
+    this.write(path.join(this.dir, `${id}.json`), { hash: sha(key), member: p.member, deposit: p.deposit === true, name, created: today() });
     return { id, cookie: `${id}.${key}` };
   }
 
@@ -74,7 +75,7 @@ export class Devices {
       if (Date.now() - used > KEEP_DAYS * DAY) { this.remove(m[1]); return null; }
       if (Date.now() - used > 3600e3) fs.utimesSync(file, new Date(), new Date()); // never creates the file again
     } catch { return null; }
-    return { id: m[1], member: d.member, name: d.name };
+    return { id: m[1], member: d.member, name: d.name, deposit: d.deposit === true };
   }
 
   remove(id) {
@@ -87,12 +88,12 @@ export class Devices {
     try { names = fs.readdirSync(this.dir); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     return names.filter((f) => /^[0-9a-f]{8}\.json$/.test(f)).flatMap((f) => {
       const file = path.join(this.dir, f), d = Devices.read(file);
-      return d ? [{ id: f.slice(0, 8), name: d.name, member: d.member, paired: d.created, last_used: fs.statSync(file).mtime.toISOString().slice(0, 10) }] : [];
+      return d ? [{ id: f.slice(0, 8), name: d.name, member: d.member, deposit: d.deposit === true, paired: d.created, last_used: fs.statSync(file).mtime.toISOString().slice(0, 10) }] : [];
     }).sort((a, b) => b.last_used.localeCompare(a.last_used) || a.id.localeCompare(b.id));
   }
 }
 
-const FILES = { '': ['index.html', 'text/html; charset=utf-8'], 'app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'], 'sw.mjs': ['sw.mjs', 'text/javascript; charset=utf-8'],
+const FILES = { '': ['index.html', 'text/html; charset=utf-8'], 'app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'], 'deposit.mjs': ['deposit.mjs', 'text/javascript; charset=utf-8'], 'sw.mjs': ['sw.mjs', 'text/javascript; charset=utf-8'],
   'style.css': ['style.css', 'text/css; charset=utf-8'], 'manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], 'icon-180.png': ['icon-180.png', 'image/png'], 'icon-512.png': ['icon-512.png', 'image/png'] };
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" };
@@ -105,12 +106,17 @@ function month({ months: [m], currency, data_as_of }) {
 }
 
 /** `principals`: the household (id null) and each member of the configuration, with their own sources. */
-export function createHome({ home, principals, policy, audit, log = () => {} }) {
+export function createHome({ home, principals, policy, audit, depositTo = null, log = () => {}, fetchImpl }) {
   const devices = new Devices(home.state_dir);
   const files = Object.fromEntries(Object.entries(FILES).map(([k, [f, type]]) => [k, { type, body: fs.readFileSync(new URL(`./home/${f}`, import.meta.url)) }]));
+  const deposit = home.deposit && depositTo ? createDeposit({ ...depositTo, audit: audit.forClient('home'), log, fetchImpl }) : null;
+  if (deposit) { // « Share » of Android offers Hearthold only where papers can be added
+    const m = files['manifest.webmanifest'];
+    m.body = JSON.stringify({ ...JSON.parse(m.body), share_target: { action: '/home/share', method: 'POST', enctype: 'multipart/form-data', params: { files: [{ name: 'files', accept: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/tiff'] }] } } });
+  }
   const cookie = (value, days) => `${COOKIE}=${value}; Path=/home/; Max-Age=${days * 86400}; Secure; HttpOnly; SameSite=Strict`;
 
-  async function data(who) {
+  async function data(who, device) {
     const { sources } = who, seen = audit.forClient(`home:${who.id || 'household'}`);
     const part = async (f) => { try { return await f(); } catch (e) { log(`home: ${e.message}`); return null; } }; // one source down: the rest still shows
     const cal = buildTools({ calendar: sources.calendar, policy, audit: seen }).find((t) => t.name === 'upcoming_events');
@@ -122,7 +128,7 @@ export function createHome({ home, principals, policy, audit, log = () => {} }) 
     if (due) seen.record({ tool: 'home_deadlines', args: {}, shown: due.filter((e) => e.document_id).map((e) => e.document_id) });
     return { today: today(), events: week && week.events, tasks: week && week.tasks,
       deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, link: e.link || undefined })),
-      budget: money && month(money), links: home.links };
+      budget: money && month(money), links: home.links, deposit: deposit && device.deposit ? (who.id === null ? 'household' : 'member') : undefined };
   }
 
   return async function handle(req, res, url) {
@@ -130,11 +136,14 @@ export function createHome({ home, principals, policy, audit, log = () => {} }) 
     if (url.pathname === '/home') return send(308, '', { Location: '/home/' });
     const name = url.pathname.slice('/home/'.length);
 
-    if (name === 'pair' || name === 'leave') {
+    // Shared before the service worker was ready: nothing is taken, the page opens.
+    if (name === 'share') { req.resume(); return send(303, '', { Location: '/home/' }); }
+    const adding = name === 'deposit' && req.method === 'POST';
+    if (name === 'pair' || name === 'leave' || adding) {
       if (req.method !== 'POST') return send(405, { error: 'POST only' }, { Allow: 'POST' }); // opening a link never uses the code
       let origin = null;
       try { origin = new URL(req.headers.origin).host; } catch { /* missing or « null » */ }
-      if (!origin || origin !== req.headers.host || !String(req.headers['content-type'] || '').startsWith('application/json')) return send(403, { error: 'refused' });
+      if (!origin || origin !== req.headers.host || !String(req.headers['content-type'] || '').startsWith(adding ? 'application/octet-stream' : 'application/json')) return send(403, { error: 'refused' }, { Connection: 'close' });
     } else if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, { error: 'GET only' }, { Allow: 'GET' });
 
     if (name === 'pair') {
@@ -147,7 +156,7 @@ export function createHome({ home, principals, policy, audit, log = () => {} }) 
       audit.record({ tool: 'home_pair', args: { device: d.id } });
       return send(200, { ok: true }, { 'Set-Cookie': cookie(d.cookie, KEEP_DAYS) });
     }
-    if (name === 'data' || name === 'leave') {
+    if (name === 'data' || name === 'leave' || name === 'deposit') {
       const given = String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
       const d = devices.find(given);
       // The member is looked up every time: once out of the configuration, their devices open nothing.
@@ -155,7 +164,12 @@ export function createHome({ home, principals, policy, audit, log = () => {} }) 
       if (d && (!who || name === 'leave')) devices.remove(d.id);
       if (name === 'leave') return send(200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
       if (!who) return send(401, { error: 'not paired' }, given ? { 'Set-Cookie': cookie('', 0) } : {});
-      return send(200, await data(who), { 'Set-Cookie': cookie(given, KEEP_DAYS) });
+      if (name === 'deposit') {
+        if (!deposit || !d.deposit) return send(403, { error: 'this phone may not add papers' }, { Connection: 'close' });
+        const r = adding ? await deposit.add(req, d.id, () => !!devices.find(given)) : await deposit.status(url.searchParams.get('task'), d.id, who.id !== null);
+        return send(r.code, r.body, r.code >= 400 ? { Connection: 'close' } : {});
+      }
+      return send(200, await data(who, d), { 'Set-Cookie': cookie(given, KEEP_DAYS) });
     }
     const f = Object.hasOwn(files, name) ? files[name] : null;
     return f ? send(200, req.method === 'HEAD' ? '' : f.body, { 'Content-Type': f.type }) : send(404, { error: 'not found' });

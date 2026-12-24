@@ -12,6 +12,7 @@ const T = fr ? {
   pair: 'Connect this device', how: 'To keep Hearthold on your home screen, add it first (browser menu, "Add to Home Screen"), open it, then type the code here.', code: 'Code', go: 'Connect',
   bad: 'Code refused: it works once, for 5 minutes. Ask the box for a new one.', leave: 'Disconnect this device', sure: 'Tap again to confirm',
 };
+const { depositSection, dropShared } = await import('./deposit.mjs'); // after the language is known
 const main = document.getElementById('main');
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
 const show = (...kids) => main.replaceChildren(...kids.filter((k) => k != null));
@@ -55,7 +56,7 @@ function screen(d) {
   let armed = false;
   const leave = el('button', { type: 'button', className: 'quiet', textContent: T.leave });
   leave.addEventListener('click', async () => { if (!armed) { armed = true; leave.textContent = T.sure; return; } try { await post('leave'); load(); } catch { offline(); } });
-  show(el('h1', { textContent: long(d.today) }), ...agenda(d), ...deadlines(d), ...budget(d),
+  show(el('h1', { textContent: long(d.today) }), ...agenda(d), ...(d.deposit ? depositSection(d.deposit) : dropShared()), ...deadlines(d), ...budget(d),
     d.links.length ? el('h2', { textContent: T.links }) : null, d.links.length ? el('div', { className: 'links' }, ...d.links.map((l) => link(l.url, l.name))) : null, leave);
 }
 function offline() {
@@ -75,6 +76,7 @@ function pair(message) {
   show(el('h1', { textContent: T.pair }), el('p', { textContent: T.how }), form);
 }
 async function load() {
+  if (document.querySelector('.camera')) return; // pages being photographed
   let r;
   try { r = await fetch('data'); } catch { return offline(); }
   if (r.status === 401) return pair();
