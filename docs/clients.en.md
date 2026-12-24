@@ -59,7 +59,7 @@ In `claude_desktop_config.json` (Settings → Developer → Edit Config):
                "-v", "/path/to/config:/config:ro",
                "-v", "/path/to/data:/data",
                "--env-file", "/path/to/.env",
-               "ghcr.io/hearthold-app/hearthold:0.10.0-alpha.1", "serve", "--stdio", "--config", "/config/hearthold.json"]
+               "ghcr.io/hearthold-app/hearthold:0.10.1-alpha.1", "serve", "--stdio", "--config", "/config/hearthold.json"]
     }
   }
 }
