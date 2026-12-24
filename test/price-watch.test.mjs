@@ -10,7 +10,7 @@ const NOW = '2026-12-20';
 const sub = (name, price, o = {}) => ({ name, price, currency: 'EUR', cycle: 'monthly', every: 1, payer: null, ...o });
 /** One payment a month on the 5th, oldest first: the last price is this month's. */
 const monthly = (payee, prices, o = {}) => prices.map((p, i) => ({ date: addMonths(NOW.slice(0, 8) + '05', i - prices.length + 1), amount: -Math.round(p * 100), payee, ...o }));
-const run = (subscriptions, payments, now = NOW) => watch({ subscriptions, payments, now });
+const run = (subscriptions, payments, now = NOW) => watch({ subscriptions, payments: payments.map((p) => ({ category: 'Divers', ...p })), now });
 
 test('names: what identifies a payee', () => {
   assert.deepEqual([...words('PRLV SEPA Netflix.com 0123')], ['netflix']);
@@ -107,6 +107,11 @@ test('tool: off by default; undeclared payees are only counted unless allowed; h
   assert.match(r.left_out, /hidden/);
   const all = await tool({ subscription_checks: 'all', hidden_categories: ['Santé'] }).t.run();
   assert.deepEqual(all.regular_payments_without_subscription.payments.map((p) => p.payee), ['Secret Club']);
+  const unsorted = sources();
+  unsorted.finances.payments = async () => ({ currency: 'EUR', payments: recent('Docteur Exemple', [30, 30, 30, 30], { category: null }) });
+  const named = async (hidden_categories) => (await tool({ subscription_checks: 'all', hidden_categories }, unsorted).t.run()).regular_payments_without_subscription.payments.map((p) => p.payee);
+  assert.deepEqual(await named(['Santé']), ['(uncategorized)'], 'it could belong to a hidden category');
+  assert.deepEqual(await named([]), ['Docteur Exemple']);
   assert.throws(() => new Policy({ finances: { subscription_checks: true } }), /subscription_checks/);
   assert.match(new Policy({ finances: { subscription_checks: 'declared' } }).describe().budget.shown, /except the prices paid/);
 });

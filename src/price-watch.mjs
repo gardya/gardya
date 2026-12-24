@@ -132,7 +132,7 @@ export function watch({ subscriptions, payments, currency = 'EUR', now = today()
       const during = g.paid.filter((p) => p.date >= run[0].date).length;
       const mid = run.map((p) => -p.amount).sort((a, b) => a - b)[run.length >> 1];
       if (during > run.length + 1 || run.some((p) => !close(-p.amount, mid, 0.25))) continue;
-      undeclared.push({ payee: g.payee, cycle, amount: euros(-run.at(-1).amount), times: run.length });
+      undeclared.push({ payee: g.payee, ...(g.paid.some((p) => p.category == null) && { unsorted: true }), cycle, amount: euros(-run.at(-1).amount), times: run.length });
       break;
     }
   }
@@ -156,6 +156,7 @@ export function subscriptionChecksTool({ subscriptions, finances, policy, audit 
       const [subs, { payments, currency }] = await Promise.all([subscriptions.list(), finances.payments()]);
       const seen = payments.filter((p) => !policy.hiddenCategory(p.category, p.group));
       const r = watch({ subscriptions: subs, payments: seen, currency });
+      // Without a category, nobody knows whether a payment belongs to a hidden one: its payee is not named.
       const name = (s) => policy.redact(clean(s, 80));
       const rename = (l) => l.map((x) => ({ ...x, name: name(x.name) }));
       const found = r.increases.length + r.differs.length + r.twice.length + r.declared_twice.length;
@@ -166,7 +167,7 @@ export function subscriptionChecksTool({ subscriptions, finances, policy, audit 
         currency, price_increases: rename(r.increases), different_from_declared: rename(r.differs), paid_twice: rename(r.twice),
         declared_twice: r.declared_twice.map((d) => ({ ...d, names: d.names.map(name) })),
         regular_payments_without_subscription: { count: r.undeclared.length, total_per_month: perMonth,
-          payments: named ? r.undeclared.map((u) => ({ ...u, payee: name(u.payee) })) : undefined },
+          payments: named ? r.undeclared.map(({ unsorted, ...u }) => ({ ...u, payee: unsorted && policy.hiddenCats.size ? '(uncategorized)' : name(u.payee) })) : undefined },
         left_out: seen.length < payments.length ? 'payments of the categories hidden by the privacy rules' : undefined,
         subscriptions_compared: subs.filter((s) => s.currency === currency).length,
       };

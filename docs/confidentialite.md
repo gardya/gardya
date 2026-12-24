@@ -68,7 +68,7 @@ Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes insc
   - `"off"` (par défaut) : pas d'outil, rien ne change.
   - `"declared"` : pour les abonnements déclarés seulement, le prix payé, les hausses et les doubles paiements (nom de l'abonnement, montant, mois). Des autres paiements réguliers, l'IA n'apprend que le nombre et le total par mois.
   - `"all"` : elle voit aussi le nom des bénéficiaires de ces autres paiements réguliers. Un loyer, un crédit ou une cotisation en font partie.
-  - Les catégories de `hidden_categories` sont toujours laissées de côté. Un membre du foyer n'obtient que les paiements des comptes qu'il voit.
+  - Les catégories de `hidden_categories` sont toujours laissées de côté. Si vous en avez, un paiement sans catégorie dans Actual n'est jamais nommé : il pourrait en faire partie. Un membre du foyer n'obtient que les paiements des comptes qu'il voit.
 - `max_months` : profondeur d'historique accessible, de 1 à 24 mois.
 
 ## Photos (Immich)
