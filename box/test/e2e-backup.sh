@@ -12,7 +12,7 @@ T=$(mktemp -d)
 compose() { docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" "$@"; }
 fail() { echo "FAIL: $*" >&2; [ ! -f "$T/out" ] || grep -v 'Password of the backups' "$T/out" | tail -n 40 >&2; exit 1; }
 ok() { echo "ok - $*"; }
-install_box() { "$HERE/install.sh" --yes --lang fr --hearthold-image "$IMAGE" >"$T/out" 2>&1 || fail "installation"; }
+install_box() { "$HERE/install.sh" --yes --lang fr --apps radicale,actual,wallos,vaultwarden,immich,adguard --hearthold-image "$IMAGE" >"$T/out" 2>&1 || fail "installation"; }
 code_of() { local rc=0; "$@" >"$T/out" 2>&1 || rc=$?; echo "$rc"; }
 
 install_box
@@ -42,6 +42,11 @@ signup() { curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H 'Content-Type: a
 box invite lea@example.org >/dev/null || fail "box invite"
 sha256sum "$DATA_DIR"/vaultwarden/rsa_key* > "$T/rsa"
 
+# Ad blocking: a rule added by the family.
+AGPW=$(secret adguard_password)
+adguard() { curl -fsS "${CA[@]}" -u "famille:$AGPW" -H 'Content-Type: application/json' "$@"; }
+adguard -o /dev/null -d '{"rules":["||kept.example^"]}' "https://$IP:8450/control/filtering/set_rules" || fail "rule of AdGuard"
+
 intact() { # the box holds what was backed up, opened with the first passwords and the first certificate
   local id
   [ "$(papers e2e-kept)" = 1 ] || fail "$1: the paper is lost"
@@ -54,6 +59,7 @@ intact() { # the box holds what was backed up, opened with the first passwords a
   curl -fsS "${CA[@]}" -o /dev/null -H "x-api-key: $(secret immich_api_key)" -H 'Content-Type: application/json' -d '{}' "$IM/search/metadata" || fail "$1: Hearthold's key is refused by Immich"
   [ "$(signup lea@example.org)" = 200 ] || fail "$1: Vaultwarden forgot the invited address"
   [ "$(signup intrus@example.org)" = 400 ] || fail "$1: Vaultwarden is open to everybody"
+  adguard "https://$IP:8450/control/filtering/status" | grep -qF '||kept.example^' || fail "$1: AdGuard lost its account or its rule"
   sha256sum --quiet -c "$T/rsa" || fail "$1: the keys of Vaultwarden changed"
   # Hearthold reads the papers: its token and its Paperless account went together.
   curl -fsS "${CA[@]}" -H "Authorization: Bearer $(secret hearthold_token)" -H 'Content-Type: application/json' \
@@ -89,6 +95,9 @@ intact "after a backup"
 # A power cut during « restic check » leaves a lock in the repository. One is caught while it exists, then put back.
 mkdir "$T/lock"
 restic_test() { docker run --rm --hostname hearthold-box -e RESTIC_PASSWORD_FILE=/pw -e RESTIC_REPOSITORY=/repo -v "$T/password:/pw:ro" -v "$REPO:/repo" "$(awk '$1 == "RESTIC" {print $2}' "$BOX/versions.lock")" "$@"; }
+restic_test ls latest > "$T/ls" 2>/dev/null || fail "cannot list the backup"
+grep -q 'adguard/conf/AdGuardHome.yaml' "$T/ls" || fail "the settings of AdGuard are not in the backup"
+grep -qE 'adguard/work/data/(querylog|stats|sessions)' "$T/ls" && fail "the backup holds who asked for which site"
 for _ in $(seq 1 10); do
   restic_test check --read-data >/dev/null 2>&1 & CHECK=$!
   while kill -0 "$CHECK" 2>/dev/null; do cp "$REPO"/locks/* "$T/lock/" 2>/dev/null && break; done

@@ -124,9 +124,9 @@ marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). El
 4. installe la nouvelle version et la contrôle, **fermée au réseau** : chaque application doit répondre, et aucun papier ne doit manquer ;
 5. ouvre la box et supprime la copie.
 
-La box est indisponible quelques minutes. Si elle sert de DNS à la
-maison (AdGuard), Internet ne répond plus non plus pendant ce temps. Si une étape échoue, l'ancienne version revient avec ses données d'avant : une base
-convertie par une nouvelle version ne peut pas toujours être relue par l'ancienne. L'état raté est mis de côté, pas effacé ;
+La box est indisponible quelques minutes. Si elle sert de DNS à la maison (AdGuard), Internet ne répond plus non plus pendant
+ce temps. Si une étape échoue, l'ancienne version revient avec ses données d'avant : une base convertie par une nouvelle version
+ne peut pas toujours être relue par l'ancienne. L'état raté est mis de côté, pas effacé ;
 `box status` dit où il est. Après une coupure de courant, relancez `sudo box update` : la box est d'abord remise en ordre.
 
 - **Un disque pour les données ?** Mettez-y tout le dossier de données (`--data-dir`), pas seulement un de ses sous-dossiers (les
@@ -150,7 +150,7 @@ personne ne peut les relire, vous non plus.
 
 - La box se sauvegarde ensuite chaque nuit vers 3 h 30, sans s'arrêter. `box status` donne la date de la dernière sauvegarde réussie
   et prévient au-delà de deux jours.
-- Sont sauvegardés : papiers, photos, agendas, budget, abonnements, coffres de mots de passe (Vaultwarden), réglages, mots de passe et certificat de la box.
+- Sont sauvegardés : papiers, photos, agendas, budget, abonnements, coffres de mots de passe (Vaultwarden), réglages du blocage des pubs (sans l'historique des sites demandés), réglages, mots de passe et certificat de la box.
 - Sont gardées : 7 sauvegardes quotidiennes, 4 hebdomadaires, 12 mensuelles. Une vérification a lieu chaque semaine.
 - Un dossier de sauvegarde ne sert qu'à une seule box.
 - Disque débranché ? La sauvegarde échoue et n'écrit rien à la place.
