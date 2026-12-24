@@ -34,7 +34,7 @@ services:
       - ./home:/srv/home:ro
       - ${DATA_DIR}/caddy:/data
     tmpfs:
-      - /srv/pair:mode=0700,size=1m    # « box pair --iphone » and « box secrets share »: passwords, in memory only, a few minutes
+      - /srv/pair:mode=0700,size=200m    # box pair --iphone, box secrets share, box dossier: passwords and papers, in memory only, a few minutes (a limit: empty, it takes nothing)
     depends_on:
       hearthold: { condition: service_healthy }
 
@@ -78,7 +78,7 @@ services:
 
   paperless-gotenberg:
     <<: *common
-    networks: [paperless]
+    networks: [paperless, pdf]
     image: ${IMG_GOTENBERG}
     profiles: [paperless]
     command: ["gotenberg", "--chromium-disable-javascript=true", "--chromium-allow-list=^file:///tmp/.*"]
@@ -297,6 +297,7 @@ services:
 
   hearthold:
     <<: *common
+    networks: [default, pdf]
     image: ${IMG_HEARTHOLD}
     read_only: true
     cap_drop: [ALL]
@@ -335,6 +336,7 @@ networks:
   default: {}
   vault: {}        # with Caddy only
   paperless: {}
+  pdf: {}          # Hearthold and Gotenberg only: the papers of a file in one PDF
   immich: {}       # its machine learning downloads its models: Internet stays open
   remote: {}       # Tailscale alone: it only talks to the machine
 

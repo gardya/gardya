@@ -204,9 +204,9 @@ own_data_dir() {
 own_install_dir() {
   absolute_dir "$INSTALL_DIR" || die '--install-dir must be an absolute path other than /'
   INSTALL_DIR=${INSTALL_DIR%/}
-  # An installation stopped early (name refused, Ctrl+C) left these two only: they are its own, the next one goes on.
+  # An installation stopped early (name refused, Ctrl+C) is known by its first secret, whatever it wrote next: go on.
   local others; others=$(find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 ! -name avahi-daemon.conf.before -printf '%f\n' 2>/dev/null) || true
-  [ "$others" != secrets ] || [ ! -e "$INSTALL_DIR/secrets/paperless_db_password" ] || others=""
+  [ ! -e "$INSTALL_DIR/secrets/paperless_db_password" ] || others=""
   if [ -n "$others" ] && [ ! -e "$INSTALL_DIR/state.env" ]; then
     die '%s already holds files not made by the box: choose another --install-dir' "$INSTALL_DIR"
   fi
@@ -627,6 +627,7 @@ render_extra() {
   enabled wallos && printf ',\n  "wallos": { "db": "/wallos/wallos.db", "public_url": "%s" }' "$URL_WALLOS"
   # Only once the wiring got a key: Hearthold does not start with an Immich block and no key.
   if enabled immich && { [ "$DRY" = 1 ] || [ -s "$INSTALL_DIR/secrets/immich_api_key" ]; }; then printf ',\n  "immich": { "url": "http://immich:2283", "public_url": "%s" }' "$URL_IMMICH"; fi
+  printf ',\n  "pdf": { "url": "http://paperless-gotenberg:3000" }'
   printf ',\n  "home": { "enabled": true, "state_dir": "/data/home", "public_url": "%s", "links": [%s] }' "${URL_HEARTHOLD%/mcp}" "$(home_links)"
   printf '\n}\n'
 }

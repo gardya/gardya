@@ -4,6 +4,36 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.12.0-alpha.1] - 2026-12-24
+
+**Un dossier à envoyer ? La box rassemble les papiers.** C'est une version d'essai : gardez une autre copie de ce qui compte.
+
+- **Un dossier de location, de prêt ou pour la CAF** : tapez `sudo box dossier logement`. La box cherche les papiers, dit ce qui manque, et ouvre une page pour télécharger le fichier. Donnez le nom du destinataire : il est écrit en travers de chaque page. `sudo box dossier` montre les autres dossiers.
+- **L'inventaire pour l'assurance** : `sudo box dossier inventaire` rassemble les factures, et les photos si vous les mettez dans un album « Inventaire » d'Immich.
+- **Sauvegarder sur un NAS** : la box accepte le SFTP, que presque tous les NAS proposent. Tapez `sudo box backup setup --repo sftp:compte@nas:/dossier`, puis collez sur le NAS la ligne que la box affiche.
+
+**Pour mettre à jour :** `sudo box update`.
+
+**In English.** **Papers to send? The box gathers them.** This is a trial version: keep another copy of what matters.
+
+- **Papers for a rental, a loan or benefits (in France)**: type `sudo box dossier logement`. The box looks for the papers, says what is missing, and opens a page to download the file. Give the name of the recipient: it is written across each page. `sudo box dossier` shows the other files it knows.
+- **The inventory for your insurance**: `sudo box dossier inventaire` gathers the invoices, and the photos if you put them in an album of Immich named « Inventaire ».
+- **Back up to a NAS**: the box accepts SFTP, which almost every NAS offers. Type `sudo box backup setup --repo sftp:account@nas:/folder`, then paste on the NAS the line that the box shows.
+
+**To update:** `sudo box update`. The details below are in French.
+
+### Ajouté
+
+- `sudo box dossier logement` : la box cherche les papiers d'une location, d'un prêt ou de la CAF, dit ce qui manque, puis ouvre pendant 5 minutes une page pour télécharger le fichier sur son ordinateur ou son téléphone. Il n'est jamais écrit sur le disque de la box.
+- `hearthold dossier logement --recipient "Agence Dupont"` : tous les papiers dans un seul PDF, avec « Document exclusivement destiné à Agence Dupont » en travers de chaque page. Fait sur place par Gotenberg, déjà présent dans la box ([docs/dossier.md](docs/dossier.md)).
+- `hearthold dossier inventaire` ajoute les photos des objets, prises dans un album d'Immich que vous choisissez, à côté de leur facture. Facultatif, avec une clé à part que l'assistant IA n'a pas.
+- Sauvegarde vers un NAS par SFTP : `sudo box backup setup --repo sftp:compte@nas:/dossier`. La box crée sa clé et montre la ligne à coller sur le NAS.
+- Alerte quand les sauvegardes se font mais que leur contrôle hebdomadaire échoue : elles sont peut-être abîmées.
+
+### Corrigé
+
+- Stockage distant qui refuse les clés ou ne répond pas : `box backup setup` restait muet jusqu'à un quart d'heure. Il répond maintenant au bout d'une minute environ, et dit pourquoi en clair.
+
 ## [0.11.0-alpha.1] - 2026-12-24
 
 **Si la machine lâche, vos papiers et vos photos se retrouvent.** C'est une version d'essai : gardez une autre copie de ce qui compte.

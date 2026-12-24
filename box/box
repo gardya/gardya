@@ -16,12 +16,12 @@ as_root() {
   [ "$(id -u)" != 0 ] || return 0
   case " $* " in *' --help '*|*' -h '*) return 0 ;; esac
   case "${1:-}" in   # no password for the help, nor for a word mistyped
-    status|check|logs|up|down|pair|devices|apps|secrets|report|invite|alerts|backup|restore|setup|remote|update|uninstall) ;;
+    status|check|logs|up|down|pair|devices|dossier|apps|secrets|report|invite|alerts|backup|restore|setup|remote|update|uninstall) ;;
     *) return 0 ;;
   esac
-  case "$1" in status|check|logs|up|down|pair|devices|apps) if docker info >/dev/null 2>&1; then return 0; fi ;; esac
+  case "$1" in status|check|logs|up|down|pair|devices|dossier|apps) if docker info >/dev/null 2>&1; then return 0; fi ;; esac
   if [ "$BOX_DIR" = /opt/hearthold-box ] && [ -t 0 ] && command -v sudo >/dev/null; then exec sudo -- "$0" "$@"; fi
-  case "$1" in status|check|logs|up|down|pair|devices) say 'run it as root: sudo box %s' "$1" >&2; exit 1 ;; esac   # the others say it themselves
+  case "$1" in status|check|logs|up|down|pair|devices|dossier) say 'run it as root: sudo box %s' "$1" >&2; exit 1 ;; esac   # the others say it themselves
 }
 as_root "$@"
 # Before anything else: an update cut half-way may have left the other files of the box incomplete.
@@ -49,6 +49,7 @@ sudo box secrets show APP      montre un mot de passe ou un jeton (paperless, he
 sudo box secrets share [APP…]  les mêmes mots de passe sur une page de la box, pendant 5 minutes : pour les copier vers un téléphone ou un ordinateur
 box pair [--iphone]            QR codes pour régler un téléphone : page d'accueil, puis agendas (DAVx5, ou --iphone), sur ce terminal seulement
 box devices [add | remove ID]   téléphones qui montrent la semaine et les échéances (add --member ID : ce que cette personne peut voir ; add --deposit : peut ajouter des papiers à Paperless)
+box dossier [NAME]             les papiers d'un dossier (location, prêt, CAF…) dans un seul fichier, à télécharger sur une page de la box (box dossier --help)
 box update [--check]           installe la dernière version ; tout est remis si elle ne marche pas (box update --help)
 box update auto on | off       installe les versions toute seule, la nuit (demande une sauvegarde)
 box apps [add | remove APP…]   applications installées ; en ajouter, ou en arrêter (leurs données restent)
@@ -70,6 +71,7 @@ sudo box secrets show APP      show a password or token (paperless, hearthold, a
 sudo box secrets share [APP…]  the same passwords on a page of the box, for 5 minutes: to copy them to a phone or a computer
 box pair [--iphone]            QR codes to set up a phone: home page, then calendars (DAVx5, or --iphone), on this terminal only
 box devices [add | remove ID]   phones that show the week and the deadlines (add --member ID: what that person may see; add --deposit: may add papers to Paperless)
+box dossier [NAME]             the papers of a file (rental, loan…) in one file, to download from a page of the box (box dossier --help)
 box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
 box update auto on | off       install releases by itself, at night (needs a backup)
 box apps [add | remove APP…]   applications installed; add some, or stop some (their data is kept)
@@ -210,20 +212,146 @@ report_share() {
 # A page from the standard input, at an address nobody can guess, shown on this terminal. Never at the end of a pipe: the
 # page is taken away when the shell that made it ends.
 open_page() {
-  local code
+  new_page
+  brief index.html || exit 1
+  show_page
+}
+new_page() { # [SECONDS]
   code=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' < /dev/urandom 2>/dev/null | head -c 12 || true)   # typed by hand on a computer: no 0/o, 1/l/i
   [ "${#code}" = 12 ] || { say 'no random numbers on this machine' >&2; exit 1; }
-  brief_at "/srv/pair/$code"
-  brief index.html || exit 1
+  brief_at "/srv/pair/$code" "${1:-300}"
+}
+show_page() {
   t 'On the home network, scan this code or open this address:\n\n  %s/pair/%s/\n\n' "${URL_HOME%/}" "$code"
   printf '%s/pair/%s/' "${URL_HOME%/}" "$code" | qr
+}
+dossier_usage() {
+  if [ "$MSG_LANG" = fr ]; then cat <<'EOT'
+box dossier                    les dossiers connus : logement, pret, caf, impots, inventaire, et les vôtres
+box dossier logement           cherche les papiers dans Paperless, dit ce qui manque, et ouvre une page de la box, 5 minutes, pour télécharger le fichier
+  --recipient "Agence Dupont"  un seul PDF, avec ce nom en travers de chaque page (sans l'option, la question est posée)
+  --zip                        un fichier ZIP, sans marquage et sans question
+  --dry-run                    la liste seulement, sans fichier
+  --for "Camille"              parmi les papiers personnels, ceux qui portent ce nom
+  --member ID                  seulement ce que ce membre du foyer peut voir
+  --year 2025                  l'année des revenus, pour « impots »
+  --with-private [--yes]       ajoute les papiers que les règles de confidentialité cachent à l'IA (salaires, identité…), après les avoir montrés
+EOT
+  else cat <<'EOT'
+box dossier                    the known files: logement, pret, caf, impots, inventaire, and yours
+box dossier logement           looks for the papers in Paperless, says what is missing, and opens a page of the box, for 5 minutes, to download the file
+  --recipient "Agence Dupont"  one PDF, with that name across each page (without the option, the question is asked)
+  --zip                        a ZIP file, without a mark nor a question
+  --dry-run                    the list only, no file
+  --for "Camille"              among personal papers, those that bear that name
+  --member ID                  only what this member of the household may see
+  --year 2025                  the year of the income, for « impots »
+  --with-private [--yes]       adds the papers that the privacy rules hide from the AI (pay, identity…), after showing them
+EOT
+  fi
+}
+# The photos of the objects, for « inventaire » alone: a key of Immich that can open them, made for the time of the command and
+# written nowhere. Without it, the inventory comes without photos.
+INVENTORY_KEY="" INVENTORY_OPEN=0 NO_PHOTOS=0
+immich_inventory() { # immich-inventory | immich-inventory-done
+  compose run --rm --no-deps -T -e BOX_MESSAGES="$MSG_LANG" --user 0:0 -e BOX_IMMICH_USER="$CAL_USER" -e BOX_IMMICH_PASSWORD_FILE=/run/box/pw \
+    -v "$BOX_DIR/secrets/immich_password:/run/box/pw:ro" hearthold box-wire "$1" </dev/null
+}
+inventory_done() { # also when the command was stopped while the key was being made
+  [ "$INVENTORY_OPEN" = 1 ] || return 0
+  INVENTORY_KEY="" INVENTORY_OPEN=0
+  trap '' INT TERM HUP
+  # Twice: Docker listens to Ctrl+C even when this shell does not.
+  immich_inventory immich-inventory-done >/dev/null 2>&1 || immich_inventory immich-inventory-done >/dev/null 2>&1 \
+    || say 'the key of the photos could not be removed from Immich: the next inventory removes it' >&2
+  trap 'exit 130' INT TERM HUP
+}
+no_photos() { [ "$NO_PHOTOS" = 0 ] || say '\nWARNING: this inventory has NO photos, Immich does not let the box in or does not answer (sudo box check).' >&2; }
+# The papers of a file, from Paperless to the computer of the person: made in memory, offered on a page of the box, never on its disk.
+dossier() {
+  local name="" recipient="" zip=0 dry=0 private=0 yes=0 a args=() file size
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help) dossier_usage; return 0 ;;
+      --recipient|--for|--member|--year)
+        [ -n "${2:-}" ] || { say '%s needs a value (box dossier --help)' "$1" >&2; exit 2; }
+        if [ "$1" = --recipient ]; then recipient=$2; else args+=("$1=$2"); fi
+        shift ;;
+      --zip) zip=1 ;;
+      --dry-run) dry=1 ;;
+      --with-private) private=1 ;;
+      --yes) yes=1 ;;
+      -*) dossier_usage >&2; exit 2 ;;
+      *) [ -z "$name" ] || { dossier_usage >&2; exit 2; }; name=$1 ;;
+    esac
+    shift
+  done
+  [ "$zip" = 0 ] || [ -z "$recipient" ] || { say '--zip or --recipient: one of them' >&2; exit 2; }
+  local cmd=(exec -T -e "BOX_MESSAGES=$MSG_LANG" hearthold node /app/src/cli.mjs dossier --config /config/hearthold.json)
+  if [ -z "$name" ]; then
+    compose "${cmd[@]}" </dev/null || exit 1
+    say '\nTo make one: sudo box dossier NAME (the first word of a line above)'
+    return 0
+  fi
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { say 'unknown name « %s »: box dossier shows the known ones' "$name" >&2; exit 2; }
+  cmd+=("$name" "${args[@]}")
+  [ "$private" = 0 ] || cmd+=(--with-private)
+  if [ "$name" = inventaire ] && [[ " $APPS " == *" immich "* ]]; then
+    [ "$(id -u)" = 0 ] || { say 'run it as root: sudo box dossier inventaire' >&2; exit 1; }
+    trap inventory_done EXIT; trap 'exit 130' INT TERM HUP
+    INVENTORY_OPEN=1
+    # Stopped half-way, the key may be there although nobody received it.
+    INVENTORY_KEY=$(immich_inventory immich-inventory) || { INVENTORY_KEY=""; immich_inventory immich-inventory-done >/dev/null 2>&1 || true; }
+    [ -n "$INVENTORY_KEY" ] || INVENTORY_OPEN=0 NO_PHOTOS=1
+    [ -z "$INVENTORY_KEY" ] || cmd=(exec -T -e HEARTHOLD_IMMICH_INVENTORY_KEY_FILE=/dev/stdin "${cmd[@]:2}")
+  fi
+  ask_papers() { printf '%s' "$INVENTORY_KEY" | compose "${cmd[@]}" "$@"; }   # the key by the standard input: no list of processes shows it
+  if [ "$dry" = 1 ]; then ask_papers --dry-run || exit 1; no_photos; return 0; fi
+  check_address
+  if [ "$private" = 1 ]; then
+    if [ "$yes" = 0 ]; then
+      [ -t 0 ] || { say '--with-private asks for a confirmation: run it in a terminal, or add --yes' >&2; exit 1; }
+      ask_papers --dry-run || exit 1
+      t '\nPut the private papers above in the file? [y/N] '
+      read -r a || a=""
+      case "$a" in y|Y|yes|o|O|oui) ;; *) say 'stopped: no file made'; exit 1 ;; esac
+    fi
+    cmd+=(--yes)
+  fi
+  if [ -z "$recipient" ] && [ "$zip" = 0 ] && [ "$name" != inventaire ] && [ -t 0 ]; then
+    t '\nWho is this file for? The name is written across each page, in one PDF. Example: Agence Dupont\nEnter alone: a ZIP file, without a name: '
+    read -r recipient || recipient=""
+  fi
+  file="dossier-$name-$(date +%F).zip"
+  if [ -n "$recipient" ]; then file="${file%.zip}.pdf"; cmd+=("--recipient=$recipient"); fi
+  say '\nLooking for the papers…\n'
+  new_page 1800   # a large file takes a while to make; its five minutes begin once it is there
+  trap 'inventory_done; close_page' EXIT
+  ask_papers --out=- | brief "$file" || { say 'the file could not be made' >&2; exit 1; }
+  inventory_done
+  size=$(compose exec -T caddy stat -c %s "$dir/$file" </dev/null) || exit 1
+  [ "$size" -gt 0 ] || exit 1   # nothing to put in it: the list above says so
+  no_photos
+  dossier_page "$file" "$size" | brief index.html || exit 1
+  brief_until 300
+  printf '\n'
+  show_page
+  t '\nOn that page, the button puts the file in the downloads of your computer or phone. Whoever has the address can take it, for 5 minutes.\nEnter to close the page, once you have the file: '
+  read -r -t 290 _ || true
+  t '\nThe page is closed, and the box keeps no copy of the file.\n'
+}
+dossier_page() { # FILE SIZE
+  page_head "$(t 'Your papers')"
+  printf '<p><a class="get" href="%s" download="%s">%s</a></p>\n<p>%s (%s)</p>\n<p>%s</p>\n' "$1" "$1" "$(t 'Download the file')" "$1" "$(numfmt --to=iec "$2")" \
+    "$(t 'It goes to the downloads of this device. This page closes in 5 minutes. Check every paper before sending the file, then delete it.')"
+  page_copy
 }
 html() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
 page_head() { # TITLE
   cat <<EOT
 <!doctype html><html lang="$MSG_LANG"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hearthold</title>
 <style>body{font:1.05rem/1.5 system-ui,sans-serif;max-width:34rem;margin:1.5rem auto;padding:0 1rem;color-scheme:light dark}h2{margin:1.6rem 0 .2rem;font-size:1.15rem}
-p{margin:.3rem 0}code{font-size:1rem;overflow-wrap:anywhere;user-select:all}button{font:inherit;padding:.35rem .9rem;margin-left:.5rem}pre{overflow-x:auto;font-size:.8rem;border:1px solid;padding:.6rem}</style>
+p{margin:.3rem 0}code{font-size:1rem;overflow-wrap:anywhere;user-select:all}button{font:inherit;padding:.35rem .9rem;margin-left:.5rem}.get{display:inline-block;margin:.6rem 0;padding:.7rem 1.3rem;border-radius:.5rem;background:#1f5f4a;color:#fff;font-weight:600;text-decoration:none}pre{overflow-x:auto;font-size:.8rem;border:1px solid;padding:.6rem}</style>
 <h1>$(html "$1")</h1>
 EOT
 }
@@ -258,15 +386,17 @@ EOT
   page_copy
 }
 # A folder in the memory of Caddy, taken away after 5 minutes whatever happens here, and as soon as this command ends.
-brief_at() {
+brief_at() { # FOLDER [SECONDS]
   dir=$1
-  # shellcheck disable=SC2016  # for the shell of the container
-  compose exec -d caddy sh -c 'sleep 300; rm -rf -- "$1"' - "$dir" </dev/null
-  trap 'compose exec -T caddy rm -rf -- "$dir" </dev/null 2>/dev/null || true' EXIT
+  brief_until "${2:-300}"
+  trap close_page EXIT
   trap 'exit 130' INT TERM HUP
 }
+close_page() { compose exec -T caddy rm -rf -- "$dir" </dev/null 2>/dev/null || true; }
+# shellcheck disable=SC2016  # for the shell of the container
+brief_until() { compose exec -d caddy sh -c 'sleep "$2"; rm -rf -- "$1"' - "$dir" "$1" </dev/null; }
 # shellcheck disable=SC2016
-brief() { compose exec -T caddy sh -c 'mkdir "$1" && cat > "$1/$2"' - "$dir" "$1"; }   # FILE, from the standard input
+brief() { compose exec -T caddy sh -c 'mkdir -p "$1" && cat > "$1/$2"' - "$dir" "$1"; }   # FILE, from the standard input
 
 # Passwords: sign-up is closed, except for the addresses invited here. The master password is chosen by the person, in their
 # browser: the box never sees it and cannot recover it.
@@ -468,6 +598,7 @@ case "${1:-}" in
   report) report_share ;;
   pair) shift; pair "$@" ;;
   devices) shift; devices "$@" ;;
+  dossier) shift; dossier "$@" ;;
   invite) shift; invite "$@" ;;
   check) BOX_COMMAND=check exec bash "$BOX_DIR/lib/alerts.sh" check ;;
   alerts) shift; exec bash "$BOX_DIR/lib/alerts.sh" "$@" ;;

@@ -48,10 +48,37 @@ restic() {
     -v "$DATA_DIR:/data:$MODE" -v "$BOX_DIR:/box:ro" -v hearthold-box-backup-cache:/cache)
   if [ "${BACKUP_LOCAL:-}" = 1 ]; then args+=(-v "$BACKUP_REPO:/repo" -e RESTIC_REPOSITORY=/repo)
   else args+=(-e "RESTIC_REPOSITORY=$BACKUP_REPO"); fi
+  case "$BACKUP_REPO" in sftp:*)
+    set -- -o "sftp.args=-i /box/secrets/backup_ssh_key -o UserKnownHostsFile=/box/secrets/backup_ssh_hosts$NEW -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=30" "$@" ;;
+  esac
   [ ! -s "$env$NEW" ] || env="$env$NEW"
   [ ! -s "$env" ] || args+=(--env-file "$env")
   [ ! -t 1 ] || args+=(-t)
-  docker "${args[@]}" "$(pin RESTIC)" "$@"
+  if [ -n "$LIMIT" ]; then docker "${args[@]}" --entrypoint timeout "$(pin RESTIC)" "$LIMIT" restic "$@"
+  else docker "${args[@]}" "$(pin RESTIC)" "$@"; fi
+}
+LIMIT=""   # seconds; without it, restic tries for a quarter of an hour, in silence, a storage that refuses its keys
+# Is the storage open? Same codes as restic (0 yes, 10 nothing there yet, 12 wrong password); WHY holds what it said.
+WHY=""
+try_repo() {
+  local rc=0
+  if [ "${BACKUP_LOCAL:-}" != 1 ]; then LIMIT=60; [ "${BOX_LOCK_WAIT:-}" != 1 ] || LIMIT=900; fi   # at night, the connection may come back
+  WHY=$(restic cat config --no-lock 2>&1 >/dev/null) || rc=$?
+  LIMIT=""
+  return "$rc"
+}
+why() { # what restic said, for somebody who does not know it; its own words when they are not known here
+  case "$WHY" in
+    *'signature we calculated'*|*InvalidAccessKeyId*|*SignatureDoesNotMatch*|*'Access Key'*|*AccessDenied*|*'Access Denied'*|*'no credentials'*|*AuthenticationFailed*|*' 401 '*|*' 403 '*|*'(401)'*|*'(403)'*)
+      say 'The storage refuses these keys: look at the file given with --env-file.' ;;
+    *'Permission denied ('*) say 'The storage refuses the key of the box: it is not among the authorized keys of this account.' ;;
+    *'Host key verification failed'*|*'HOST IDENTIFICATION HAS CHANGED'*) say 'The machine at this address is not the one of the first time. If you replaced it: sudo box backup setup, with the same address.' ;;
+    *[Pp]'ermission denied'*) say 'This account may not write in this folder: choose another one.' ;;
+    *'no such host'*|*'not resolve'*|*'Name or service not known'*) say 'This address is not known: look at its spelling, and at the Internet connection.' ;;
+    *x509*|*certificate*) say 'The certificate of this storage is not a trusted one.' ;;
+    *'no route to host'*|*'No route to host'*|*'connection refused'*|*'Connection refused'*|*'i/o timeout'*|*'timed out'*|*unreachable*|*'connection reset'*|*'Connection closed'*) say 'The storage does not answer: is it on, and connected?' ;;
+    *) printf '%s\n' "$WHY" | tr -d '\r' | grep -v '^$' | grep -v 'context canceled\|signal terminated' | tail -n 3 || true ;;
+  esac >&2
 }
 
 load_conf() {
@@ -63,7 +90,13 @@ load_conf() {
 open_repo() {
   mount_again
   if [ "${BACKUP_LOCAL:-}" = 1 ] && [ ! -f "$BACKUP_REPO/config" ]; then die 'no backup in %s: is the disk plugged in and mounted?' "$BACKUP_REPO"; fi
-  restic cat config --no-lock >/dev/null || die 'the backup in %s cannot be opened (storage out of reach, or wrong password)' "$BACKUP_REPO"
+  local rc=0; try_repo || rc=$?
+  case "$rc" in
+    0) ;;
+    10) die 'no backup in %s any more: was it deleted? To start again there: sudo box backup setup' "$BACKUP_REPO" ;;
+    12) die 'the backup in %s was made with another password' "$BACKUP_REPO" ;;
+    *) why; die 'the backup in %s cannot be opened' "$BACKUP_REPO" ;;
+  esac
 }
 # For what writes, with the lock of the box held: nobody else uses this repository, so a lock found there was left by a
 # command cut half-way (power, SSH) and would block every backup to come.
@@ -98,6 +131,58 @@ confirm_password() {
 }
 password() { load_conf || die 'no backup configured: sudo box backup setup'; confirm_password ask; }
 
+# A NAS or another machine by SFTP: a key made by the box, which can only be used by it, and the identity of that machine, kept
+# from the first time. sftp:USER@MACHINE:FOLDER or sftp://USER@MACHINE:PORT/FOLDER
+prepare_sftp() {
+  local host port=22 key="$BOX_DIR/secrets/backup_ssh_key" name='[A-Za-z0-9][A-Za-z0-9._-]*'
+  if [[ "$BACKUP_REPO" =~ ^sftp://$name@($name)(:([0-9]+))?/[^[:space:]]+$ ]]; then host=${BASH_REMATCH[1]}; port=${BASH_REMATCH[3]:-22}
+  elif [[ "$BACKUP_REPO" =~ ^sftp:$name@($name):[^[:space:]]+$ ]]; then host=${BASH_REMATCH[1]}
+  else die '--repo: for SFTP, write sftp:USER@MACHINE:/FOLDER, or sftp://USER@MACHINE:PORT//FOLDER'; fi
+  if [ ! -s "$key" ]; then
+    docker run --rm --network none --entrypoint ssh-keygen -v "$BOX_DIR/secrets:/keys" "$(pin RESTIC)" -q -t ed25519 -N '' -C hearthold-box -f /keys/backup_ssh_key </dev/null || die 'could not make a key'
+    chmod 600 "$key" "$key.pub"
+  fi
+  install -m 600 /dev/null "$BOX_DIR/secrets/backup_ssh_hosts.new"
+  docker run --rm --entrypoint ssh-keyscan "$(pin RESTIC)" -T 20 -p "$port" "$host" 2>/dev/null </dev/null > "$BOX_DIR/secrets/backup_ssh_hosts.new" || true
+  [ -s "$BOX_DIR/secrets/backup_ssh_hosts.new" ] || die '%s does not answer by SFTP (port %s): is it on, and is SFTP allowed there? Nothing was changed' "$host" "$port"
+  known_machine "$host"
+}
+fingerprints() { # FILE of secrets/
+  docker run --rm --network none --entrypoint ssh-keygen -v "$BOX_DIR/secrets:/keys:ro" "$(pin RESTIC)" -lf "/keys/$1" </dev/null | awk '{print "  " $2 " " $NF}' | sort
+}
+# The identity just read, against the one kept: known keys stay as they are, others are accepted by a person only.
+known_machine() { # NAME
+  local a old="$BOX_DIR/secrets/backup_ssh_hosts" new="$BOX_DIR/secrets/backup_ssh_hosts.new" rc=0
+  # 0 the same machine, 1 another one, 2 an address never used. A kind of key never seen is not added: it proves nothing.
+  awk 'NR == FNR {if (/^[^#]/) {kept[$1 " " $2] = $3; seen[$1] = 1}; next}
+    /^[^#]/ {if ($1 in seen) was = 1; k = $1 " " $2; if (k in kept) {if (kept[k] == $3) same = 1; else other = 1}}
+    END {exit !was ? 2 : (other || !same) ? 1 : 0}' "$([ -s "$old" ] && echo "$old" || echo /dev/null)" "$new" || rc=$?
+  case "$rc" in
+    0) cat -- "$old" > "$new" ;;
+    2) say 'Identity of this machine, kept from now on (to compare with the one it shows, if you wish):'; fingerprints backup_ssh_hosts.new ;;
+    *)
+      warn '%s is NOT the machine of the first time. If you did not replace or reinstall it, stop here: another machine may be answering in its place.' "$1"
+      say 'Before:'; fingerprints backup_ssh_hosts
+      say 'Now:'; fingerprints backup_ssh_hosts.new
+      [ -t 0 ] || die 'to accept another machine, run this command in a terminal. Nothing was changed'
+      read -r -p "$(t 'Type « remplacer » to accept it: ')" a || a=""
+      [ "$a" = remplacer ] || die 'nothing was changed' ;;
+  esac
+  # The other machines stay known: going back to one of them is not a first time.
+  if [ "$rc" != 0 ] && [ -s "$old" ]; then a=$(awk 'NR == FNR {here[$1] = 1; next} /^[^#]/ && !($1 in here)' "$new" "$old"); [ -z "$a" ] || printf '%s\n' "$a" >> "$new"; fi
+}
+allow_key() { # shown until the storage accepts the key
+  local rc=1 a
+  while :; do
+    say '\nThe storage does not know the box yet. Add this line to the authorized keys of the account (on a NAS: the SSH keys of the user, or ~/.ssh/authorized_keys):\n'
+    printf '%s\n\n' "$(cat "$BOX_DIR/secrets/backup_ssh_key.pub")"
+    [ -t 0 ] || die 'once the line above is added, run the same command again. Nothing was changed'
+    read -r -p "$(t 'Enter once it is done (Ctrl+C: stop) ')" a || die 'nothing was changed'
+    rc=0; try_repo || rc=$?
+    case "$WHY" in *'Permission denied ('*) ;; *) return "$rc" ;; esac
+  done
+}
+
 RESTORING=0   # 1: « box restore » on a box that has no backup configured, a new one: only looks for backups that exist
 setup() {
   local to="" repo="" env="" pwfile="" yes=0 a rc n disk="" PLACE="" foreign=0 last pw="$BOX_DIR/secrets/backup_password"
@@ -131,35 +216,38 @@ setup() {
     BACKUP_MOUNT=$(findmnt -no TARGET -T "$to" 2>/dev/null) || true
     if [ "$BACKUP_MOUNT" = / ] || ! findmnt -snro TARGET -M "$BACKUP_MOUNT" >/dev/null 2>&1; then BACKUP_MOUNT=""; fi   # only one that « mount » can open again
   else
-    case "$repo" in s3:*|rest:https://*|b2:*|azure:*|gs:*) ;; *) die '--repo: an address of restic is expected (s3:…, rest:https://…, b2:…, azure:…)' ;; esac
+    case "$repo" in s3:*|rest:https://*|b2:*|azure:*|gs:*|sftp:*) ;; *) die '--repo: an address of restic is expected (s3:…, sftp:…, rest:https://…, b2:…, azure:…)' ;; esac
     BACKUP_REPO=$repo BACKUP_LOCAL=0 BACKUP_MOUNT=""
   fi
   # Tried first, kept only once the storage is open: a typing error must not break backups that work.
   NEW=.new
-  trap 'rm -f -- "$BOX_DIR/secrets/backup_password.new" "$BOX_DIR/secrets/backup_env.new"' EXIT
+  trap 'rm -f -- "$BOX_DIR/secrets/backup_password.new" "$BOX_DIR/secrets/backup_env.new" "$BOX_DIR/secrets/backup_ssh_hosts.new"' EXIT
   [ -z "$env" ] || install -m 600 "$env" "$BOX_DIR/secrets/backup_env.new"
   install -m 600 /dev/null "$pw.new"
   if [ -n "$pwfile" ]; then cat -- "$pwfile" > "$pw.new"
   elif [ -s "$pw" ]; then cat -- "$pw" > "$pw.new"
   else new_password > "$pw.new"; fi
-  rc=0; restic cat config --no-lock >/dev/null 2>&1 || rc=$?
+  [ "$BACKUP_LOCAL" = 1 ] || say 'Opening %s (a minute at most)' "$BACKUP_REPO"
+  case "$BACKUP_REPO" in sftp:*) prepare_sftp ;; esac
+  rc=0; try_repo || rc=$?
+  case "$BACKUP_REPO$WHY" in sftp:*'Permission denied ('*) rc=0; allow_key || rc=$? ;; esac
   if [ "$rc" = 12 ] && [ -z "$pwfile" ] && [ -t 0 ]; then  # backups of another box, or of this one before a new installation
     say 'There are backups in %s already. Their password is the one written down when they were set up.' "$BACKUP_REPO"
     for n in 1 2 3 4 5; do   # shown while it is typed: it is long, and copied from a paper
       read -r -p "$(t 'Password: ')" a || break
       a="${a#"${a%%[![:space:]]*}"}"; a="${a%"${a##*[![:space:]]}"}"; [ -n "$a" ] || continue
-      printf '%s' "$a" > "$pw.new"; rc=0; restic cat config --no-lock >/dev/null 2>&1 || rc=$?
-      if [ "$rc" = 12 ]; then as_written "$a" > "$pw.new"; rc=0; restic cat config --no-lock >/dev/null 2>&1 || rc=$?; fi
+      printf '%s' "$a" > "$pw.new"; rc=0; try_repo || rc=$?
+      if [ "$rc" = 12 ]; then as_written "$a" > "$pw.new"; rc=0; try_repo || rc=$?; fi
       [ "$rc" = 12 ] || break
       [ "$n" = 5 ] || say 'This is not their password. Look again, character by character (Ctrl+C: stop).'
     done
   fi
   case "$rc" in   # exit codes of restic
     0) ;;
-    10) restic init >/dev/null || die 'could not prepare the storage %s' "$BACKUP_REPO" ;;
+    10) WHY=$(restic init 2>&1 >/dev/null) || { why; die 'could not prepare the storage %s' "$BACKUP_REPO"; } ;;
     12) if [ "$RESTORING" = 1 ]; then die 'still not their password. Nothing was changed. To try again: sudo box restore'; fi
       die '%s holds backups made with another password: give it with --password-file. Nothing was changed' "$BACKUP_REPO" ;;
-    *) restic cat config --no-lock >/dev/null || die '%s is out of reach (address, keys or network). Nothing was changed' "$BACKUP_REPO" ;;
+    *) why; die '%s cannot be used. Nothing was changed' "$BACKUP_REPO" ;;
   esac
   if ! cmp -s -- "$pw.new" "$pw"; then
     rm -f -- "$NOTED"
@@ -167,6 +255,7 @@ setup() {
   fi
   mv -- "$pw.new" "$pw"
   [ ! -f "$BOX_DIR/secrets/backup_env.new" ] || mv -- "$BOX_DIR/secrets/backup_env.new" "$BOX_DIR/secrets/backup_env"
+  [ ! -f "$BOX_DIR/secrets/backup_ssh_hosts.new" ] || mv -- "$BOX_DIR/secrets/backup_ssh_hosts.new" "$BOX_DIR/secrets/backup_ssh_hosts"
   NEW=""
   install -m 600 /dev/null "$CONF"
   printf 'BACKUP_REPO=%q\nBACKUP_LOCAL=%q\nBACKUP_MOUNT=%q\n' "$BACKUP_REPO" "$BACKUP_LOCAL" "$BACKUP_MOUNT" > "$CONF"
@@ -434,7 +523,7 @@ box backup                     sauvegarde maintenant (chaque nuit toute seule, u
 box backup setup               choisir où vont les sauvegardes, et les démarrer ; montre les disques branchés
     --disk DEVICE              un de ces disques, par son nom (/dev/sdb1)
     --to FOLDER                un dossier sur un autre disque (NAS déjà monté)
-    --repo ADDRESS             un stockage distant, écrit comme pour restic (s3:…, rest:https://…, b2:…, azure:…)
+    --repo ADDRESS             un stockage distant, écrit comme pour restic (s3:…, sftp:…, rest:https://…, b2:…, azure:…)
     --env-file FILE            clés du stockage distant (AWS_ACCESS_KEY_ID=…), gardées dans les secrets de la box
     --password-file FILE       mot de passe de sauvegardes qui existent déjà
     --yes                      aucune question
@@ -449,7 +538,7 @@ box backup                     back up now (every night by itself, once set up)
 box backup setup               choose where backups go, and start them; shows the disks plugged in
     --disk DEVICE              one of these disks, by its name (/dev/sdb1)
     --to FOLDER                a folder on another disk (NAS already mounted)
-    --repo ADDRESS             a remote storage, as restic names it (s3:…, rest:https://…, b2:…, azure:…)
+    --repo ADDRESS             a remote storage, as restic names it (s3:…, sftp:…, rest:https://…, b2:…, azure:…)
     --env-file FILE            keys of the remote storage (AWS_ACCESS_KEY_ID=…), kept in the secrets of the box
     --password-file FILE       password of backups that exist already
     --yes                      no question

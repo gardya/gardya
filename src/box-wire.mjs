@@ -155,6 +155,37 @@ export async function wireImmich({ url, user, passwordFile, haveKey, fetchImpl =
   return key;
 }
 
+const INVENTORY_KEY = 'hearthold-inventory';
+/**
+ * Immich, for « box dossier inventaire » alone: the album of the objects, made empty the first time, and a key that can open its
+ * photos. The key lives as long as the command: it is written nowhere, the AI assistant never has it, and one left by a command
+ * that was cut is removed by the next. done: remove it, nothing else. Returns the key, or null when the box cannot sign in.
+ */
+export async function wireImmichInventory({ url, user, passwordFile, album = 'Inventaire', done = false, fetchImpl = fetch, log = () => {} }) {
+  const api = url.replace(/\/+$/, '') + '/api';
+  const call = async (method, path, { body, token } = {}) => {
+    const r = await fetchImpl(api + path, { method, redirect: 'error', body: body && JSON.stringify(body), signal: AbortSignal.timeout(30_000),
+      headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) } }).catch(() => { throw new Error(tr('Immich does not answer')); });
+    return { status: r.status, ok: r.ok, body: await r.json().catch(() => ({})) };
+  };
+  const must = (r, what) => { if (!r.ok) throw new Error(tr('Immich: %s (HTTP %s)', what, r.status)); return r.body; };
+  const login = await call('POST', '/auth/login', { body: { email: `${user}@hearthold.invalid`, password: readSecret(passwordFile, 'Immich password') } });
+  if (!login.ok) { log(tr('immich: the box cannot sign in, so the inventory comes without photos')); return null; }
+  const token = login.body.accessToken;
+  try {
+    for (const k of must(await call('GET', '/api-keys', { token }), tr('could not read its keys'))) if (k.name === INVENTORY_KEY) must(await call('DELETE', `/api-keys/${encodeURIComponent(k.id)}`, { token }), tr('could not remove the key of the inventory'));
+    if (done) return null;
+    const same = (x) => String(x ?? '').normalize('NFC').trim().toLowerCase();
+    if (!must(await call('GET', '/albums', { token }), tr('could not read its albums')).some((a) => same(a.albumName) === same(album))) {
+      must(await call('POST', '/albums', { token, body: { albumName: album } }), tr('refused the album'));
+      log(tr('immich: album « %s » created: put the photos of your objects in it', album));
+    }
+    const key = must(await call('POST', '/api-keys', { token, body: { name: INVENTORY_KEY, permissions: ['album.read', 'asset.read', 'asset.view'] } }), tr('refused the read-only key')).secret;
+    if (!key) throw new Error(tr('Immich: no key in its answer'));
+    return key;
+  } finally { await call('POST', '/auth/logout', { token, body: {} }).catch(() => {}); }
+}
+
 /**
  * Vaultwarden: allow one address to open an account while sign-up stays closed (« box invite »). Without a mail server,
  * nothing is sent: the invitation is only written in its database.
@@ -314,6 +345,11 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
     case 'immich': {
       const key = await wireImmich({ url: env.BOX_IMMICH_URL || 'http://immich:2283', user: env.BOX_IMMICH_USER, passwordFile: env.BOX_IMMICH_PASSWORD_FILE, haveKey: env.BOX_IMMICH_HAVE_KEY === '1', fetchImpl, log });
       if (key) process.stdout.write(`HEARTHOLD_BOX_IMMICH_KEY ${key}\n`); // read by install.sh, never shown
+      return key;
+    }
+    case 'immich-inventory': case 'immich-inventory-done': {
+      const key = await wireImmichInventory({ url: env.BOX_IMMICH_URL || 'http://immich:2283', user: env.BOX_IMMICH_USER, passwordFile: env.BOX_IMMICH_PASSWORD_FILE, done: app === 'immich-inventory-done', fetchImpl, log });
+      if (key) process.stdout.write(key); // goes to « dossier » through a pipe, never shown
       return key;
     }
     case 'adguard':
