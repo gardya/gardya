@@ -73,3 +73,9 @@ test('in French, an empty line does not stop the script', { skip: process.platfo
   const r = spawnSync('bash', ['--norc', '-euc', `unset BOX_MESSAGES; . "${path.join(box, 'lib/i18n.sh')}"; load_lang fr; say ''; say 'Checking'; echo end`], { encoding: 'utf8' });
   assert.equal(r.stdout, '\nContrôles\nend\n'); assert.doesNotMatch(r.stderr, /subscript/); assert.equal(r.status, 0);
 });
+
+test('in French, each text can be shown: none stops the script', { skip: process.platform === 'win32' }, () => {
+  const r = spawnSync('bash', ['--norc', '-euo', 'pipefail', '-c', `unset BOX_MESSAGES; . "${path.join(box, 'lib/i18n.sh')}"; load_lang fr
+    n=0; for k in "\${!FR[@]}"; do shown=$(t "$k" 1 2 3 4 5 6); [ -n "$shown" ] || { echo "nothing shown: $k"; exit 1; }; n=$((n + 1)); done; echo "$n of \${#FR[@]}"`], { encoding: 'utf8' });
+  assert.match(r.stdout, /^([1-9]\d{2,}) of \1\n$/, r.stdout + r.stderr); assert.equal(r.stderr, ''); assert.equal(r.status, 0);
+});

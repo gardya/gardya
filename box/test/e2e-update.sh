@@ -228,9 +228,11 @@ ok "automatic updates: backup required, three days, a version undone only once, 
 # 5. A good version.
 scenario_good() {
 archive 90.0.0-alpha.6 "warn 'e2e: to be shown'"
-box update --yes --unsigned --archive "$A" >"$T/out" 2>&1 || fail "update"
+# In the language of the box (French here), up to its last words: a message that stops the script shows in no other test.
+env -u BOX_MESSAGES box update --yes --unsigned --archive "$A" >"$T/out" 2>&1 || fail "update"
 intact 90.0.0-alpha.6 "update"
-grep -qF "WARNING: e2e: to be shown" "$T/out" || fail "the warnings of the installation stay hidden"
+grep -q 'La box est à jour : version 90.0.0-alpha.6' "$T/out" || fail "the update does not say that it is done"
+grep -qF "ATTENTION : e2e: to be shown" "$T/out" || fail "the warnings of the installation stay hidden"
 [ ! -e "$DATA_DIR/.update" ] || fail "a successful update leaves files in the data folder"
 st=$(box status 2>&1 || true); echo "$st" | grep -q '^paperless .*healthy' || fail "box status after the update"
 "$HERE/../box/box" status >/dev/null 2>&1 || fail "box status"
