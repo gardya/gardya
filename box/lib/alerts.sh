@@ -59,7 +59,8 @@ problems() {
   fi
   if [ -s "$BOX_DIR/.update/phase" ]; then printf 'update|an update was interrupted: sudo box update\n'
   elif [ -f /etc/systemd/system/hearthold-box-update.timer ] && read -r when rc 2>/dev/null < "$BOX_DIR/.update/auto.last" && [ "$rc" != 0 ]; then
-    printf 'update|the automatic update of %s did not work: box status\n' "$(date -d "@$when" '+%Y-%m-%d')"
+    if [ "$rc" = 75 ]; then printf 'update|for more than a week, the box could not look for a new version: is it connected to the Internet?\n'
+    else printf 'update|the automatic update of %s did not work: box status\n' "$(date -d "@$when" '+%Y-%m-%d')"; fi
   fi
 }
 
