@@ -36,8 +36,11 @@ function current(m, doc, field) {
   }
 }
 
-/** Add one field to a PATCH body. Returns a reason when it cannot be written. */
-function setField(m, doc, body, field, value) {
+/** The custom field of a proposal is on the document, even empty: the box puts the deadline on every new one. */
+const carries = (m, doc, field) => (doc.custom_fields || []).some((x) => x.field === { deadline: m.deadline, deadline_label: m.label }[field]);
+
+/** Add one field to a PATCH body; without a value, a custom field is taken off, or left there empty (`keep`). Returns a reason when it cannot be written. */
+function setField(m, doc, body, field, value, keep = false) {
   const cf = () => (body.custom_fields ??= (doc.custom_fields || []).map((x) => ({ field: x.field, value: x.value })));
   const put = (id) => { const l = cf(), x = l.find((e) => e.field === id); if (x) x.value = value; else l.push({ field: id, value }); };
   switch (field) {
@@ -47,7 +50,7 @@ function setField(m, doc, body, field, value) {
     case 'deadline': case 'deadline_label': {
       const id = field === 'deadline' ? m.deadline : m.label;
       if (!id) return `custom field for ${field} not found`;
-      if (value == null) body.custom_fields = cf().filter((e) => e.field !== id); else put(id);
+      if (value == null && !keep) body.custom_fields = cf().filter((e) => e.field !== id); else put(id);
       return null;
     }
     default: return 'unknown field';
@@ -85,7 +88,7 @@ export async function applyRun({ paperless, stateDir, run, write = false, audit 
         if (field === 'title' ? now !== c.before : !empty(now)) { skipped.push({ id: p.id, field, reason: 'no longer empty' }); continue; }
         const why = setField(m, doc, body, field, c.after);
         if (why) { skipped.push({ id: p.id, field, reason: why }); continue; }
-        fields.push({ id: p.id, field, before: field === 'title' ? doc.title : null, after: c.after });
+        fields.push({ id: p.id, field, before: field === 'title' ? doc.title : null, after: c.after, ...(carries(m, doc, field) ? { held: true } : {}) });
       }
       if (!fields.length) continue;
       await paperless.patch(p.id, body); // re-checked `modified` just above: Paperless has no conditional write
@@ -120,7 +123,7 @@ export async function undoRun({ paperless, stateDir, run, write = false, audit =
       const body = {}, done = [];
       for (const a of todo.filter((x) => x.id === id)) {
         if (current(m, doc, a.field) !== a.after) { skipped.push({ id, field: a.field, reason: 'changed since the triage: left as it is' }); continue; }
-        const why = setField(m, doc, body, a.field, a.field === 'title' ? a.before : null);
+        const why = setField(m, doc, body, a.field, a.field === 'title' ? a.before : null, a.held);
         if (why) { skipped.push({ id, field: a.field, reason: why }); continue; }
         done.push(a);
       }

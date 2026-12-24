@@ -17,7 +17,7 @@ const DUE = addDays(today(), 20);
 function store() {
   const docs = new Map([
     [1, { id: 1, title: 'Scan 0001', document_type: null, correspondent: null, custom_fields: [{ field: 9, value: 'autre' }], content: 'Volt Énergie facture, à régler avant le 15/01.' }],
-    [2, { id: 2, title: 'IMG_0002', document_type: 1, correspondent: null, custom_fields: [], content: 'Volt Énergie facture.' }],
+    [2, { id: 2, title: 'IMG_0002', document_type: 1, correspondent: null, custom_fields: [{ field: 7, value: null }], content: 'Volt Énergie facture.' }],
     [3, { id: 3, title: 'Scan 0003', document_type: 1, correspondent: null, custom_fields: [], content: 'Volt Énergie facture.' }],
   ]);
   let clock = 0;
@@ -109,7 +109,7 @@ test('undo puts back exactly what was there, and leaves alone a field changed si
   assert.ok(u.skipped.some((s) => s.id === 3 && s.field === 'title' && /left as it is/.test(s.reason)));
   const after = [...docs.values()].map(({ modified, ...d }) => d);
   assert.deepEqual(after[0], before[0], 'document 1 back to its original state, other custom field included');
-  assert.deepEqual(after[1], before[1]);
+  assert.deepEqual(after[1], before[1], 'an empty deadline is empty again, not taken off');
   assert.equal(after[2].title, 'Renamed by hand');
   assert.equal(after[2].correspondent, null);
   const twice = await undoRun({ paperless: pl(), stateDir: dir, run, write: true });
