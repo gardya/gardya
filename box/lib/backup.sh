@@ -74,7 +74,7 @@ why() { # what restic said, for somebody who does not know it; its own words whe
     *'Permission denied ('*) say 'The storage refuses the key of the box: it is not among the authorized keys of this account.' ;;
     *'Host key verification failed'*|*'HOST IDENTIFICATION HAS CHANGED'*) say 'The machine at this address is not the one of the first time. If you replaced it: sudo box backup setup, with the same address.' ;;
     *[Pp]'ermission denied'*) say 'This account may not write in this folder: choose another one.' ;;
-    *'no such host'*|*'not resolve'*|*'Name or service not known'*|*'Name does not resolve'*) say 'This address is not known: look at its spelling, and at the Internet connection.' ;;
+    *'no such host'*|*'not resolve'*|*'Name or service not known'*) say 'This address is not known: look at its spelling, and at the Internet connection.' ;;
     *x509*|*certificate*) say 'The certificate of this storage is not a trusted one.' ;;
     *'no route to host'*|*'No route to host'*|*'connection refused'*|*'Connection refused'*|*'i/o timeout'*|*'timed out'*|*unreachable*|*'connection reset'*|*'Connection closed'*) say 'The storage does not answer: is it on, and connected?' ;;
     *) printf '%s\n' "$WHY" | tr -d '\r' | grep -v '^$' | grep -v 'context canceled\|signal terminated' | tail -n 3 || true ;;
