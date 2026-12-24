@@ -307,7 +307,7 @@ else
 box dossier </dev/null | grep '^logement' >/dev/null || fail "box dossier does not list the known files"
 docker compose --project-directory "$BOX" exec -T hearthold node -e 'const f = new FormData(); f.append("files", new Blob(["<h1>Quittance e2e</h1>"]), "index.html");
   fetch("http://paperless-gotenberg:3000/forms/chromium/convert/html", { method: "POST", body: f }).then(async (r) => process.stdout.write(Buffer.from(await r.arrayBuffer())))' > /tmp/e2e-quittance.pdf </dev/null || fail "Hearthold does not reach Gotenberg"
-paper -H 'Content-Type:' -F document=@/tmp/e2e-quittance.pdf -F title=e2e-quittance -F "document_type=$TYPE" -o /dev/null "https://$IP:8443/api/documents/post_document/" || fail "upload of a PDF"
+curl -fsS "${CA[@]}" -u "admin:$ADMIN" -F document=@/tmp/e2e-quittance.pdf -F title=e2e-quittance -F "document_type=$TYPE" -o /dev/null "https://$IP:8443/api/documents/post_document/" || fail "upload of a PDF"
 for _ in $(seq 90); do paper "https://$IP:8443/api/documents/?title__icontains=e2e-quittance" | grep -q '"count":1' && break; sleep 2; done
 mkfifo "$OUT.in"; box dossier logement --recipient 'Agence Dupont' <"$OUT.in" >"$OUT" 2>&1 & SHARE=$!
 exec 9>"$OUT.in"   # held open: the page stays until Enter
