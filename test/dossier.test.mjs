@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { Policy } from '../src/privacy.mjs';
 import { Paperless } from '../src/connectors/paperless.mjs';
 import { parseDossiers, planDossier, writeDossier, formatDossier, privatePapers, addPrivate } from '../src/dossier.mjs';
@@ -29,7 +29,7 @@ const line = (p, name) => p.lines.find((l) => l.paper.name === name);
 
 test('dossier: the newest papers by title, the rules keep the rest out, what is missing is said', async () => {
   const p = await plan();
-  const tax = line(p, "Avis d'imposition");
+  const tax = line(p, "Avis d'impôt sur le revenu");
   assert.deepEqual(tax.found.map((d) => d.id), [1], 'not the property tax, although its type is « Fiscal »');
   assert.equal(tax.more, 1);
   assert.equal(line(p, "Pièce d'identité").withheld[0].reason, 'date-only type');
@@ -37,8 +37,8 @@ test('dossier: the newest papers by title, the rules keep the rest out, what is 
   assert.equal(line(p, 'Contrat de travail ou attestation employeur').withheld[0].reason, 'sensitive content', 'the text is read too');
   assert.deepEqual([line(p, 'Quittance de loyer').missing, line(p, 'Quittance de loyer').too_old], [3, '2026-06-01']);
   const text = formatDossier(p, null);
-  assert.match(text, /\[x\] Avis d'imposition/); assert.match(text, /KEPT OUT by the privacy rules \(type not allowed\), add it with --with-private or yourself: https:\/\/p\.example\/5/);
-  assert.match(text, /the latest one is from 2026-06-01/); assert.match(text, /1 of 5 requests complete/);
+  assert.match(text, /\[x\] Avis d'impôt sur le revenu/); assert.match(text, /KEPT OUT by the privacy rules \(type not allowed\), add it with --with-private or yourself: https:\/\/p\.example\/5/);
+  assert.match(text, /too old or has expired \(2026-06-01\)/); assert.match(text, /1 of 5 requests complete/);
   assert.doesNotMatch(text, /novembre|Camille/, 'no title of a withheld paper');
   assert.deepEqual((await plan({ sees: (d) => d.id !== 1 })).lines[1].found.map((d) => d.id), [2], 'a member: only what they may see');
 });
@@ -50,7 +50,7 @@ test('dossier: the ZIP holds the allowed files under neutral names, is private, 
   const r = await writeDossier({ documents, plan: p, file, audit: { record: (e) => records.push(e) } });
   assert.equal(r.files, 1); assert.deepEqual(asked, [1], 'a withheld file is not even downloaded');
   const buf = fs.readFileSync(file);
-  assert.deepEqual(zipEntries(buf), ["01 - Avis d'imposition - 2026-08-01.pdf"]);
+  assert.deepEqual(zipEntries(buf), ["01 - Avis d'impôt sur le revenu - 2026-08-01.pdf"]);
   assert.equal(zipRead(buf, zipEntries(buf)[0]).toString(), '%PDF 1');
   if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.deepEqual(records[0].shown, [1]); assert.deepEqual(records[0].withheld, [4, 5, 7]);
@@ -82,6 +82,45 @@ test('dossier command: private papers only with --with-private', () => {
   const run = (...a) => { try { return { code: 0, out: execFileSync(process.execPath, ['src/cli.mjs', 'dossier', 'logement', ...a], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, HEARTHOLD_PAPERLESS_TOKEN: 't' } }) }; } catch (e) { return { code: e.status, out: e.stderr }; } };
   assert.match(run('--demo', '--with-private').out, /Bulletin de salaire novembre {2}\(PRIVATE\)/);
   assert.doesNotMatch(run('--demo').out, /PRIVATE\)|novembre/);
+});
+
+test('dossier: --for keeps the personal papers of one adult, an expired identity card is refused', async () => {
+  const docs = [doc(1, "Avis d'impôt 2026 Camille", 'Fiscal', '2026-08-01'), doc(2, "Avis d'impôt 2026 Noé", 'Fiscal', '2026-08-02'), { ...doc(3, 'Passeport', 'Courrier', '2016-01-01'), deadline: '2026-01-01', tags: ['Camille'] },
+    doc(4, 'Quittance décembre', 'Courrier', '2026-12-01'), doc(5, 'Taxe foncière : avis d’impôt Camille', 'Fiscal', '2026-09-01')];
+  const p = await plan({ documents: source(docs), person: 'camille' });
+  assert.deepEqual(line(p, "Avis d'impôt sur le revenu").found.map((d) => d.id), [1]);
+  assert.deepEqual([line(p, "Pièce d'identité").missing, line(p, "Pièce d'identité").too_old], [1, '2016-01-01']);
+  assert.deepEqual(line(p, 'Quittance de loyer').found.map((d) => d.id), [4], 'a shared paper needs no name');
+  const other = await plan({ documents: source(docs), person: 'Inconnu' });
+  assert.equal(line(other, "Avis d'impôt sur le revenu").other_names, 2);
+  await assert.rejects(plan({ person: ' - ' }), /--for/);
+});
+
+test('dossier: Ctrl-C while writing leaves no file', { skip: process.platform === 'win32' && 'no signals on Windows' }, async () => {
+  const file = path.join(tmp(), 'cut.zip');
+  const code = `import { writeDossier } from ${JSON.stringify(new URL('../src/dossier.mjs', import.meta.url).href)};
+    const doc = (id) => ({ id, created: '2026-01-01' }), plan = { dossier: 'x', lines: [{ paper: { name: 'n' }, found: [doc(1), doc(2)], withheld: [] }] };
+    setInterval(() => {}, 1000);
+    await writeDossier({ plan, file: ${JSON.stringify(file)}, documents: { download: async (id) => { if (id === 2) { console.log('half'); await new Promise(() => {}); } return { data: Buffer.from('x'), mime: 'application/pdf' }; } } });`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((ok) => child.stdout.once('data', ok));
+  assert.ok(fs.existsSync(file));
+  child.kill('SIGINT');
+  assert.equal(await new Promise((ok) => child.once('exit', ok)), 130);
+  assert.ok(!fs.existsSync(file));
+});
+
+test('dossier impots: one year of income, optional papers are not missing', async () => {
+  const docs = [doc(1, 'Reçu fiscal Croix-Bleue', 'Courrier', '2026-02-10'), doc(2, 'Reçu fiscal 2024', 'Courrier', '2025-03-01'), doc(3, 'Reçu fiscal 2025', 'Courrier', '2026-03-01'), doc(4, 'Reçu fiscal été', 'Courrier', '2026-07-15'),
+    doc(5, "Avis d'impôt 2025", 'Fiscal', '2026-08-01')];
+  const dossier = parseDossiers().get('impots'), run = (o) => planDossier({ documents: source(docs), policy, dossier, today: TODAY, ...o });
+  const p = await run({});
+  assert.deepEqual(line(p, 'Dons').found.map((d) => d.id), [3, 1]); assert.match(p.title, /2025$/);
+  assert.deepEqual(line(p, "Avis d'impôt précédent").found.map((d) => d.id), [5]);
+  assert.equal(line(p, "Garde d'enfants").missing, 0); assert.match(formatDossier(p, null), /\[-\] Garde d'enfants: nothing found/); assert.match(formatDossier(p, null), /2 of 2 requests complete/);
+  assert.deepEqual(line(await run({ year: '2024' }), 'Dons').found.map((d) => d.id), [2]);
+  for (const year of ['25', 'x', '2027', '1999']) await assert.rejects(run({ year }), /--year/);
+  await assert.rejects(plan({ year: '2025' }), /not used by/);
 });
 
 test('zip writer: accents, several entries, an empty one, read back by an independent tool', (t) => {
