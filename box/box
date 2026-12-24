@@ -129,6 +129,7 @@ status() {
     if [ "$last" = 0 ]; then t '\nWARNING: no backup done yet: sudo box backup\n' >&2
     elif [ "$age" -gt 2 ]; then t '\nWARNING: last backup %s days ago: sudo box backup, to see why\n' "$age" >&2
     else t '\nLast backup: %s\n' "$(date -d "@$last" '+%Y-%m-%d %H:%M')"; fi
+    [ -e "$BOX_DIR/backup.noted" ] || say 'Is the password of the backups written down outside the box? Without it, they cannot be read. To see it and confirm: sudo box backup password'
   fi
   auto_status
 }

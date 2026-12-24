@@ -58,6 +58,20 @@ find_disks() {
   done < <(lsblk -dnrpo PATH,TYPE 2>/dev/null | awk -v types=" $types " 'index(types, " " $2 " ") { print $1 }')
 }
 
+ATTACHED=""   # what attach_disk has just added, for detach_disk
+detach_disk() {
+  [ -n "$ATTACHED" ] || return 0
+  umount "$ATTACHED" || return 0
+  cp -p /etc/fstab.before-hearthold /etc/fstab; systemctl daemon-reload 2>/dev/null || true
+  rmdir "$ATTACHED" 2>/dev/null || true; ATTACHED=""
+}
+backups_in() { # FOLDER: the backups of a box there, in the folder made by setup or in another
+  local c
+  { printf '%s\n' "$1/hearthold/config" "$1/config"; find "$1" -maxdepth 3 -type f -name config 2>/dev/null || true; } | while IFS= read -r c; do
+    c=${c%/config}; if [ -f "$c/config" ] && [ -d "$c/snapshots" ] && [ -d "$c/keys" ]; then printf '%s\n' "$c"; break; fi
+  done || true
+}
+
 # Mounted now and at each start (nofail: the box starts without it). Sets PLACE.
 attach_disk() { # DEVICE FILE-SYSTEM UUID [WHERE IT IS OPEN NOW]
   local dev=$1 uuid=$3 open=${4:-} at n=1 kind kinds=$2 opts=defaults,nosuid,nodev,noexec,nofail,noatime,x-systemd.device-timeout=15s before=/etc/fstab.before-hearthold f
@@ -79,7 +93,7 @@ attach_disk() { # DEVICE FILE-SYSTEM UUID [WHERE IT IS OPEN NOW]
     if mount "$at" 2>"$at.error"; then
       # The right disk (two copies of a disk have the same number), and one that can be written.
       if [ "$(readlink -f "$(findmnt -nvo SOURCE "$at")")" = "$(readlink -f "$dev")" ] && f=$(mktemp "$at/.hearthold.XXXXXX" 2>/dev/null); then
-        rm -f -- "$f" "$at.error"; PLACE=$at; return 0
+        rm -f -- "$f" "$at.error"; PLACE=$at; ATTACHED=$at; return 0
       fi
       umount "$at" || true
     fi
@@ -118,7 +132,15 @@ use_disk() { # LINE of find_disks: sets PLACE, the folder for the backups
   PLACE="${PLACE%/}/hearthold"
 }
 
-choose_disk() { # sets PLACE
+there_or_again() { # FOLDER: when restoring, the backups must be there
+  local found
+  [ "${RESTORING:-0}" = 1 ] || return 0
+  found=$(backups_in "$1")
+  if [ -n "$found" ]; then PLACE=$found; return 0; fi
+  say '\nNo backup of a box there. Another disk?'; detach_disk; return 1
+}
+
+choose_disk() { # sets PLACE; with RESTORING=1, where backups are: nothing is ever formatted then
   local found line kind dev fs size at uuid name a n offered
   while :; do
     found=$(find_disks); offered=(); n=0
@@ -126,21 +148,24 @@ choose_disk() { # sets PLACE
     if [ -n "$found" ]; then say 'Disks seen by this machine, besides its own:'; fi
     while IFS=$DISK_SEP read -r kind dev fs size at uuid name; do
       [ -n "$kind" ] || continue
+      if [ "$kind" = empty ] && [ "${RESTORING:-0}" = 1 ]; then say '  -  %s, %s: no backup on it' "$name" "$(size_of "$size")"; continue; fi
       if [ "$kind" = no ]; then say '  -  %s, %s: cannot be used as it is (%s)' "$name" "$(size_of "$size")" "$fs"; continue; fi
       n=$((n + 1)); offered+=("$kind$DISK_SEP$dev$DISK_SEP$fs$DISK_SEP$size$DISK_SEP$at$DISK_SEP$uuid$DISK_SEP$name")
       if [ "$kind" = empty ]; then say '  %s. %s, %s: nothing on it, it will be prepared after you confirm' "$n" "$name" "$(size_of "$size")"
+      elif [ "${RESTORING:-0}" = 1 ]; then say '  %s. %s, %s' "$n" "$name" "$(size_of "$size")"
       else say '  %s. %s, %s: its files stay, the backups get their own folder' "$n" "$name" "$(size_of "$size")"; fi
     done <<< "$found"
-    if [ "$n" = 0 ]; then say 'No disk ready for the backups. Plug in a USB disk, wait ten seconds, then press Enter.'
+    if [ "$n" = 0 ] && [ "${RESTORING:-0}" = 1 ]; then say 'Plug in the disk of the backups, wait ten seconds, then press Enter.'
+    elif [ "$n" = 0 ]; then say 'No disk ready for the backups. Plug in a USB disk, wait ten seconds, then press Enter.'
     else say 'Your disk is not there? Plug it in, wait ten seconds, then press Enter.'; fi
     read -r -p "$(t 'Number of the disk (or a folder of another disk, for example /mnt/nas/hearthold): ')" a || die 'nothing chosen. Nothing was changed'
     case "$a" in
-      /*) PLACE=$a; return 0 ;;
+      /*) PLACE=$a; if there_or_again "$a"; then return 0; else continue; fi ;;
       ""|*[!0-9]*) continue ;;
     esac
     if [ "${#a}" -gt 3 ] || [ "$((10#$a))" -lt 1 ] || [ "$((10#$a))" -gt "$n" ]; then continue; fi
     line=${offered[$((10#$a - 1))]}
-    use_disk "$line"; return 0
+    use_disk "$line"; if there_or_again "${PLACE%/hearthold}"; then return 0; fi
   done
 }
 

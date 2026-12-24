@@ -79,7 +79,40 @@ grep -q '^BACKUP_REPO=/mnt/hearthold-backup-2/hearthold$' "$BOX_DIR/backup.env" 
 findmnt --verify >"$T/out" 2>&1 || fail "/etc/fstab is not valid"
 ok "an empty disk: prepared once confirmed, the first one stays as it was"
 
-umount /mnt/hearthold-backup /mnt/hearthold-backup-2; cat "$T/fstab" > /etc/fstab
+
+# A new box, the same disks: « box restore » finds the backups by itself, and formats nothing.
+umount /mnt/hearthold-backup /mnt/hearthold-backup-2; rmdir /mnt/hearthold-backup /mnt/hearthold-backup-2; cat "$T/fstab" > /etc/fstab
+rm -f -- "$BOX_DIR/backup.env" "$BOX_DIR/secrets/backup_password"
+plug other 1200M; OTHER=$DEV; mkfs.ext4 -q -L other "$OTHER"; plug blank 1200M
+restoring() { local a; { for a in "$@"; do sleep 4; printf '%s\n' "$a"; done; sleep 4; } | script -qec "bash '$B' restore" /dev/null > "$T/out" 2>&1; }
+line_of() { sed -n "s/^ *\([0-9]*\)\. .*(${1#/dev/}).*/\1/p" "$T/out" | head -n 1; }
+restoring 99 || true
+grep -q "(${DEV#/dev/}), 1 GB: no backup on it" "$T/out" || fail "an empty disk is offered to restore from"
+grep -q 'prepared after you confirm' "$T/out" && fail "a disk may be formatted while restoring"
+o=$(line_of "$OTHER"); s=$(line_of "$SHOP")
+restoring "$o" "$s" 'not the password' ' LONG-password-of-the-test ' "$(cat "$T/pw")" || true
+grep -q 'No backup of a box there. Another disk?' "$T/out" || fail "a disk without backups is accepted"
+grep -c 'This is not their password' "$T/out" | grep -qx 2 || fail "a wrong password is not asked again"
+grep -q 'no such backup' "$T/out" || fail "the backups are not opened"   # empty here: e2e-backup.sh restores real ones
+[ "$(grep -c 'by « box backup setup »' /etc/fstab)" = 1 ] || fail "/etc/fstab keeps a disk that was not the right one"
+[ "$(cat "$BOX_DIR/secrets/backup_password")" = "$(cat "$T/pw")" ] || fail "the password is not kept"
+[ -e "$BOX_DIR/backup.waiting" ] || fail "an empty box may be backed up over the good backups"
+ok "new box: the disk of the backups is found, another one refused, the password asked again"
+umount /mnt/hearthold-backup; rm -f "$BOX_DIR/backup.env" "$BOX_DIR/backup.waiting" "$BOX_DIR/secrets/backup_password"; cat "$T/fstab" > /etc/fstab; rmdir /mnt/hearthold-backup
+
+# A password made by the box, written on paper, typed back as people do.
+mkdir "$T/other"; mount "$OTHER" "$T/other"
+{ sleep 4; } | script -qec "bash '$B' setup --to '$T/other/b'" /dev/null > "$T/out" 2>&1 || true
+P=$(cat "$BOX_DIR/secrets/backup_password"); [[ "$P" =~ ^([a-hjkmnp-z2-9]{5}-){4}[a-hjkmnp-z2-9]{5}$ ]] || fail "the password is hard to copy by hand"
+[ ! -e "$BOX_DIR/backup.noted" ] || fail "written down without a confirmation"
+{ sleep 2; printf 'zzzz\n'; sleep 1; printf '%s\n' "${P: -4}"; sleep 2; } | script -qec "bash '$B' password" /dev/null > "$T/out" 2>&1 || fail "box backup password"
+[ -e "$BOX_DIR/backup.noted" ] || fail "the confirmation is not kept"
+rm -f "$BOX_DIR/backup.env" "$BOX_DIR/backup.noted" "$BOX_DIR/secrets/backup_password"
+{ sleep 4; printf ' %s \n' "$(tr 'a-z-' 'A-Z ' <<< "$P")"; sleep 4; } | script -qec "bash '$B' setup --to '$T/other/b'" /dev/null > "$T/out" 2>&1 || fail "typed in capitals, with spaces: refused"
+[ "$(cat "$BOX_DIR/secrets/backup_password")" = "$P" ] || fail "another password was kept"
+umount "$T/other"
+ok "password: easy to copy, confirmed once, capitals and spaces accepted"
+
 SYS=$(findmnt -nvo SOURCE -T "$T/data")
 # shellcheck disable=SC2016  # for the other shell
 if BOX_DISK_TYPES=disk bash -c 'DATA_DIR=$1; BOX_DIR=$1; . "$2/i18n.sh"; . "$2/disk.sh"; find_disks' _ "$T/data" "$HERE/lib" | cut -d$'\037' -f2 | grep -qxF -- "$SYS"; then fail "the disk of the system is offered"; fi
