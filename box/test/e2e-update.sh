@@ -186,23 +186,34 @@ IDS=$(started); auto || fail "a version undone: reported as an error every night
 grep -q 'alpha.7 was undone on this box' "$T/out" || fail "a version undone: unexpected message"
 [ "$(started)" = "$IDS" ] || fail "a version undone is tried again by itself"
 
-# Cut by a power failure, then the machine starts: repaired without anybody.
-compose down >"$T/out" 2>&1
-printf '%s=%q\n' DATA_DIR "$DATA_DIR" FROM "$FIRST" TO 90.0.0-alpha.7 STAMP cut PAPERS 1 > "$BOX/.update/journal"
-install -m 600 "$BOX/lib/update.sh" "$BOX/.update/update.sh"; echo restored > "$BOX/.update/phase"
-systemctl start hearthold-box-update-repair.service || { journalctl -u hearthold-box-update-repair -n 40 --no-pager >&2; fail "the repair at start failed"; }
-intact "$FIRST" "repair at start"
+# GitHub out of reach: a failed night, told by box status.
+rm -f "$BOX/.update/auto.last"
+https_proxy=http://127.0.0.1:1 box update --auto >"$T/out" 2>&1 && fail "GitHub out of reach: reported as a success"
+status; grep -q 'the automatic update of .* did not work' "$T/st" || fail "box status does not tell that GitHub was out of reach"
 
-archive 90.0.0-alpha.8; seen_long_ago 90.0.0-alpha.8
+# Cut during the installation, then the machine starts: repaired without anybody. The second time, the version is left aside.
+archive 90.0.0-alpha.8 "compose exec -T paperless-db psql -U paperless -d paperless -c 'ALTER TABLE documents_document RENAME TO converted' </dev/null
+kill -9 \$PPID; exit 1"
+for n in 1 2; do
+  seen_long_ago 90.0.0-alpha.8; auto && fail "cut $n: reported as a success"
+  [ "$(cat "$BOX/.update/phase")" = installing ] || fail "cut $n: the installation was not cut"
+  systemctl start hearthold-box-update-repair.service || { journalctl -u hearthold-box-update-repair -n 40 --no-pager >&2; fail "cut $n: the repair at start failed"; }
+  intact "$FIRST" "cut $n, repaired at start"
+  if grep -qx 90.0.0-alpha.8 "$BOX/.update/auto.refused"; then refused=1; else refused=0; fi
+  [ "$refused" = $((n - 1)) ] || fail "cut $n: version left aside: $refused"
+  rm -rf "$DATA_DIR/.update" "$BOX"/.update/failed-*
+done
+
+archive 90.0.0-alpha.9; seen_long_ago 90.0.0-alpha.9
 auto || fail "automatic update"
-intact 90.0.0-alpha.8 "automatic update"
+intact 90.0.0-alpha.9 "automatic update"
 curl -fsS "${CA[@]}" "https://$IP/" > "$T/home"; grep -q 'class="notice"' "$T/home" && fail "the home page still tells about the failed update"
 systemctl is-active --quiet hearthold-box-update.timer || fail "the update stopped the timer"
 status; grep -q 'Automatic updates: on, last check' "$T/st" || fail "box status does not tell about automatic updates"
 box update auto off >/dev/null
 for u in update.timer update.service update-repair.service; do [ ! -e "/etc/systemd/system/hearthold-box-$u" ] || fail "automatic updates off: $u is still there"; done
 rm -rf "$DATA_DIR/.update" "$BOX"/.update/failed-*
-ok "automatic updates: backup required, three days, a version undone only once, repair at start, then a good one"
+ok "automatic updates: backup required, three days, a version undone only once, repair at start, a version cut twice left aside, then a good one"
 }
 
 # 5. A good version.

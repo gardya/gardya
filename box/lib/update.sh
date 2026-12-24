@@ -255,6 +255,11 @@ auto_pick() { # RELEASES → TO, empty when nothing is due
   mv "$WORK/auto.seen.new" "$WORK/auto.seen"
   TO=$best
 }
+# Cut half-way: once may be a power failure. Twice, this version may be what brings the machine down: not by itself any more.
+auto_cut() {
+  if [ "$(cat "$WORK/auto.cut" 2>/dev/null)" = "$TO" ]; then printf '%s\n' "$TO" >> "$WORK/auto.refused"
+  else printf '%s\n' "$TO" > "$WORK/auto.cut"; fi
+}
 auto_result() { if [ "$AUTO" = 1 ]; then printf '%s %s\n' "$(date +%s)" "$1" > "$WORK/auto.last" || true; fi; }
 auto_notice() { # on the home page, until an update works: nobody reads the logs of the night
   local page="$BOX_DIR/home/index.html"
@@ -262,15 +267,17 @@ auto_notice() { # on the home page, until an update works: nobody reads the logs
   sed -i -e '/class="notice"/d' -e "s|^<h1>.*|&\n<p class=\"notice\"><b>The update to version $TO did not work</b> and was undone on $(date '+%Y-%m-%d'). The box runs as before. Details: sudo box status</p>|" "$page" || true
 }
 auto() {
-  local u
+  local u data
   case "$1" in
     on)
       [ -s "$BOX_DIR/backup.env" ] || die "automatic updates need a backup: sudo box backup setup"
       [ -d /run/systemd/system ] || die "no systemd here: automatic updates are not possible"
+      data=$(setting DATA_DIR)
       # The second service repairs, when the machine starts, an update cut by a power failure: the box may be closed.
       for u in "$UNIT" "$UNIT-repair"; do
         {
           printf '[Unit]\nDescription=Update of the Hearthold box\nWants=network-online.target\nAfter=docker.service network-online.target hearthold-box-backup.service\n'
+          printf 'RequiresMountsFor="%s"\n' "${data//%/%%}"
           if [ "$u" != "$UNIT" ]; then printf 'ConditionFileNotEmpty=%s\n' "$WORK/phase"; fi
           printf '[Service]\nType=oneshot\nEnvironment=BOX_DIR=%s\nExecStart=/usr/local/bin/box update --auto\nTimeoutStopSec=15min\n' "$BOX_DIR"
           if [ "$u" != "$UNIT" ]; then printf '[Install]\nWantedBy=multi-user.target\n'; fi
@@ -425,7 +432,7 @@ main() {
   set_phase opening
   unset BOX_BIND
   recover || { trap - EXIT; auto_result 1; exit 1; }
-  rm -f -- "$WORK/auto.refused" "$WORK/auto.seen"
+  rm -f -- "$WORK/auto.refused" "$WORK/auto.seen" "$WORK/auto.cut"
   for a in $old_images; do grep -qF -- "=$a" "$BOX_DIR/.env" || docker image rm "$a" >/dev/null 2>&1 || true; done
   say ""; say "The box is up to date: version $TO."
   # The installation wrote to its log only: what it warned about must not stay there.
@@ -476,7 +483,9 @@ if [ -n "$(phase)" ]; then # cut by a power failure or a kill
   # Going back moves folders: without its disk, there would be nothing to move, and the copy would be taken for restored.
   [ -e "$DATA_DIR/.hearthold-box" ] || { auto_result 1; die "the data of the box is not in $DATA_DIR: is its disk mounted? Then: sudo box update"; }
   trap '' INT TERM HUP
+  was=$(phase)
   recover || { auto_result 1; exit 1; }
+  [ "$was" != installing ] || auto_cut
   auto_result 0
   say "To update: sudo box update"
   exit 0
