@@ -8,7 +8,7 @@ Cette page mène d'un vieux PC à une machine prête pour la box, sans rien savo
 
 ## 1. Ce qu'il vous faut
 
-- **Une machine à part**, de 64 bits (presque tous les PC depuis 2010) : 3 Go de mémoire, ou **8 Go pour garder aussi vos photos**. Elle restera allumée.
+- **Une machine à part**, de 64 bits (presque tous les PC depuis 2010) : 3 Go de mémoire, ou **8 Go et un processeur d'après 2012 environ pour garder aussi vos photos**. Elle restera allumée.
 - Un **câble réseau** entre elle et votre box internet. C'est plus simple et plus sûr que le Wi-Fi.
 - Un écran et un clavier, pour l'installation seulement.
 - Une clé USB de 2 Go ou plus. **Elle sera effacée aussi.**
@@ -76,8 +76,16 @@ sudo apt install -y curl
 
 ## 6. Installer la box
 
-Suivez [« Installer » dans box.md](box.md#installer).
+Toujours dans cette fenêtre, suivez [« Installer » dans box.md](box.md#installer).
 
 **Combien de temps ?** L'installation télécharge environ **3,5 Go** avec les photos, 2,3 Go sans. Il faut donc à peu près 5 minutes de téléchargement en fibre à 100 Mbit/s et 45 minutes avec une connexion à 10 Mbit/s, puis quelques minutes de démarrage, plus sur une vieille machine. L'écran peut rester longtemps sans bouger : ce n'est pas bloqué.
+
+## 7. Ouvrir la box
+
+À la fin, l'installation affiche l'adresse de la page d'accueil de la box. Ouvrez-la depuis un téléphone ou un ordinateur de la maison. Le navigateur dit que la connexion n'est pas privée : c'est normal la première fois, choisissez « Avancé », puis continuez.
+
+Suivez ensuite **« Pour commencer »**, en haut de cette page, dans l'ordre : le certificat, les mots de passe, un premier papier, votre téléphone, l'adresse à réserver, la sauvegarde. Les commandes `box …` se tapent dans la fenêtre de l'étape 4 ; si l'une demande un mot de passe, c'est celui de l'étape 3.
+
+Ne sautez pas l'adresse à réserver, dans les réglages de votre box internet : si elle change, plus rien ne répond.
 
 *Cette page suit la documentation de Debian, mais n'a pas encore été essayée du début à la fin par quelqu'un qui débute. Si une étape vous arrête, [dites-le-nous](https://github.com/hearthold-app/hearthold/issues/new?template=aide-box.yml).*

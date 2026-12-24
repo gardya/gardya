@@ -1,5 +1,7 @@
 # Membres du foyer
 
+[English version](membres.en.md)
+
 Par défaut, Hearthold sert **le foyer** : un jeton (`HEARTHOLD_TOKEN`) qui voit tout ce que les règles de confidentialité autorisent. Quand plusieurs personnes utilisent l'assistant, chacune peut avoir **son propre jeton**, qui ne voit que ses données et celles du foyer marquées comme communes.
 
 Cela sert aussi quand quelqu'un s'en va (séparation, colocation qui se termine, enfant qui part) : ses données sont déjà rangées à son nom.

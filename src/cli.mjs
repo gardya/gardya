@@ -48,7 +48,7 @@ Secrets (environment, or NAME_FILE pointing to a file):
   ${ENV_PREFIX}TOKEN             bearer token for /mcp (32+ characters)
   ${ENV_PREFIX}CALENDAR_TOKEN    key for /calendar.ics?key=… (optional, enables the feed)
   ${ENV_PREFIX}PAPERLESS_TOKEN   Paperless API token of a read-only user
-  ${ENV_PREFIX}TOKEN_<ID>        bearer token of a household member (see docs/membres.md)
+  ${ENV_PREFIX}TOKEN_<ID>        bearer token of a household member (see docs/membres.en.md)
   ${ENV_PREFIX}CALENDAR_TOKEN_<ID>  calendar key of a member (optional; their own deadlines only)
   ${ENV_PREFIX}PAPERLESS_WRITE_TOKEN  Paperless token with the « change » permission, for triage --apply/--undo only
   ${ENV_PREFIX}PAPERLESS_DEPOSIT_TOKEN  Paperless token of an account that can only ADD documents, for home.deposit
@@ -126,11 +126,11 @@ async function main(argv) {
     return;
   }
   if (cmd === 'triage') {
-    if (!cfg.triage.enabled) throw new Error('triage is disabled: set triage.enabled to true (see docs/triage.md)');
+    if (!cfg.triage.enabled) throw new Error('triage is disabled: set triage.enabled to true (see docs/triage.en.md)');
     if (values.apply || values.undo) {
       if (demo) throw new Error('--apply and --undo need a real Paperless: the demo saves no run');
       if (values.apply && values.undo) throw new Error('--apply or --undo, not both');
-      if (!cfg.triage.write) throw new Error('triage.write is false: set it to true to write proposals (see docs/triage.md)');
+      if (!cfg.triage.write) throw new Error('triage.write is false: set it to true to write proposals (see docs/triage.en.md)');
       const writeToken = secret('PAPERLESS_WRITE_TOKEN');
       if (!writeToken) throw new Error(`${ENV_PREFIX}PAPERLESS_WRITE_TOKEN is empty: --apply and --undo use a separate token with the « change » permission`);
       const { audit } = buildApp(cfg, { log });
@@ -175,7 +175,7 @@ async function main(argv) {
     return;
   }
   if (cmd === 'notify') {
-    if (!cfg.notify.enabled && !demo) throw new Error('notify is disabled: set notify.enabled to true (see docs/notifications.md)');
+    if (!cfg.notify.enabled && !demo) throw new Error('notify is disabled: set notify.enabled to true (see docs/notifications.en.md)');
     const dryRun = demo || !!values['dry-run'];
     const { audit, sources: { documents, subscriptions, finances } } = buildApp(cfg, { log });
     const opts = { documents, subscriptions, policy: cfg.policy, notify: cfg.notify, url: cfg.notify.url, stateFile: demo ? null : cfg.notify.state_file, dryRun, audit };
@@ -190,7 +190,7 @@ async function main(argv) {
     return;
   }
   if (cmd === 'home') {
-    if (!cfg.home.enabled) throw new Error('the home screen is disabled: set home.enabled to true (see docs/accueil.md)');
+    if (!cfg.home.enabled) throw new Error('the home screen is disabled: set home.enabled to true (see docs/accueil.en.md)');
     const [, action, id] = positionals, devices = new Devices(cfg.home.state_dir), { members } = cfg.household;
     if (action === 'devices') {
       const list = devices.list().map((d) => ({ ...d, sees: d.member === null ? 'THE WHOLE HOUSEHOLD' : members.find((m) => m.id === d.member)?.name ?? 'nothing (no longer a member)' }));
@@ -206,7 +206,7 @@ async function main(argv) {
     if (values.member && values.household) throw new Error('--member or --household, not both');
     if (values.member && !members.some((m) => m.id === values.member)) throw new Error(`unknown member: ${values.member}`);
     if (members.length && !values.member && !values.household) throw new Error(`whose phone? --member ${members.map((m) => m.id).join(' | --member ')}, or --household to show everything`);
-    if (values.deposit && !cfg.home.deposit) throw new Error('--deposit: set home.deposit to true first (see docs/accueil.md)');
+    if (values.deposit && !cfg.home.deposit) throw new Error('--deposit: set home.deposit to true first (see docs/accueil.en.md)');
     const code = devices.newCode(values.member || null, !!values.deposit);
     const link = cfg.home.public_url ? `${cfg.home.public_url}/home/#${code}` : null;
     if (values.json) return console.log(JSON.stringify({ code, link }));

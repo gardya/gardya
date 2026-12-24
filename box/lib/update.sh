@@ -21,7 +21,18 @@ UNIT=/etc/systemd/system/hearthold-box-update
 WAIT_DAYS=3    # automatic updates: a bad release has time to be withdrawn
 AUTO=0 AUTO_SET="" YES=0 CHECK=0 FORCE=0 SKIP_BACKUP=0 ARCHIVE="" UNSIGNED=0
 
-usage() { cat <<'EOT'
+usage() {
+  if [ "$MSG_LANG" = fr ]; then cat <<'EOT'
+box update             installe la dernière version : sauvegarde, installation, contrôles ; tout est remis si un contrôle échoue
+  auto on | off        toute seule, la nuit, 3 jours après une version (demande « box backup setup ») ; box status dit le résultat
+  --check              dit seulement si une version plus récente existe
+  --yes                aucune question
+  --force              même si une application ne va pas bien maintenant (la mise à jour est peut-être la réparation)
+  --skip-backup        même si « box backup » échoue (la copie locale est faite quand même)
+  --archive FILE       un hearthold-box-VERSION.tar.gz déjà téléchargé, avec son .sigstore.json à côté
+  --unsigned           avec --archive : ne vérifie pas la signature (essais seulement)
+EOT
+  else cat <<'EOT'
 box update             install the latest release: backup, installation, checks; everything is put back if a check fails
   auto on | off        by itself, at night, 3 days after a release (needs « box backup setup »); box status tells the result
   --check              only say whether a newer release exists
@@ -31,13 +42,10 @@ box update             install the latest release: backup, installation, checks;
   --archive FILE       a hearthold-box-VERSION.tar.gz already downloaded, with its .sigstore.json next to it
   --unsigned           with --archive: do not check the signature (tests only)
 EOT
+  fi
 }
-# The terminal may be gone (SSH cut): a message that cannot be written must not stop the work.
-# (« >&2 2>/dev/null », in that order: the other way round, the message itself goes to /dev/null.)
-say()  { printf '%s\n' "$*" 2>/dev/null || true; }
-step() { say ""; say "== $*"; }
-warn() { printf 'WARNING: %s\n' "$*" >&2 2>/dev/null || true; }
-die()  { printf 'ERROR: %s\n' "$*" >&2 2>/dev/null || true; exit 1; }
+# shellcheck source=box/lib/i18n.sh
+. "${BASH_SOURCE[0]%/*}/i18n.sh"; load_lang "$(sed -n 's/^BOX_LANG=//p' "$BOX_DIR/state.env" 2>/dev/null || true)"
 
 compose() { docker compose --project-directory "$BOX_DIR" -f "$BOX_DIR/compose.yaml" --env-file "$BOX_DIR/.env" "$@"; }
 setting() { sed -n "s/^$1=//p" "$BOX_DIR/.env" | head -n 1; }
@@ -75,16 +83,16 @@ stop_all() {
 check_new() {
   local bad="" before name url code now
   for _ in $(seq 1 36); do bad=$(unhealthy); [ -z "$bad" ] && break; sleep 5; done
-  [ -z "$bad" ] || { warn "not healthy: $bad"; return 1; }
+  [ -z "$bad" ] || { warn 'not healthy: %s' "$bad"; return 1; }
   before=$(starts); sleep 15
-  [ "$(starts)" = "$before" ] || { warn "a container keeps restarting"; return 1; }
+  [ "$(starts)" = "$before" ] || { warn 'a container keeps restarting'; return 1; }
   # Through Caddy, which listens on this machine only for now.
   while read -r name url; do
     code=$(curl -sk -o /dev/null --max-time 20 --connect-to "::127.0.0.1:" -w '%{http_code}' "$url") || code=000
-    case "$code" in 000|5??) warn "$name does not answer ($url: $code)"; return 1 ;; esac
+    case "$code" in 000|5??) warn '%s does not answer (%s: %s)' "$name" "$url" "$code"; return 1 ;; esac
   done < <(urls)
   now=$(papers)
-  if [ -n "$PAPERS" ] && { [ -z "$now" ] || [ "$now" -lt "$PAPERS" ]; }; then warn "Paperless had $PAPERS papers, it now has ${now:-none that can be counted}"; return 1; fi
+  if [ -n "$PAPERS" ] && { [ -z "$now" ] || [ "$now" -lt "$PAPERS" ]; }; then warn 'Paperless had %s papers, it now has %s' "$PAPERS" "${now:-none that can be counted}"; return 1; fi
 }
 urls() { # name and address of what Caddy serves
   local a v
@@ -110,7 +118,7 @@ copy_data() {
       elif has_word "$LINKED" "$rel"; then
         if ! cp -al -- "$child" "$to/$d/" 2>/dev/null; then
           rm -rf -- "${to:?}/$rel"; printf '%s\n' "$rel" >> "$WORK/kept"
-          warn "$rel: this disk has no hard links, no local copy of it (the update does not touch these files on purpose)"
+          warn '%s: this disk has no hard links, no local copy of it (the update does not touch these files on purpose)' "$rel"
         fi
       else cp -a --reflink=auto -- "$child" "$to/$d/"; fi
     done < <(find "$DATA_DIR/$d" -mindepth 1 -maxdepth 1 -print0)
@@ -176,30 +184,30 @@ recover() {
   unset BOX_BIND
   # Going back moves folders: without its disk there is nothing to move, the box would start empty and the way back be forgotten.
   if [ ! -e "$DATA_DIR/.hearthold-box" ]; then
-    warn "the data of the box is not in $DATA_DIR: is its disk mounted? Nothing was touched. Once it is: sudo box update"; return 1
+    warn 'the data of the box is not in %s: is its disk mounted? Nothing was touched. Once it is: sudo box update' "$DATA_DIR"; return 1
   fi
   case "$p" in
     copying) # nothing was changed yet
-      step "Starting the box again, unchanged"
-      clean; compose up -d --wait || { warn "the box did not start again: see box status, box logs"; finished; return 1; }
+      step 'Starting the box again, unchanged'
+      clean; compose up -d --wait || { warn 'the box did not start again: see box status, box logs'; finished; return 1; }
       finished ;;
     installing|restoring|restored)
-      step "Putting version ${FROM:-installed before} back, with its data"
+      step 'Putting version %s back, with its data' "${FROM:-installed before}"
       if [ "$p" != restored ]; then
-        restore || { warn "could not finish: the box is stopped, nothing is deleted. The copy is in $DATA_DIR/.update and $WORK. To try again: sudo box update"; return 1; }
+        restore || { warn 'could not finish: the box is stopped, nothing is deleted. The copy is in %s/.update and %s. To try again: sudo box update' "$DATA_DIR" "$WORK"; return 1; }
       fi
       clean
-      say "The state that failed is kept in $DATA_DIR/.update/failed-$STAMP and $WORK/failed-$STAMP (with update.log)."
+      say 'The state that failed is kept in %s/.update/failed-%s and %s/failed-%s (with update.log).' "$DATA_DIR" "$STAMP" "$WORK" "$STAMP"
       if [ -n "${PAPERS:-}" ] && [ -n "${PAPERS_LATER:-}" ] && [ "$PAPERS_LATER" -gt "$PAPERS" ]; then
-        warn "$((PAPERS_LATER - PAPERS)) paper(s) came in during the update: find them in $DATA_DIR/.update/failed-$STAMP/paperless/media and add them again"
+        warn '%s paper(s) came in during the update: find them in %s/.update/failed-%s/paperless/media and add them again' "$((PAPERS_LATER - PAPERS))" "$DATA_DIR" "$STAMP"
       fi
-      say "Once you do not need it: sudo rm -rf '$DATA_DIR/.update' '$WORK'/failed-*"
-      compose up -d --wait || { finished; warn "version ${FROM:-} is back but did not start: see box status, box logs, then sudo box up"; return 1; }
+      say "Once you do not need it: sudo rm -rf '%s/.update' '%s'/failed-*" "$DATA_DIR" "$WORK"
+      compose up -d --wait || { finished; warn 'version %s is back but did not start: see box status, box logs, then sudo box up' "${FROM:-}"; return 1; }
       finished
-      say "The box runs as before the update." ;;
+      say 'The box runs as before the update.' ;;
     opening) # everything was checked: go on
-      step "Opening the box"
-      compose up -d --wait || { clean; finished; warn "the update is done but the box did not open: see box status, then sudo box up"; return 1; }
+      step 'Opening the box'
+      compose up -d --wait || { clean; finished; warn 'the update is done but the box did not open: see box status, then sudo box up'; return 1; }
       clean; finished ;;
   esac
 }
@@ -208,11 +216,11 @@ on_exit() {
   local rc=$? undone=0
   trap '' INT TERM HUP; trap - EXIT; set +e
   if [ -n "$(phase)" ]; then
-    [ ! -s "$WORK/update.log" ] || [ "$(phase)" != installing ] || { say "--- end of the installation log"; tail -n 30 "$WORK/update.log" >&2 2>/dev/null; say "---"; }
+    [ ! -s "$WORK/update.log" ] || [ "$(phase)" != installing ] || { say '--- end of the installation log'; tail -n 30 "$WORK/update.log" >&2 2>/dev/null; say '---'; }
     # Stopped by a person or a shutdown: the version is not to blame.
     if [ "$(phase)" = installing ] && [ "$rc" != 130 ] && [ "$rc" != 143 ]; then undone=1; printf '%s\n' "$TO" >> "$WORK/auto.refused"; fi
     recover; [ "$undone" = 0 ] || auto_notice; [ "$rc" != 0 ] || rc=1
-    printf 'ERROR: the update was not done\n' >&2 2>/dev/null
+    t 'ERROR: the update was not done\n' >&2 2>/dev/null
   else rm -rf -- "$WORK/new" "$WORK/download"; fi
   auto_result "$rc"
   exit "$rc"
@@ -256,8 +264,8 @@ auto_pick() { # RELEASES → TO, empty when nothing is due
     since=$(awk -v v="$v" '$1 == v {print $2; exit}' "$WORK/auto.seen" 2>/dev/null) || true
     since=${since:-$now}
     printf '%s %s\n' "$v" "$since" >> "$WORK/auto.seen.new"
-    if grep -qxF -- "$v" "$WORK/auto.refused" 2>/dev/null; then say "Version $v was undone on this box: not tried again by itself. To try: sudo box update"
-    elif [ $((now - since)) -lt $((WAIT_DAYS * 86400)) ]; then say "Version $v will be installed $WAIT_DAYS days after $(date -d "@$since" '+%Y-%m-%d')."
+    if grep -qxF -- "$v" "$WORK/auto.refused" 2>/dev/null; then say 'Version %s was undone on this box: not tried again by itself. To try: sudo box update' "$v"
+    elif [ $((now - since)) -lt $((WAIT_DAYS * 86400)) ]; then say 'Version %s will be installed %s days after %s.' "$v" "$WAIT_DAYS" "$(date -d "@$since" '+%Y-%m-%d')"
     elif [ -z "$best" ] || newer "$v" "$best"; then best=$v; fi
   done
   mv "$WORK/auto.seen.new" "$WORK/auto.seen"
@@ -276,14 +284,14 @@ auto_result() {
 auto_notice() { # on the home page, until an update works: nobody reads the logs of the night
   local page="$BOX_DIR/home/index.html"
   [ "$AUTO" = 1 ] && [ -f "$page" ] || return 0
-  sed -i -e '/class="notice"/d' -e "s|^<h1>.*|&\n<p class=\"notice\"><b>The update to version $TO did not work</b> and was undone on $(date '+%Y-%m-%d'). The box runs as before. Details: sudo box status</p>|" "$page" || true
+  sed -i -e '/class="notice"/d' -e "s|^<h1>.*|&\n<p class=\"notice\"><b>$(t 'The update to version %s did not work' "$TO")</b>. $(t 'It was undone on %s. The box runs as before. Details: sudo box status' "$(date '+%Y-%m-%d')")</p>|" "$page" || true
 }
 auto() {
   local u data
   case "$1" in
     on)
-      [ -s "$BOX_DIR/backup.env" ] || die "automatic updates need a backup: sudo box backup setup"
-      [ -d /run/systemd/system ] || die "no systemd here: automatic updates are not possible"
+      [ -s "$BOX_DIR/backup.env" ] || die 'automatic updates need a backup: sudo box backup setup'
+      [ -d /run/systemd/system ] || die 'no systemd here: automatic updates are not possible'
       data=$(setting DATA_DIR)
       # The second service repairs, when the machine starts, an update cut by a power failure: the box may be closed.
       for u in "$UNIT" "$UNIT-repair"; do
@@ -299,16 +307,16 @@ auto() {
       chmod 644 "$UNIT.service" "$UNIT-repair.service" "$UNIT.timer"
       rm -f -- "$WORK/auto.last"; : > "$WORK/auto.online"
       systemctl daemon-reload
-      if ! systemctl enable "${UNIT##*/}-repair.service" >/dev/null 2>&1 || ! systemctl enable --now "${UNIT##*/}.timer" >/dev/null 2>&1; then die "could not start the timer (systemctl status ${UNIT##*/}.timer)"; fi
-      say "Automatic updates are on: at night, $WAIT_DAYS days after the box first sees a release. « box status » tells the result."
-      say "The box is unavailable for a few minutes then."
+      if ! systemctl enable "${UNIT##*/}-repair.service" >/dev/null 2>&1 || ! systemctl enable --now "${UNIT##*/}.timer" >/dev/null 2>&1; then die 'could not start the timer (systemctl status %s.timer)' "${UNIT##*/}"; fi
+      say 'Automatic updates are on: at night, %s days after the box first sees a release. « box status » tells the result.' "$WAIT_DAYS"
+      say 'The box is unavailable for a few minutes then.'
       # shellcheck disable=SC1091
-      if has_word "$(. "$BOX_DIR/state.env"; printf '%s' "$APPS")" adguard; then warn "AdGuard stops too: if your router gives the box as DNS, the home has no Internet during these minutes"; fi ;;
+      if has_word "$(. "$BOX_DIR/state.env"; printf '%s' "$APPS")" adguard; then warn 'AdGuard stops too: if your router gives the box as DNS, the home has no Internet during these minutes'; fi ;;
     off)
       systemctl disable --now "${UNIT##*/}.timer" "${UNIT##*/}-repair.service" >/dev/null 2>&1 || true
       rm -f -- "$UNIT.service" "$UNIT-repair.service" "$UNIT.timer" "$WORK/auto.last" "$WORK/auto.online"
       systemctl daemon-reload 2>/dev/null || true
-      say "Automatic updates are off." ;;
+      say 'Automatic updates are off.' ;;
     *) usage >&2; exit 2 ;;
   esac
 }
@@ -318,12 +326,12 @@ unpack() {
   rm -rf -- "$WORK/new"; mkdir -p "$WORK/new"
   if [ "$UNSIGNED" = 0 ]; then
     cosign=$(pin "$BOX_DIR/versions.lock" COSIGN)
-    bash "$BOX_DIR/lib/verify-bundle.sh" "$ARCHIVE" "$TO" "$cosign" || die "the signature of the archive is not valid: nothing was changed"
+    bash "$BOX_DIR/lib/verify-bundle.sh" "$ARCHIVE" "$TO" "$cosign" || die 'the signature of the archive is not valid: nothing was changed'
     docker image rm "$cosign" >/dev/null 2>&1 || true   # 200 MB, only used here
-  else warn "signature not checked (--unsigned)"; fi
+  else warn 'signature not checked (--unsigned)'; fi
   tar -xzf "$ARCHIVE" -C "$WORK/new" --strip-components=1 --no-same-owner
-  [ "$(cat "$WORK/new/VERSION" 2>/dev/null)" = "$TO" ] || die "the archive is not version $TO: nothing was changed"
-  for f in install.sh compose.yaml versions.lock box; do [ -s "$WORK/new/$f" ] || die "the archive has no $f"; done
+  [ "$(cat "$WORK/new/VERSION" 2>/dev/null)" = "$TO" ] || die 'the archive is not version %s: nothing was changed' "$TO"
+  for f in install.sh compose.yaml versions.lock box; do [ -s "$WORK/new/$f" ] || die 'the archive has no %s' "$f"; done
 }
 
 # compose, as the new version will be: its file and its images, with the settings of the box.
@@ -338,7 +346,7 @@ check_databases() { # PostgreSQL does not read the files of another major versio
   while read -r name dir; do
     a=$(pin "$BOX_DIR/versions.lock" "$name"); b=$(pin "$WORK/new/versions.lock" "$name")
     if [ -z "$a" ] || [ -z "$b" ] || [ ! -d "$DATA_DIR/$dir" ]; then continue; fi
-    [ "$(major "$a")" = "$(major "$b")" ] || die "version $TO moves the database of ${dir%/db} from PostgreSQL $(major "$a") to $(major "$b"): this command cannot convert it. Nothing was changed"
+    [ "$(major "$a")" = "$(major "$b")" ] || die 'version %s moves the database of %s from PostgreSQL %s to %s: this command cannot convert it. Nothing was changed' "$TO" "${dir%/db}" "$(major "$a")" "$(major "$b")"
   done <<< $'POSTGRES paperless/db\nIMMICHDB immich/db'
 }
 
@@ -349,18 +357,18 @@ check_room() {
   for image in $(new_compose config --images | sort -u); do docker image inspect "$image" >/dev/null 2>&1 || images=$((images + 1536)); done
   root=$(docker info -f '{{.DockerRootDir}}'); [ -d "$root" ] || root=/
   if [ "$(stat -c %d "$root")" = "$(stat -c %d "$DATA_DIR")" ]; then copy=$((copy + images)); images=0; fi
-  [ "$(free_mb "$DATA_DIR")" -ge "$copy" ] || die "$copy MB needed in $DATA_DIR, $(free_mb "$DATA_DIR") free: nothing was changed"
-  [ "$images" = 0 ] || [ "$(free_mb "$root")" -ge "$images" ] || die "$images MB needed in $root for the new images, $(free_mb "$root") free: nothing was changed"
+  [ "$(free_mb "$DATA_DIR")" -ge "$copy" ] || die '%s MB needed in %s, %s free: nothing was changed' "$copy" "$DATA_DIR" "$(free_mb "$DATA_DIR")"
+  [ "$images" = 0 ] || [ "$(free_mb "$root")" -ge "$images" ] || die '%s MB needed in %s for the new images, %s free: nothing was changed' "$images" "$root" "$(free_mb "$root")"
 }
 
 backup() {
   local rc=0
   if [ -f "$BOX_DIR/lib/backup.sh" ]; then bash "$BOX_DIR/box" backup || rc=$?; else rc=3; fi
   case "$rc" in
-    0) say "backup done" ;;
-    3) warn "no backup is configured: only a copy on this machine protects your data during the update" ;;
-    *) [ "$SKIP_BACKUP" = 1 ] || die "« box backup » failed ($rc): nothing was changed (--skip-backup to go on without it)"
-       warn "« box backup » failed ($rc), going on (--skip-backup)" ;;
+    0) say 'backup done' ;;
+    3) warn 'no backup is configured: only a copy on this machine protects your data during the update' ;;
+    *) [ "$SKIP_BACKUP" = 1 ] || die '« box backup » failed (%s): nothing was changed (--skip-backup to go on without it)' "$rc"
+       warn '« box backup » failed (%s), going on (--skip-backup)' "$rc" ;;
   esac
 }
 
@@ -369,32 +377,32 @@ main() {
   # shellcheck disable=SC1091
   . "$BOX_DIR/state.env"
   FROM=${BOX_VERSION:-}; DATA_DIR=$(setting DATA_DIR)
-  if [ -z "$DATA_DIR" ] || [ ! -e "$DATA_DIR/.hearthold-box" ]; then die "the data of the box is not in « $DATA_DIR »: is its disk mounted?"; fi
+  if [ -z "$DATA_DIR" ] || [ ! -e "$DATA_DIR/.hearthold-box" ]; then die 'the data of the box is not in « %s »: is its disk mounted?' "$DATA_DIR"; fi
 
   if [ -n "$ARCHIVE" ]; then
-    [ -f "$ARCHIVE" ] || die "no such file: $ARCHIVE"
+    [ -f "$ARCHIVE" ] || die 'no such file: %s' "$ARCHIVE"
     a=${ARCHIVE##*/}; TO=${a#hearthold-box-}; TO=${TO%.tar.gz}
-    [ "$a" = "hearthold-box-$TO.tar.gz" ] || die "--archive: a file named hearthold-box-VERSION.tar.gz is expected"
+    [ "$a" = "hearthold-box-$TO.tar.gz" ] || die '--archive: a file named hearthold-box-VERSION.tar.gz is expected'
   elif [ "$AUTO" = 0 ]; then TO=$(latest); fi
   if [ "$AUTO" = 1 ]; then
-    [ -s "$BOX_DIR/backup.env" ] || die "automatic updates need a backup: sudo box backup setup"
+    [ -s "$BOX_DIR/backup.env" ] || die 'automatic updates need a backup: sudo box backup setup'
     if [ -n "$ARCHIVE" ]; then a=$TO; else a=$(releases); fi
     auto_pick "$a"
-    [ -n "$TO" ] || { say "Nothing to install by itself now (installed: ${FROM:-unknown})."; return 0; }
+    [ -n "$TO" ] || { say 'Nothing to install by itself now (installed: %s).' "${FROM:-unknown}"; return 0; }
   fi
-  if [ -z "$TO" ] || { [ -n "$FROM" ] && ! newer "$TO" "$FROM"; }; then say "The box is up to date (version ${FROM:-unknown})."; return 0; fi
-  say "Version $TO is available (installed: ${FROM:-unknown})."
-  say "What changes: https://github.com/$REPO/releases/tag/v$TO"
+  if [ -z "$TO" ] || { [ -n "$FROM" ] && ! newer "$TO" "$FROM"; }; then say 'The box is up to date (version %s).' "${FROM:-unknown}"; return 0; fi
+  say 'Version %s is available (installed: %s).' "$TO" "${FROM:-unknown}"
+  say 'What changes: https://github.com/%s/releases/tag/v%s' "$REPO" "$TO"
   [ "$CHECK" = 0 ] || return 0
 
   bad=$(unhealthy)
   if [ -n "$bad" ]; then
-    [ "$FORCE" = 1 ] || die "not healthy now: $bad(see box status, box logs). Repair first, or use --force if the update is the repair"
-    warn "not healthy now: $bad"
+    [ "$FORCE" = 1 ] || die 'not healthy now: %s(see box status, box logs). Repair first, or use --force if the update is the repair' "$bad"
+    warn 'not healthy now: %s' "$bad"
   fi
   # Going back renames these folders, which a disk mounted inside would prevent.
   a=$(awk -v d="$(printf '%s' "$DATA_DIR/" | sed 's/ /\\040/g')" 'index($2, d) == 1 {print $2; exit}' /proc/mounts)
-  [ -z "$a" ] || die "a disk is mounted inside the data folder ($a): this command cannot go back safely in that case. Nothing was changed"
+  [ -z "$a" ] || die 'a disk is mounted inside the data folder (%s): this command cannot go back safely in that case. Nothing was changed' "$a"
 
   if [ -z "$ARCHIVE" ]; then
     mkdir -p "$WORK/download"
@@ -407,22 +415,22 @@ main() {
   check_databases
   check_room
   if [ "$YES" = 0 ]; then
-    [ -t 0 ] || die "no terminal to ask: use --yes"
-    say "The box will be unavailable for a few minutes. If something fails, it comes back as it is now."
-    read -r -p "Update now? [O/n] " a || a=n
-    case "${a:-o}" in [oOyY]*) ;; *) say "Nothing was changed."; return 0 ;; esac
+    [ -t 0 ] || die 'no terminal to ask: use --yes'
+    say 'The box will be unavailable for a few minutes. If something fails, it comes back as it is now.'
+    read -r -p "$(t "Update now? [O/n] ")" a || a=n
+    case "${a:-o}" in [oOyY]*) ;; *) say 'Nothing was changed.'; return 0 ;; esac
   fi
 
-  step "Downloading the new images (the box keeps running)"
+  step 'Downloading the new images (the box keeps running)'
   for a in 10 20 40 0; do # a registry that limits its traffic stops the download at once; what is there is kept
     new_compose pull -q --policy missing && break
     [ "$a" != 0 ] || offline "download failed: nothing was changed"
-    say "download interrupted, trying again in $a seconds"; sleep "$a"
+    say 'download interrupted, trying again in %s seconds' "$a"; sleep "$a"
   done
-  step "Backup"
+  step 'Backup'
   backup
 
-  step "Copying the data (the box is stopped)"
+  step 'Copying the data (the box is stopped)'
   PAPERS=$(papers)
   STAMP=$(date -u +%Y%m%d-%H%M%S)
   rm -rf -- "${DATA_DIR:?}/.update/before" "$WORK/before" "$WORK/update.log"
@@ -434,22 +442,22 @@ main() {
   copy_box
   old_images=$(sed -n 's/^IMG_[A-Z]*=//p' "$BOX_DIR/.env")
 
-  step "Installing version $TO (closed to the network until it is checked)"
+  step 'Installing version %s (closed to the network until it is checked)' "$TO"
   set_phase installing
   export BOX_BIND=127.0.0.1
-  bash "$WORK/new/install.sh" --yes --install-dir "$BOX_DIR" > "$WORK/update.log" 2>&1 </dev/null || die "the installation of version $TO failed"
-  step "Checking"
-  check_new || die "version $TO does not work as it should"
+  bash "$WORK/new/install.sh" --yes --install-dir "$BOX_DIR" > "$WORK/update.log" 2>&1 </dev/null || die 'the installation of version %s failed' "$TO"
+  step 'Checking'
+  check_new || die 'version %s does not work as it should' "$TO"
 
   set_phase opening
   unset BOX_BIND
   recover || { trap - EXIT; auto_result 1; exit 1; }
   rm -f -- "$WORK/auto.refused" "$WORK/auto.seen" "$WORK/auto.cut"
   for a in $old_images; do grep -qF -- "=$a" "$BOX_DIR/.env" || docker image rm "$a" >/dev/null 2>&1 || true; done
-  say ""; say "The box is up to date: version $TO."
+  say ''; say 'The box is up to date: version %s.' "$TO"
   # The installation wrote to its log only: what it warned about must not stay there.
-  a=$(grep -aF 'WARNING: ' "$WORK/update.log" | sort -u | head -n 10) || true
-  [ -z "$a" ] || { say ""; say "The installation warned about this:"; say "$a"; }
+  a=$(grep -aE '(WARNING|ATTENTION ?): ' "$WORK/update.log" | sort -u | head -n 10) || true
+  [ -z "$a" ] || { say ''; say 'The installation warned about this:'; say '%s' "$a"; }
 }
 
 while [ $# -gt 0 ]; do
@@ -459,13 +467,13 @@ while [ $# -gt 0 ]; do
     --yes|-y) YES=1 ;; --check) CHECK=1 ;; --force) FORCE=1 ;; --skip-backup) SKIP_BACKUP=1 ;; --unsigned) UNSIGNED=1 ;;
     --archive) ARCHIVE=$(realpath -- "${2:?}"); shift ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *) say 'unknown option: %s' "$1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
-[ "$UNSIGNED" = 0 ] || [ -n "$ARCHIVE" ] || die "--unsigned goes with --archive"
-[ "$(id -u)" = 0 ] || die "run it as root: sudo box update"
-[ -f "$BOX_DIR/versions.lock" ] || [ -n "$(phase)" ] || die "no box in $BOX_DIR"
+[ "$UNSIGNED" = 0 ] || [ -n "$ARCHIVE" ] || die '--unsigned goes with --archive'
+[ "$(id -u)" = 0 ] || die 'run it as root: sudo box update'
+[ -f "$BOX_DIR/versions.lock" ] || [ -n "$(phase)" ] || die 'no box in %s' "$BOX_DIR"
 
 if [ -n "$AUTO_SET" ]; then mkdir -p "$WORK"; chmod 755 "$WORK"; auto "$AUTO_SET"; exit 0; fi
 
@@ -476,28 +484,31 @@ if [ "$(realpath -- "${BASH_SOURCE[0]}")" != "$(realpath -m -- "$WORK/update.sh"
   [ "$SKIP_BACKUP" = 0 ] || args+=(--skip-backup); [ -z "$ARCHIVE" ] || args+=(--archive "$ARCHIVE"); [ "$UNSIGNED" = 0 ] || args+=(--unsigned)
   [ "$AUTO" = 0 ] || args+=(--auto)
   exec 9> "$LOCK"
-  if [ "$AUTO" = 1 ]; then flock -w 7200 9 || { say "another command is working on the box: another night"; exit 0; }   # the backup may still run
-  elif ! flock -n 9; then echo "ERROR: another command is working on the box (installation, backup or update)" >&2; exit 4; fi
-  if [ -z "$(phase)" ]; then install -m 600 "${BASH_SOURCE[0]}" "$WORK/update.sh"; fi
+  if [ "$AUTO" = 1 ]; then flock -w 7200 9 || { say 'another command is working on the box: another night'; exit 0; }   # the backup may still run
+  elif ! flock -n 9; then { t 'ERROR: '; say 'another command is working on the box (installation, backup or update)'; } >&2; exit 4; fi
+  if [ -z "$(phase)" ]; then
+    install -m 600 "${BASH_SOURCE[0]}" "$WORK/update.sh"
+    for f in i18n.sh fr.sh; do [ ! -f "${BASH_SOURCE[0]%/*}/$f" ] || install -m 600 "${BASH_SOURCE[0]%/*}/$f" "$WORK/$f"; done
+  fi
   export BOX_DIR BOX_LOCK_HELD=1
   exec bash "$WORK/update.sh" "${args[@]}"
 fi
 if [ "${BOX_LOCK_HELD:-}" != 1 ]; then
   exec 9> "$LOCK"
-  flock -n 9 || { echo "ERROR: another command is working on the box (installation, backup or update)" >&2; exit 4; }
+  flock -n 9 || { { t 'ERROR: '; say 'another command is working on the box (installation, backup or update)'; } >&2; exit 4; }
   export BOX_LOCK_HELD=1
 fi
 
 if [ -n "$(phase)" ]; then # cut by a power failure or a kill
   # shellcheck disable=SC1091
   . "$WORK/journal"
-  say "The last update (to version $TO) was interrupted."
+  say 'The last update (to version %s) was interrupted.' "$TO"
   trap '' INT TERM HUP
   was=$(phase)
   recover || { auto_result 1; exit 1; }
   [ "$was" != installing ] || auto_cut
   auto_result 0
-  say "To update: sudo box update"
+  say 'To update: sudo box update'
   exit 0
 fi
 trap on_exit EXIT

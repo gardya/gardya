@@ -3,6 +3,7 @@
 #   box/test/e2e.sh IMAGE      (a local build, e.g. hearthold:ci; « release » = the image pinned in versions.lock)
 # Installs, checks what a family would use, re-installs (idempotent), uninstalls (data kept), re-installs, purges.
 set -euo pipefail
+export BOX_MESSAGES=en; systemctl set-environment BOX_MESSAGES=en 2>/dev/null || true   # messages are read here in English, whatever --lang
 IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci, or release}
 IMG_FLAG=(); [ "$IMAGE" = release ] || IMG_FLAG=(--hearthold-image "$IMAGE")
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -74,6 +75,17 @@ ok "Hearthold MCP over HTTPS, payslips withheld"
 # Calendars, budget and subscriptions, as a family would use them, then read by Hearthold.
 mcp() { curl -fsS "${CA[@]}" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" "https://$IP:8444/mcp"; }
+# The first paper, as the home page tells to: its deadline is there, empty; once it is filled in, Hearthold announces it.
+paper() { curl -fsS "${CA[@]}" -u "admin:$ADMIN" -H 'Content-Type: application/json' "$@"; }
+FIELD=$(paper "https://$IP:8443/api/custom_fields/?name__iexact=%C3%89ch%C3%A9ance" | jq '.results[] | select(.name == "Échéance") | .id')
+DOC=""; for _ in $(seq 15); do
+  DOC=$(paper "https://$IP:8443/api/documents/?title__icontains=e2e-facture" | jq --argjson f "$FIELD" '.results[0] | select(any(.custom_fields[]; .field == $f and .value == null)) | .id'); [ -z "$DOC" ] || break; sleep 2; done
+[ -n "$DOC" ] || fail "a new paper has no deadline to fill in"
+mcp upcoming_deadlines '{"days":30}' | grep -q e2e-facture && fail "a paper without a deadline is announced"
+TYPE=$(paper "https://$IP:8443/api/document_types/?name__iexact=Facture" | jq '.results[0].id')
+paper -X PATCH -d "{\"document_type\":$TYPE,\"custom_fields\":[{\"field\":$FIELD,\"value\":\"$(date -d '+5 days' +%F)\"}]}" -o /dev/null "https://$IP:8443/api/documents/$DOC/" || fail "deadline refused by Paperless"
+mcp upcoming_deadlines '{"days":30}' | grep -q e2e-facture || fail "the deadline of the first paper is not announced"
+ok "first paper: a deadline to fill in, then announced by Hearthold"
 CALPW=$(cat "$BOX/secrets/radicale_family_password")
 DAY=$(date -u -d tomorrow +%Y%m%d)
 EVENT="BEGIN:VCALENDAR
@@ -339,7 +351,15 @@ ok "papers added from a phone: seen by Hearthold, unreadable with the token that
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
 echo "$st" | grep -q 'no longer an address' && fail "box status: false alarm on the address: $st"
+st=$(setpriv --reuid 65534 --regid 65534 --clear-groups box status </dev/null 2>&1 || true)
+case "$st" in *'sudo box status'*) ;; *) fail "an ordinary account is not told to use sudo: $st" ;; esac
+st=$(script -qec 'setpriv --reuid 65534 --regid 65534 --clear-groups box update --help' /dev/null </dev/null 2>&1 || true)
+case "$st" in *--skip-backup*) ;; *) fail "an ordinary account cannot read the help: $st" ;; esac
 ok "box status"
+# Installed with --lang fr, and not told to speak English this time.
+said=$(env -u BOX_MESSAGES box apps); echo "$said" | grep -Eq '^adguard +pas installé$' || fail "a box installed in French does not speak French: $said"
+said=$(env -u BOX_MESSAGES box check || true); [ "$said" = "Tout va bien." ] || fail "box check in French: $said"
+ok "messages in the language of the box"
 
 # The router gave the machine another address: box status says so, and the command it shows repairs the box.
 sed -i 's/^BOX_IP=.*/BOX_IP=203.0.113.99/' "$BOX/.env"

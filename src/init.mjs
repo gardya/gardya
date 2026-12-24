@@ -257,7 +257,7 @@ export async function runInit({ opts = {}, env = process.env, input = process.st
     loadConfig({ file: path.join(out, 'config/hearthold.json'), env: placeholders });
     say('', `Configuration valid. Written: ${w.written.join(', ')}${w.backups.length ? ` (backups: ${w.backups.join(', ')})` : ''}.`);
     say('Next: fill in .env (hearthold token gives a token), read config/privacy.json once more, run hearthold check, then docker compose up -d.',
-      'Optional, later: household members (docs/membres.md), AI triage of new papers (docs/triage.md), other sources (README).');
+      'Optional, later: household members (docs/membres.en.md), AI triage of new papers (docs/triage.en.md), other sources (README).');
     return { files, written: w.written, warnings };
   } finally {
     q.close();

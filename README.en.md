@@ -67,7 +67,7 @@ node src/cli.mjs serve --http --demo
 ```
 
 ```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 serve --http --demo
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.10.0-alpha.1 serve --http --demo
 ```
 
 The demo household deliberately contains a payslip, a bank statement, a medical letter, an ID card and recovery codes. Ask your AI for them: it will not get them. An English privacy profile is in `config/privacy.en.json`.
@@ -77,7 +77,7 @@ The demo household has three fictional members, Camille, Dominique and their chi
 ## Install next to your apps
 
 1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, tags, custom fields) and its API token.
-2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see [guided setup](docs/installation.en.md)). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.9.0-alpha.1 token` makes tokens).
+2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see [guided setup](docs/installation.en.md)). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.10.0-alpha.1 token` makes tokens).
 3. **Adapt the privacy file to your own Paperless document types.** It is the list of what the AI may see. Check it with `hearthold check`.
 4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.en.md](docs/clients.en.md).
 
@@ -85,15 +85,15 @@ The demo household has three fictional members, Camille, Dominique and their chi
 
 **Actual Budget (optional).** Mount the `user-files` folder of your Actual server read-only (the one holding `file-….blob` and `group-….sqlite`) and set `actual.files`. Hearthold reads the budget as last uploaded, applies the changes synced since, computes the totals and deletes its copy: it never writes to Actual and needs no password. With several budgets, name one in `actual.budget`. End-to-end encrypted budgets are not supported. Tools: `spending_by_category` (spent and budgeted per category, month by month; sensitive categories or whole category groups merged into one masked line) and `account_balances` (only if `finances.balances` is enabled).
 
-**Several people at home (optional).** Each member can have their own token (`HEARTHOLD_TOKEN_<ID>`): they only see their own papers, calendars, accounts, subscriptions and photos, plus what is marked as shared (a "Shared" tag, the family calendar, the joint account). Data assigned to nobody stays hidden from members by default, and the privacy rules still apply on top. The household token keeps seeing everything. When someone leaves, `hearthold member report` lists what is theirs and `hearthold member remove` prints the exit plan, without changing anything anywhere. See docs/membres.md (French).
+**Several people at home (optional).** Each member can have their own token (`HEARTHOLD_TOKEN_<ID>`): they only see their own papers, calendars, accounts, subscriptions and photos, plus what is marked as shared (a "Shared" tag, the family calendar, the joint account). Data assigned to nobody stays hidden from members by default, and the privacy rules still apply on top. The household token keeps seeing everything. When someone leaves, `hearthold member report` lists what is theirs and `hearthold member remove` prints the exit plan, without changing anything anywhere. See [docs/membres.en.md](docs/membres.en.md).
 
 **Immich (optional).** Create an Immich API key with the `asset.read` permission **only**, put it in `HEARTHOLD_IMMICH_API_KEY` and set `immich.url`. Tool `search_photos`: date, town and a link per photo; never an image, a caption, GPS coordinates or a file name. Immich's default search model only understands English, hence `immich.english_only: true` (the AI translates); set `false` with a multilingual model.
 
 **CalDAV calendars (optional).** Set `caldav.url` (the folder of your calendars, e.g. `https://cal.example.org/camille/`), `caldav.username` and the password in `HEARTHOLD_CALDAV_PASSWORD`. Calendars are discovered; `caldav.calendars` narrows the list; recurring events are expanded by the server. Tool `upcoming_events` (private events only show as "busy", descriptions are never shared). **Read-only by default**: `caldav.write: true` plus `caldav.write_calendar` add `create_reminder`, which only adds one event at a time (never edits or deletes), at most 10 a day (`write_limit_per_day`, reset when Hearthold restarts). Beware: a booby-trapped document read by the AI can push it to create reminders (prompt injection); the impact is bounded, see [privacy rules](docs/confidentialite.en.md). Recurring events are expanded by the server: without `<C:expand>` support, only the first occurrence shows.
 
-**AI triage of new papers (optional).** `hearthold triage` proposes a generic title, type, correspondent and deadline for the empty fields of new Paperless documents, with any OpenAI-compatible API (`llm.url`, `llm.model`, `HEARTHOLD_LLM_KEY`; a local model works). Proposals only: `--apply` and `--undo` write to Paperless only with `triage.write: true` and a separate write token. Refused types, date-only types and secrets are never sent; daily caps on documents and tokens. Try it with a fake model, no network call: `node src/cli.mjs triage --demo`. See docs/triage.md (French).
+**AI triage of new papers (optional).** `hearthold triage` proposes a generic title, type, correspondent and deadline for the empty fields of new Paperless documents, with any OpenAI-compatible API (`llm.url`, `llm.model`, `HEARTHOLD_LLM_KEY`; a local model works). Proposals only: `--apply` and `--undo` write to Paperless only with `triage.write: true` and a separate write token. Refused types, date-only types and secrets are never sent; daily caps on documents and tokens. Try it with a fake model, no network call: `node src/cli.mjs triage --demo`. See [docs/triage.en.md](docs/triage.en.md).
 
-**Notifications (optional).** `hearthold notify`, run once a day, sends the deadlines that reach their reminder date to ntfy, Discord or any webhook, each one once, with the same privacy rules; `titles: false` only sends the dates. See docs/notifications.md (French).
+**Notifications (optional).** `hearthold notify`, run once a day, sends the deadlines that reach their reminder date to ntfy, Discord or any webhook, each one once, with the same privacy rules; `titles: false` only sends the dates. See [docs/notifications.en.md](docs/notifications.en.md).
 
 **Home screen (optional).** The week and the deadlines on your phone, without AI: [docs/accueil.en.md](docs/accueil.en.md).
 
@@ -131,7 +131,8 @@ Report a vulnerability: [SECURITY.md](SECURITY.md).
 - **0.6**: deadline notifications (ntfy, Discord, webhook); preview of the household box.
 - **0.7**: the box also installs calendars (Radicale), budget (Actual) and subscriptions (Wallos).
 - **0.8**: phones set up with QR codes (`box pair`), the box notices a change of address and remembers its settings.
-- **0.9**: the box adds photos (Immich), passwords (Vaultwarden) and optional ad blocking (AdGuard Home); one-command updates (`box update`), encrypted nightly backups and restore (`box backup`, `box restore`). *(you are here)*
+- **0.9**: the box adds photos (Immich), passwords (Vaultwarden) and optional ad blocking (AdGuard Home); one-command updates (`box update`), encrypted nightly backups and restore (`box backup`, `box restore`).
+- **0.10**: the household on phones (the week, deadlines, adding a paper), Claude Desktop in three steps, optional automatic updates, alerts and access from outside; paper bundles, monthly summary and subscription checks. *(you are here)*
 - **Next**: packages for existing platforms, a security and privacy dashboard for the household.
 
 ## License

@@ -150,7 +150,8 @@ export class Paperless {
   async withDeadlines() {
     const m = await this.names();
     if (!m.deadline) return [];
-    const docs = await this.all('/documents/?' + new URLSearchParams({ custom_fields__id__all: String(m.deadline), page_size: '100', truncate_content: 'true' }));
-    return docs.map((d) => this.normalize(m, d));
+    // The box puts the field, empty, on every new document: ask only for those filled in (a Paperless too old for this query ignores it).
+    const docs = await this.all('/documents/?' + new URLSearchParams({ custom_fields__id__all: String(m.deadline), custom_field_query: JSON.stringify([m.deadline, 'isnull', false]), page_size: '100', truncate_content: 'true' }));
+    return docs.map((d) => this.normalize(m, d)).filter((d) => d.deadline);
   }
 }

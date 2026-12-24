@@ -4,6 +4,7 @@
 # Certificates come from Pebble, the test server of Let's Encrypt, standing at a public address (TEST-NET-3) as the real one
 # does. It cannot use port 443 for its checks: port 80 alone must be enough, as docs/box.md says.
 set -euo pipefail
+export BOX_MESSAGES=en; systemctl set-environment BOX_MESSAGES=en 2>/dev/null || true   # messages are read here in English, whatever --lang
 IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 BOX=/opt/hearthold-box; DOMAIN=maison.example.org

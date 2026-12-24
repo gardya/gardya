@@ -32,7 +32,8 @@ curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/ge
 sudo bash get.sh
 ```
 
-Ce petit script installe la **dernière version publiée**. Un `git clone` du dépôt donnerait le travail en cours, pas encore
+Ce petit script installe la **dernière version publiée**, après avoir vérifié sa signature (il télécharge pour cela un outil
+de 150 Mo, effacé ensuite). Un `git clone` du dépôt donnerait le travail en cours, pas encore
 essayé : à réserver au développement.
 
 L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
@@ -43,7 +44,8 @@ L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
 3. crée les types de documents de départ (en français si la langue du système est le français, sinon en anglais ;
    `--lang` pour choisir) et les champs « Échéance » et « Échéance – objet » ;
 4. ajoute dans Paperless une règle (un « workflow ») qui donne au compte en lecture seule le droit de voir chaque nouveau
-   document. Sans elle, Paperless ne montre un document qu'au compte qui l'a ajouté ;
+   document. Sans elle, Paperless ne montre un document qu'au compte qui l'a ajouté. Une autre règle pose le champ « Échéance »,
+   vide, sur chaque nouveau document, prêt à être rempli (vous n'en voulez pas ? désactivez-la dans Paperless, sans la supprimer) ;
 5. crée dans Radicale le compte du foyer (`famille`, ou `family` en anglais) avec un premier agenda, et un compte
    `hearthold` qui ne peut que lire ; choisit le mot de passe du serveur Actual et crée le compte du foyer dans Wallos (sinon, le premier
    visiteur le ferait, et serait administrateur). Même chose pour Immich, avec en plus une clé pour Hearthold qui ne peut
@@ -67,6 +69,10 @@ l'installation refuse de repartir sur un dossier vide.
 `box apps` montre les applications installées ; `sudo box apps add immich` en ajoute une, `sudo box apps remove wallos` en arrête
 une (ses données restent).
 Le compte du foyer (`famille` ou `family`) garde son nom si vous changez de langue.
+
+L'installation, les commandes `box`, la page d'accueil et les alertes parlent la langue du système, français ou anglais. Pour
+en changer : `sudo box setup --lang fr` ou `--lang en`. Le rapport de `box report` reste en anglais : il est fait pour être
+joint à une demande d'aide.
 
 ## Adresses
 
@@ -247,6 +253,10 @@ signale et propose deux solutions :
 
 ## Premiers pas
 
+La page d'accueil de la box commence par « Pour commencer » : le certificat, les mots de passe, un premier papier, un téléphone, l'adresse à réserver, la sauvegarde. Le détail, application par application :
+
+- **Papiers** : déposez un PDF ou une photo dans Paperless, puis choisissez son type. Chaque nouveau papier porte déjà le champ
+  « Échéance » : remplissez-le s'il y a une date à ne pas manquer.
 - **Téléphones** : pas à pas, application par application, dans [docs/telephones.md](telephones.md). `box pair` affiche deux QR codes à scanner avec l'appareil photo, téléphone sur le Wi-Fi de la maison. Le
   premier ouvre la page d'accueil (certificat à installer, liens vers tout). Le second, pour Android, ouvre DAVx5 avec
   l'adresse, le compte et le mot de passe des agendas déjà remplis : il contient ce mot de passe, ne le montrez qu'au foyer.

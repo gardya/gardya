@@ -19,6 +19,24 @@ for (const f of walk(root)) {
     try { JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { bad++; console.error(`${rel}: ${e.message}`); }
   }
 }
+// Links between the pages: the file exists, and the heading too (as GitHub names it).
+const text = (f) => fs.readFileSync(f, 'utf8').replace(/^```[^]*?^```/gm, '');
+const anchors = (f) => {
+  const seen = new Map();
+  return new Set([...text(f).matchAll(/^#+ (.+)$/gm)].map(([, h]) => {
+    const id = h.trim().replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replace(/ /g, '-');
+    const n = seen.get(id) || 0;
+    seen.set(id, n + 1);
+    return n ? `${id}-${n}` : id;
+  }));
+};
+for (const f of walk(root).filter((x) => x.endsWith('.md'))) {
+  for (const [, href] of text(f).matchAll(/\]\((?![a-z]+:)([^)\s]+)\)/g)) {
+    const [file, anchor] = decodeURI(href).split('#'), to = file ? path.resolve(path.dirname(f), file) : f;
+    if (!fs.existsSync(to)) { bad++; console.error(`${path.relative(root, f)}: ${href} does not exist`); }
+    else if (anchor && to.endsWith('.md') && !anchors(to).has(anchor)) { bad++; console.error(`${path.relative(root, f)}: no heading for ${href}`); }
+  }
+}
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 if (pkg.dependencies && Object.keys(pkg.dependencies).length) { bad++; console.error('package.json: runtime dependencies are not allowed'); }
 console.log(bad ? `${bad} problem(s)` : 'lint OK');

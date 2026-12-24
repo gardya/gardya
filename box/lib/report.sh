@@ -7,10 +7,12 @@
 set -euo pipefail
 export LC_ALL=C
 BOX_DIR=${BOX_DIR:-/opt/hearthold-box}
+# shellcheck source=box/lib/i18n.sh
+. "${BASH_SOURCE[0]%/*}/i18n.sh"; load_lang "$(sed -n 's/^BOX_LANG=//p' "$BOX_DIR/state.env" 2>/dev/null || true)"
 OUT="" ASK=1
 while [ $# -gt 0 ]; do
   case "$1" in
-    --out) OUT=${2:-}; [ -n "$OUT" ] || { echo "--out FILE" >&2; exit 2; }; ASK=0; shift 2 ;;
+    --out) OUT=${2:-}; [ -n "$OUT" ] || { say '--out FILE' >&2; exit 2; }; ASK=0; shift 2 ;;
     -h|--help) cat <<'EOT'
 box report [--out FILE | --share]
                           what to join to a request for help: versions, memory, disk, state of the applications, number of
@@ -19,7 +21,7 @@ box report [--out FILE | --share]
                           --share: on a page of the box, for 5 minutes, with a button to copy it.
 EOT
       exit 0 ;;
-    *) echo "box report [--out FILE]" >&2; exit 2 ;;
+    *) say 'box report [--out FILE]' >&2; exit 2 ;;
   esac
 done
 
@@ -129,10 +131,10 @@ printf '%s\n' "$TEXT"
 if [ "$ASK" = 1 ]; then
   [ -t 0 ] && [ -t 1 ] || exit 0   # box report > file, or a pipe: already where it was wanted
   OUT="$PWD/hearthold-box-report.txt"
-  printf '\nNothing has been sent. Read it, then save it in %s? [y/N] ' "$OUT" >&2; read -r answer || answer=""
-  case "$answer" in [yYoO]*) ;; *) echo "not saved" >&2; exit 0 ;; esac
+  t '\nNothing has been sent. Read it, then save it in %s? [y/N] ' "$OUT" >&2; read -r answer || answer=""
+  case "$answer" in [yYoO]*) ;; *) say 'not saved' >&2; exit 0 ;; esac
 fi
 # Never over an existing file, nor through a link: this usually runs as root in someone's folder.
-( set -C; umask 077; printf '%s\n' "$TEXT" > "$OUT" ) 2>/dev/null || { echo "cannot write $OUT (it exists already, or the folder is closed): box report --out ANOTHER-FILE" >&2; exit 1; }
+( set -C; umask 077; printf '%s\n' "$TEXT" > "$OUT" ) 2>/dev/null || { say 'cannot write %s (it exists already, or the folder is closed): box report --out ANOTHER-FILE' "$OUT" >&2; exit 1; }
 if [ "$(id -u)" = 0 ] && [[ ${SUDO_UID:-} =~ ^[0-9]+$ ]]; then chown -h "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$OUT"; fi
-printf '\nSaved in %s. You can join it to a request for help.\n' "$OUT" >&2
+t '\nSaved in %s. You can join it to a request for help.\n' "$OUT" >&2

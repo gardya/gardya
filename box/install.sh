@@ -8,6 +8,8 @@ set -euo pipefail
 umask 077
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=box/lib/i18n.sh
+. "$HERE/lib/i18n.sh"; load_lang
 INSTALL_DIR=/opt/hearthold-box
 # Empty: not given on the command line, so taken from the box already installed, else the default (see remember).
 DATA_DIR=""
@@ -37,14 +39,31 @@ immich 8448 photos immich:2283
 vaultwarden 8449 vault vaultwarden:80
 adguard 8450 dns adguard:80"
 
-usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; cat <<'EOF'
+usage() {
+  sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+  if [ "$MSG_LANG" = fr ]; then cat <<'EOF'
+Options :
+  --yes                  réponses proposées d'office, aucune question
+  --data-dir DIR         où vont les données (d'office /srv/hearthold-box)
+  --domain NAME          votre nom de domaine (certificats HTTPS de Let's Encrypt) ; sans lui : certificats locaux
+  --local                revient au réseau de la maison seulement, après --public
+  --public               répond aussi hors du réseau de la maison (d'office : réseau de la maison seulement, même avec un domaine)
+  --lang fr|en           langue des messages et des types de documents de départ (d'office : celle du système)
+  --apps LIST            applications en plus de Paperless, parmi radicale,actual,wallos,vaultwarden,immich,adguard,tailscale (d'office : toutes sauf adguard et tailscale, immich seulement à partir de 8 Go de mémoire ; « none » pour aucune)
+  --no-install-docker    n'installe jamais Docker (s'arrête s'il manque)
+  --dry-run              écrit seulement les fichiers (sans administrateur ni Docker) ; avec --install-dir et --ip
+  --install-dir DIR      où vont les fichiers de la box (d'office /opt/hearthold-box)
+  --ip ADDRESS           adresse de la box sur le réseau de la maison (d'office : trouvée toute seule)
+  --hearthold-image IMAGE   image de Hearthold à utiliser à la place de celle prévue (essais)
+EOF
+  else cat <<'EOF'
 Options:
   --yes                  default answers, no questions
   --data-dir DIR         where the data goes (default /srv/hearthold-box)
   --domain NAME          your own domain (HTTPS certificates from Let's Encrypt); without it: local certificates
   --local                back to the local network only, after --public
   --public               also answer outside the local network (default: local network only, even with a domain)
-  --lang fr|en           language of the starter document types (default: from the system locale)
+  --lang fr|en           language of the messages and of the starter document types (default: from the system locale)
   --apps LIST            applications besides Paperless, among radicale,actual,wallos,vaultwarden,immich,adguard,tailscale (default: all but adguard and tailscale, immich on 8 GB machines only; « none » for none)
   --no-install-docker    never install Docker (stop if it is missing)
   --dry-run              write the files only (no root, no Docker); with --install-dir and --ip
@@ -52,6 +71,7 @@ Options:
   --ip ADDRESS           address of the box on the local network (default: detected)
   --hearthold-image IMAGE   Hearthold image to use instead of the pinned one (tests)
 EOF
+  fi
 }
 
 while [ $# -gt 0 ]; do
@@ -63,18 +83,17 @@ while [ $# -gt 0 ]; do
     --domain) DOMAIN=${2:?}; shift ;;
     --public) PUBLIC=1 ;;
     --local) PUBLIC=0 ;;
-    --lang) BOX_LANG=${2:?}; shift ;;
+    --lang) BOX_LANG=${2:?}; load_lang "$BOX_LANG"; shift ;;
     --apps) APPS_OPT=${2:?}; shift ;;
     --ip) BOX_IP=${2:?}; shift ;;
     --no-install-docker) INSTALL_DOCKER=no ;;
     --hearthold-image) HEARTHOLD_IMAGE=${2:?}; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *) say 'unknown option: %s' "$1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
 
-say()  { printf '%s\n' "$*"; }
 # shellcheck disable=SC2086  # splitting on dots is the point
 valid_ipv4() { local IFS=. o; set -- $1; [ $# = 4 ] || return 1; for o; do case "$o" in ''|*[!0-9]*) return 1 ;; esac; [ "$o" -le 255 ] || return 1; done; }
 valid_domain() { printf '%s' "$1" | grep -Eq '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'; }
@@ -85,52 +104,49 @@ choose_apps() {
   APPS=paperless
   local a
   for a in $(printf '%s' "$APPS_OPT" | tr ',' ' '); do
-    case "$a" in none|paperless) ;; radicale|actual|wallos|vaultwarden|immich|adguard|tailscale) APPS="$APPS $a" ;; *) die "--apps: unknown application « $a » (radicale, actual, wallos, vaultwarden, immich, adguard, tailscale)" ;; esac
+    case "$a" in none|paperless) ;; radicale|actual|wallos|vaultwarden|immich|adguard|tailscale) APPS="$APPS $a" ;; *) die '--apps: unknown application « %s » (radicale, actual, wallos, vaultwarden, immich, adguard, tailscale)' "$a" ;; esac
   done
 }
 absolute_dir() { case "$1" in /*) [ "$1" != / ] ;; *) return 1 ;; esac; }
-step() { printf '\n== %s\n' "$*"; }
-warn() { printf 'WARNING: %s\n' "$*" >&2; }
-die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 ask_yn() { # question default(y|n) → 0 for yes
   local q=$1 def=$2 a
   if [ "$YES" = 1 ] || [ ! -t 0 ]; then [ "$def" = y ]; return; fi
-  read -r -p "$q [$([ "$def" = y ] && echo O/n || echo o/N)] " a || a=""
+  read -r -p "$(t "$q") [$([ "$def" = y ] && echo O/n || echo o/N)] " a || a=""
   a=${a:-$def}; case "$a" in [oOyY]*) return 0 ;; *) return 1 ;; esac
 }
 compose() { docker compose --project-directory "$INSTALL_DIR" -f "$INSTALL_DIR/compose.yaml" --env-file "$INSTALL_DIR/.env" "$@"; }
 
 # ---------------------------------------------------------------- 1. host checks (nothing is changed before they pass)
 check_host() {
-  step "Checking the machine"
-  [ "$(id -u)" = 0 ] || die "run it as root: sudo $0"
+  step 'Checking the machine'
+  [ "$(id -u)" = 0 ] || die 'run it as root: sudo %s' "$0"
   take_lock
-  [ -r /etc/os-release ] || die "unknown system: Debian 12/13 or Ubuntu 22.04/24.04 expected"
+  [ -r /etc/os-release ] || die 'unknown system: Debian 12/13 or Ubuntu 22.04/24.04 expected'
   # shellcheck disable=SC1091
   . /etc/os-release
   local major=${VERSION_ID%%.*}
   case "${ID:-}" in
-    debian) [ "${major:-0}" -ge 12 ] 2>/dev/null || die "$PRETTY_NAME is too old: Debian 12 or later" ; say "system: $PRETTY_NAME" ;;
-    ubuntu) [ "${major:-0}" -ge 22 ] 2>/dev/null || die "$PRETTY_NAME is too old: Ubuntu 22.04 or later" ; say "system: $PRETTY_NAME" ;;
+    debian) [ "${major:-0}" -ge 12 ] 2>/dev/null || die '%s is too old: Debian 12 or later' "$PRETTY_NAME" ; say 'system: %s' "$PRETTY_NAME" ;;
+    ubuntu) [ "${major:-0}" -ge 22 ] 2>/dev/null || die '%s is too old: Ubuntu 22.04 or later' "$PRETTY_NAME" ; say 'system: %s' "$PRETTY_NAME" ;;
     *) case " ${ID_LIKE:-} " in
-         *" debian "*|*" ubuntu "*) warn "$PRETTY_NAME is not tested (Debian 12+ or Ubuntu 22.04+ are)"; ask_yn "Continue anyway?" n || exit 1 ;;
-         *) die "$PRETTY_NAME is not supported: Debian 12+ or Ubuntu 22.04+" ;;
+         *" debian "*|*" ubuntu "*) warn '%s is not tested (Debian 12+ or Ubuntu 22.04+ are)' "$PRETTY_NAME"; ask_yn 'Continue anyway?' n || exit 1 ;;
+         *) die '%s is not supported: Debian 12+ or Ubuntu 22.04+' "$PRETTY_NAME" ;;
        esac ;;
   esac
-  case "$(uname -m)" in x86_64|aarch64) say "architecture: $(uname -m)" ;; *) die "architecture $(uname -m) is not supported (amd64 or arm64)" ;; esac
+  case "$(uname -m)" in x86_64|aarch64) say 'architecture: %s' "$(uname -m)" ;; *) die 'architecture %s is not supported (amd64 or arm64)' "$(uname -m)" ;; esac
 
   local ram_mb need=3072
   ram_mb=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)
-  [ "$ram_mb" -ge 1800 ] || die "${ram_mb} MB of memory: 2 GB at least, 3 GB with Paperless"
-  [ "$ram_mb" -ge $((need - 300)) ] || warn "${ram_mb} MB of memory, ${need} MB advised with Paperless: it will be slow"
-  say "memory: ${ram_mb} MB"
+  [ "$ram_mb" -ge 1800 ] || die '%s MB of memory: 2 GB at least, 3 GB with Paperless' "${ram_mb}"
+  [ "$ram_mb" -ge $((need - 300)) ] || warn '%s MB of memory, %s MB advised with Paperless: it will be slow' "${ram_mb}" "${need}"
+  say 'memory: %s MB' "${ram_mb}"
   check_immich "$ram_mb"
 
   check_disk
   check_ports
   check_docker
   if command -v timedatectl >/dev/null && [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" != yes ]; then
-    warn "the clock is not synchronised (timedatectl): certificates and two-factor codes need the right time"
+    warn 'the clock is not synchronised (timedatectl): certificates and two-factor codes need the right time'
   fi
 }
 
@@ -142,17 +158,17 @@ check_immich() {
   elif [ -z "${APPS_OPT:-}" ] && [ "$1" -lt 7600 ]; then why="8 GB of memory are advised with it, this machine has $1 MB"; fi
   if [ -z "${APPS_OPT:-}" ] && [ -n "$why" ]; then  # not asked for: left out rather than a slow box
     APPS=${APPS% immich}
-    say "photos (Immich): not installed, $why (to have them anyway: --apps $(printf '%s' "${APPS#paperless }" | tr ' ' ','),immich)"
-  elif [ -n "$why" ]; then die "Immich: $why"
-  elif [ "$1" -lt 5800 ]; then warn "$1 MB of memory: Immich needs 6 GB, it may be slow or stop"; fi
+    say 'photos (Immich): not installed, %s (to have them anyway: --apps %s,immich)' "$why" "$(printf '%s' "${APPS#paperless }" | tr ' ' ',')"
+  elif [ -n "$why" ]; then die 'Immich: %s' "$why"
+  elif [ "$1" -lt 5800 ]; then warn '%s MB of memory: Immich needs 6 GB, it may be slow or stop' "$1"; fi
 }
 
 # One command at a time on the box: installation, backup or update (which runs this script itself, lock held).
 take_lock() {
   [ "${BOX_LOCK_HELD:-}" != 1 ] || return 0
   exec 9> /run/hearthold-box.lock
-  flock -n 9 || die "another command is working on the box (installation, backup or update)"
-  [ ! -s "$INSTALL_DIR/.update/phase" ] || die "an update of the box was interrupted: run « sudo box update » first, it puts the box back in order"
+  flock -n 9 || die 'another command is working on the box (installation, backup or update)'
+  [ ! -s "$INSTALL_DIR/.update/phase" ] || die 'an update of the box was interrupted: run « sudo box update » first, it puts the box back in order'
 }
 
 # Version of this folder: written in the archive of a release, else the one of the repository.
@@ -163,22 +179,22 @@ existing_parent() { local d=$1; while [ ! -e "$d" ]; do d=$(dirname "$d"); done;
 # A data folder that already holds something not made by the box gets a « hearthold-box » subfolder: the box
 # never mixes its files with others, and « box uninstall --purge » only ever deletes inside a folder it marked.
 own_data_dir() {
-  absolute_dir "$DATA_DIR" || die "--data-dir must be an absolute path other than /"
+  absolute_dir "$DATA_DIR" || die '--data-dir must be an absolute path other than /'
   DATA_DIR=${DATA_DIR%/}
   if [ -d "$DATA_DIR" ] && [ ! -e "$DATA_DIR/$MARKER" ] && { [ -n "$(ls -A "$DATA_DIR" 2>/dev/null)" ] || mountpoint -q "$DATA_DIR" 2>/dev/null; }; then
     DATA_DIR="$DATA_DIR/hearthold-box"
-    say "the data folder already holds other files or is a whole disk: the box uses $DATA_DIR"
+    say 'the data folder already holds other files or is a whole disk: the box uses %s' "$DATA_DIR"
     if [ -d "$DATA_DIR" ] && [ ! -e "$DATA_DIR/$MARKER" ] && [ -n "$(ls -A "$DATA_DIR" 2>/dev/null)" ]; then
-      die "$DATA_DIR already exists and was not made by the box: choose another --data-dir"
+      die '%s already exists and was not made by the box: choose another --data-dir' "$DATA_DIR"
     fi
   fi
 }
 
 own_install_dir() {
-  absolute_dir "$INSTALL_DIR" || die "--install-dir must be an absolute path other than /"
+  absolute_dir "$INSTALL_DIR" || die '--install-dir must be an absolute path other than /'
   INSTALL_DIR=${INSTALL_DIR%/}
   if [ -d "$INSTALL_DIR" ] && [ ! -e "$INSTALL_DIR/state.env" ] && [ -n "$(ls -A "$INSTALL_DIR" 2>/dev/null)" ]; then
-    die "$INSTALL_DIR already holds files not made by the box: choose another --install-dir"
+    die '%s already holds files not made by the box: choose another --install-dir' "$INSTALL_DIR"
   fi
 }
 
@@ -191,7 +207,7 @@ remember() {
     PREVIOUS_DATA=$(setting DATA_DIR)
     [ -n "$DATA_DIR" ] || DATA_DIR=$PREVIOUS_DATA
     [ -n "$DOMAIN" ] || DOMAIN=$(setting BOX_DOMAIN)
-    [ -n "$BOX_LANG" ] || BOX_LANG=$(setting BOX_LANG)
+    [ -n "$BOX_LANG" ] || { BOX_LANG=$(setting BOX_LANG); load_lang "$BOX_LANG"; }
     [ -n "${APPS_OPT:-}" ] || APPS_OPT=$(setting COMPOSE_PROFILES)
     WAS_PUBLIC=$(setting BOX_PUBLIC)
     if [ -z "$PUBLIC" ]; then
@@ -204,15 +220,15 @@ remember() {
     if [ -z "$BOX_IP" ]; then  # kept while it is still an address of this machine, else found again
       ip=$(setting BOX_IP)
       addrs=$(ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $4}') || addrs=""
-      if [ -z "$addrs" ] || printf '%s\n' "$addrs" | grep -qxF -- "$ip"; then BOX_IP=$ip; else say "$ip is no longer an address of this machine"; fi
+      if [ -z "$addrs" ] || printf '%s\n' "$addrs" | grep -qxF -- "$ip"; then BOX_IP=$ip; else say '%s is no longer an address of this machine' "$ip"; fi
     fi
     # The household account keeps its name whatever the language: phones, Wallos and hearthold.json use it.
     [ ! -f "$INSTALL_DIR/state.env" ] || CAL_USER=$(sed -n 's/^CAL_USER=//p' "$INSTALL_DIR/state.env" | head -1)
-    say "box already installed: its settings are kept, except those given now"
+    say 'box already installed: its settings are kept, except those given now'
   fi
   [ "$DOMAIN" != none ] || DOMAIN=""
   DATA_DIR=${DATA_DIR:-/srv/hearthold-box}; PUBLIC=${PUBLIC:-0}
-  case "$DATA_DIR" in *[\'\"\`\$\#\\:]*|*$'\n'*) die "--data-dir: quotes, \$, #, :, backslashes and line breaks are not accepted" ;; esac
+  case "$DATA_DIR" in *[\'\"\`\$\#\\:]*|*$'\n'*) die '--data-dir: quotes, $, #, :, backslashes and line breaks are not accepted' ;; esac
 }
 setting() { sed -n "s/^$1=//p" "$INSTALL_DIR/.env" | head -1; }
 
@@ -220,8 +236,8 @@ setting() { sed -n "s/^$1=//p" "$INSTALL_DIR/.env" | head -1; }
 check_previous_data() {
   [ -n "$PREVIOUS_DATA" ] && [ -s "$INSTALL_DIR/secrets/paperless_chat_ro" ] || return 0
   [ ! -e "$DATA_DIR/$MARKER" ] && [ ! -e "$DATA_DIR/hearthold-box/$MARKER" ] || return 0
-  [ "$DATA_DIR" = "$PREVIOUS_DATA" ] && die "the data of the box is not in $DATA_DIR any more: is its disk mounted?"
-  die "the data of the box is in $PREVIOUS_DATA: stop it (box down), move that folder (with its $MARKER file) to $DATA_DIR, then run this again"
+  [ "$DATA_DIR" = "$PREVIOUS_DATA" ] && die 'the data of the box is not in %s any more: is its disk mounted?' "$DATA_DIR"
+  die 'the data of the box is in %s: stop it (box down), move that folder (with its %s file) to %s, then run this again' "$PREVIOUS_DATA" "$MARKER" "$DATA_DIR"
 }
 
 # The databases need a Linux disk of this machine: owners and locks do not exist, or not reliably, on a network share or a
@@ -234,12 +250,12 @@ check_disk_type() { # EXISTING FOLDER
     tmpfs|ramfs) why="in memory only ($type): everything would be lost when the machine stops" ;;
     # 7366746e: the ntfs3 driver of Linux, that stat has no name for
     nfs*|smb*|cifs|fuse*|msdos|exfat|ntfs*|*7366746e*|v9fs|ceph|afs|vboxsf|vmhgfs) why="on a network share, a Windows disk, or a shared or pooled folder ($type): the databases would be damaged" ;;
-    *) if ! enabled immich; then warn "$DATA_DIR is on a kind of disk that is not tested ($type)"; return 0; fi
+    *) if ! enabled immich; then warn '%s is on a kind of disk that is not tested (%s)' "$DATA_DIR" "$type"; return 0; fi
        why="on a kind of disk the photos (Immich) refuse ($type)" ;;
   esac
   # A box already there must still be repaired and updated.
-  if [ -e "$DATA_DIR/$MARKER" ]; then warn "$DATA_DIR is $why. Move it to a Linux disk of this machine"; return 0; fi
-  die "$DATA_DIR is $why. Choose a folder on a disk of this machine in ext4, btrfs or xfs with --data-dir (a NAS or a USB disk is fine for « box backup »)"
+  if [ -e "$DATA_DIR/$MARKER" ]; then warn '%s is %s. Move it to a Linux disk of this machine' "$DATA_DIR" "$why"; return 0; fi
+  die '%s is %s. Choose a folder on a disk of this machine in ext4, btrfs or xfs with --data-dir (a NAS or a USB disk is fine for « box backup »)' "$DATA_DIR" "$why"
 }
 check_disk() {
   check_previous_data
@@ -250,18 +266,18 @@ check_disk() {
   fs=$(df -P "$p" | awk 'NR==2 {print $1}')
   root_fs=$(df -P / | awk 'NR==2 {print $1}')
   if [ "$fs" = "$root_fs" ] && [ "$avail_gb" -lt 100 ] && [ ! -e "$DATA_DIR/$MARKER" ]; then
-    warn "$DATA_DIR is on the system disk with ${avail_gb} GB free: papers and photos will fill it"
+    warn '%s is on the system disk with %s GB free: papers and photos will fill it' "$DATA_DIR" "${avail_gb}"
     local others
     others=$(df -P -BG -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs 2>/dev/null | awk -v r="$root_fs" 'NR>1 && $1!=r && $6!="/" && $6!~"^/boot" {gsub("G","",$4); print $6" ("$4" GB free)"}')
     if [ -n "$others" ]; then
-      say "Other disks:"; printf '  %s\n' "$others" | nl -w2 -s'. '
+      say 'Other disks:'; printf '  %s\n' "$others" | nl -w2 -s'. '
       if [ "$YES" = 0 ] && [ -t 0 ]; then
         local n mount
-        read -r -p "Number of the disk to use, or Enter to keep $DATA_DIR: " n || n=""
+        read -r -p "$(t 'Number of the disk to use, or Enter to keep %s: ' "$DATA_DIR")" n || n=""
         if [ -n "$n" ]; then
           mount=$(printf '%s\n' "$others" | sed -n "${n}p" | awk '{print $1}')
-          [ -n "$mount" ] || die "no disk number $n"
-          DATA_DIR="$mount/hearthold-box"; own_data_dir; say "data: $DATA_DIR"
+          [ -n "$mount" ] || die 'no disk number %s' "$n"
+          DATA_DIR="$mount/hearthold-box"; own_data_dir; say 'data: %s' "$DATA_DIR"
           p=$(existing_parent "$DATA_DIR"); avail_gb=$(df -P -BG "$p" | awk 'NR==2 {gsub("G","",$4); print $4}')
         fi
       fi
@@ -269,8 +285,8 @@ check_disk() {
   fi
   check_disk_type "$p"
   local need=20; [ ! -e "$DATA_DIR/$MARKER" ] || need=2   # already installed: a box filled over the years must still be repaired and updated
-  [ "$avail_gb" -ge "$need" ] || die "${avail_gb} GB free for $DATA_DIR: $need GB at least"
-  say "data: $DATA_DIR (${avail_gb} GB free)"
+  [ "$avail_gb" -ge "$need" ] || die '%s GB free for %s: %s GB at least' "${avail_gb}" "$DATA_DIR" "$need"
+  say 'data: %s (%s GB free)' "$DATA_DIR" "${avail_gb}"
 }
 
 # Ports the box listens on: with a domain everything goes through 443, without one each application chosen has its own.
@@ -288,24 +304,24 @@ check_ports() {
     line=$(ss -Hltnp "sport = :$p" 2>/dev/null | awk -v ip="$BOX_IP" '{a=$4; sub(/:[0-9]+$/, "", a)} a=="0.0.0.0" || a=="*" || a=="[::]" || a==ip' | head -1)
     [ -z "$line" ] && continue
     case "$line" in *docker-proxy*) [ -f "$INSTALL_DIR/.env" ] && continue ;; esac   # our own Caddy, on a re-run
-    die "port $p is already used ($(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)): the box needs $ports"
+    die 'port %s is already used (%s): the box needs %s' "$p" "$(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)" "$ports"
   done
   if enabled adguard; then  # DNS, over UDP and TCP. The resolver of Debian and Ubuntu listens on 127.0.0.53 only: not in the way.
     line=$(ss -Hlntup "sport = :53" 2>/dev/null | awk -v ip="$BOX_IP" '{a=$5; sub(/:[0-9]+$/, "", a)} a=="0.0.0.0" || a=="*" || a=="[::]" || a==ip' | grep -v docker-proxy | head -1 || true)
-    [ -z "$line" ] || die "port 53 is already used ($(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)): AdGuard needs it. Stop that DNS server, or leave AdGuard out (--apps)"
+    [ -z "$line" ] || die 'port 53 is already used (%s): AdGuard needs it. Stop that DNS server, or leave AdGuard out (--apps)' "$(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)"
   fi
-  say "ports $ports: free"
+  say 'ports %s: free' "$ports"
 }
 
 check_docker() {
-  if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then say "docker: $(docker --version | cut -d, -f1), $(docker compose version --short)"; return; fi
-  [ "$INSTALL_DOCKER" = no ] && die "Docker with the compose plugin is needed: https://docs.docker.com/engine/install/"
-  ask_yn "Docker is not installed. Install it from Docker's official repository?" y || die "Docker is needed: https://docs.docker.com/engine/install/"
+  if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then say 'docker: %s, %s' "$(docker --version | cut -d, -f1)" "$(docker compose version --short)"; return; fi
+  [ "$INSTALL_DOCKER" = no ] && die 'Docker with the compose plugin is needed: https://docs.docker.com/engine/install/'
+  ask_yn "Docker is not installed. Install it from Docker's official repository?" y || die 'Docker is needed: https://docs.docker.com/engine/install/'
   install_docker
 }
 
 install_docker() {
-  step "Installing Docker (official repository)"
+  step 'Installing Docker (official repository)'
   # shellcheck disable=SC1091
   . /etc/os-release
   local distro=$ID; case " ${ID_LIKE:-} " in *" ubuntu "*) distro=ubuntu ;; esac
@@ -320,7 +336,7 @@ install_docker() {
   apt-get update -qq
   apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
   systemctl enable --now docker >/dev/null 2>&1 || true
-  docker compose version >/dev/null || die "Docker was installed but « docker compose » does not work"
+  docker compose version >/dev/null || die 'Docker was installed but « docker compose » does not work'
 }
 
 # ---------------------------------------------------------------- 2. settings
@@ -330,15 +346,15 @@ settings() {
   TZ_NAME=$( { timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || true; } | head -1)
   TZ_NAME=${TZ_NAME:-UTC}
   if [ -z "$BOX_IP" ]; then BOX_IP=$( { ip -4 route get 1.1.1.1 2>/dev/null || true; } | awk '{for (i=1;i<NF;i++) if ($i=="src") print $(i+1)}' | head -1); fi
-  [ -n "$BOX_IP" ] || die "cannot find the address of this machine on the local network: give it with --ip"
-  valid_ipv4 "$BOX_IP" || die "--ip: an IPv4 address is expected, not « $BOX_IP »"
+  [ -n "$BOX_IP" ] || die 'cannot find the address of this machine on the local network: give it with --ip'
+  valid_ipv4 "$BOX_IP" || die '--ip: an IPv4 address is expected, not « %s »' "$BOX_IP"
   if [ -n "$DOMAIN" ]; then
     DOMAIN=$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]')
-    valid_domain "$DOMAIN" || die "--domain: a domain name is expected (like maison.example.org), not « $DOMAIN »"
+    valid_domain "$DOMAIN" || die '--domain: a domain name is expected (like maison.example.org), not « %s »' "$DOMAIN"
   fi
   if [ "$PUBLIC" = 1 ]; then
-    warn "--public: every application but the administration of AdGuard will answer anyone who reaches this machine, from the Internet too if a port is open."
-    warn "Their passwords and tokens are then all that protects your papers, photos and other data."
+    warn '--public: every application but the administration of AdGuard will answer anyone who reaches this machine, from the Internet too if a port is open.'
+    warn 'Their passwords and tokens are then all that protects your papers, photos and other data.'
   fi
   choose_apps
   if [ -n "$DOMAIN" ]; then URL_HOME="https://$DOMAIN"; else URL_HOME="https://$BOX_IP"; fi
@@ -365,7 +381,7 @@ gen_secret() { # name [bytes]
 }
 
 secrets() {
-  step "Secrets"
+  step 'Secrets'
   mkdir -p "$INSTALL_DIR/secrets"; chmod 700 "$INSTALL_DIR/secrets"
   gen_secret paperless_db_password
   gen_secret paperless_secret_key 48
@@ -382,7 +398,7 @@ secrets() {
   for f in paperless_chat_ro paperless_deposit immich_api_key; do [ -e "$INSTALL_DIR/secrets/$f" ] || : > "$INSTALL_DIR/secrets/$f"; done  # filled by the wiring
   chmod 600 "$INSTALL_DIR/secrets/"*
   owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/paperless_deposit" "$INSTALL_DIR/secrets/radicale_hearthold_password" "$INSTALL_DIR/secrets/immich_api_key"
-  say "in $INSTALL_DIR/secrets (mode 600); « sudo box secrets show APP » shows a password"
+  say 'in %s/secrets (mode 600); « sudo box secrets show APP » shows a password' "$INSTALL_DIR"
 }
 
 owned_by_hearthold() { [ "$DRY" = 1 ] || chown "$HEARTHOLD_UID:$HEARTHOLD_UID" "$@"; }
@@ -394,7 +410,7 @@ root_only() {
   [ -d "$d" ] || return 0
   [ "$DRY" = 1 ] || { chown -h root:root "$d"; chown -Rh root:root "$d"; }
   odd=$(find "$d" \( ! -type f ! -type d \) -o \( -type f -links +1 \) | sed -n 1p)
-  [ -z "$odd" ] || die "$odd is not a plain file: it does not come from the box. Look at it, remove it, then run install.sh again"
+  [ -z "$odd" ] || die '%s is not a plain file: it does not come from the box. Look at it, remove it, then run install.sh again' "$odd"
   chmod -R u=rwX,go=rX "$d"   # no secret here, and Hearthold must read it
 }
 
@@ -410,7 +426,7 @@ keep_installer() {
   rm -rf -- "${INSTALL_DIR:?}/src"; mv -T -- "$new" "$INSTALL_DIR/src"
 }
 render() {
-  step "Files"
+  step 'Files'
   if [ "$DRY" = 0 ] && [ -f "$INSTALL_DIR/.env" ]; then PENDING=1; fi
   root_only
   mkdir -p "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold/config" "$INSTALL_DIR/radicale"
@@ -471,6 +487,7 @@ URL_IMMICH=$URL_IMMICH
 URL_VAULTWARDEN=$URL_VAULTWARDEN
 URL_ADGUARD=$URL_ADGUARD
 CAL_USER=$CAL_USER
+BOX_LANG=$BOX_LANG
 INSTALLED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 EOF
 
@@ -529,7 +546,7 @@ EOF
   render_radicale
   chmod 644 "$INSTALL_DIR/compose.yaml" "$INSTALL_DIR/versions.lock" "$INSTALL_DIR/.env" "$INSTALL_DIR/state.env" "$INSTALL_DIR/caddy/Caddyfile" "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/lib/"*
   chmod 755 "$INSTALL_DIR" "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
-  say "in $INSTALL_DIR"
+  say 'in %s' "$INSTALL_DIR"
 }
 
 # Tests only (box/test/e2e-domain.sh): certificates from a test server instead of Let's Encrypt.
@@ -626,20 +643,24 @@ local_only_snippet() {
 }
 local_only_import() { [ "$PUBLIC" = 1 ] || printf '\timport local_only'; }  # its own line in the template
 
+card() { printf '<a class="app" href="%s"><b>%s</b><small>%s</small></a>' "$1" "$2" "$3"; }    # ADDRESS TITLE TEXT
 render_home() {
-  local cert="" state=""
+  local cert="" state="" first_steps
   # Filled in from status.json, written every 15 minutes by lib/alerts.sh; not on a box open to the Internet.
-  [ "$PUBLIC" = 1 ] || state=$(cat <<'EOF'
-<div id="state" role="status" hidden></div>
+  [ "$PUBLIC" = 1 ] || state=$(
+    printf '<div id="state" role="status" hidden'
+    printf ' data-%s="%s"' ok "$(t 'All is well')" bad "$(t 'Something needs your attention')" now "$(t 'checked just now')" \
+      min "$(t 'checked # min ago')" hours "$(t 'The box has not checked itself for # hours')" days "$(t 'The box has not checked itself for # days')"
+    printf '></div>\n'
+    cat <<'EOF'
 <script>
 fetch('status.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((s) => {
   if (!s) return;
-  const box = document.getElementById('state'), minutes = Math.max(0, Math.round((Date.now() / 1000 - s.checked) / 60));
+  const box = document.getElementById('state'), say = (key, n) => box.dataset[key].replace('#', n), minutes = Math.max(0, Math.round((Date.now() / 1000 - s.checked) / 60));
   const old = minutes > 60, bad = old || s.problems.length > 0, title = document.createElement('b');
-  title.textContent = old ? 'The box has not checked itself for ' + (minutes < 2880 ? Math.round(minutes / 60) + ' hours' : Math.round(minutes / 1440) + ' days')
-    : bad ? 'Something needs your attention' : 'All is well';
+  title.textContent = old ? (minutes < 2880 ? say('hours', Math.round(minutes / 60)) : say('days', Math.round(minutes / 1440))) : say(bad ? 'bad' : 'ok');
   box.append(title);
-  if (!old) box.append(' (checked ' + (minutes < 1 ? 'just now' : minutes + ' min ago') + ')');
+  if (!old) box.append(' (' + (minutes < 1 ? say('now') : say('min', minutes)) + ')');
   if (s.problems.length) {
     const list = document.createElement('ul');
     for (const p of s.problems) { const li = document.createElement('li'); li.textContent = p; list.append(li); }
@@ -651,17 +672,37 @@ fetch('status.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)
 </script>
 EOF
 )
-  [ -z "$DOMAIN" ] && cert=$(cat <<'EOF'
-<section>
-<h2>Install the certificate of the box (once per device)</h2>
-<p>Without it, browsers warn that the connection is not private. <a href="hearthold-box-root.crt" download>Download the certificate</a>, then:</p>
+  [ -z "$DOMAIN" ] && cert=$(cat <<EOF
+<li><details><summary>$(t 'Install the certificate of the box (once per device)')</summary>
+<p>$(t 'Without it, browsers warn that the connection is not private.') <a href="hearthold-box-root.crt" download>$(t 'Download the certificate')</a></p>
 <ul>
-<li><b>Android</b>: Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.</li>
-<li><b>iPhone, iPad</b>: open the file, Settings → Profile downloaded → Install; then Settings → General → About → Certificate trust settings → turn it on.</li>
-<li><b>Windows</b>: double-click → Install certificate → Local machine → Trusted Root Certification Authorities.</li>
-<li><b>macOS</b>: double-click (Keychain Access) → the certificate → Trust → Always trust.</li>
-</ul>
-</section>
+<li><b>Android</b> $(t 'Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.')</li>
+<li><b>iPhone, iPad</b> $(t 'Open the file, Settings → Profile downloaded → Install; then Settings → General → About → Certificate trust settings → turn it on.')</li>
+<li><b>Windows</b> $(t 'Double-click → Install certificate → Local machine → Trusted Root Certification Authorities.')</li>
+<li><b>macOS</b> $(t 'Double-click (Keychain Access) → the certificate → Trust → Always trust.')</li>
+</ul></details></li>
+EOF
+)
+  # What to do the first time, in order. Folded once « Done » was pressed on that device.
+  first_steps=$(cat <<EOF
+<details id="first" open>
+<summary><b>$(t 'To begin')</b></summary>
+<ol>
+$cert
+<li>$(t 'Get the passwords: on the machine of the box, type %s. They open on a page, with buttons to copy them.' '<code>sudo box secrets share</code>')</li>
+<li>$(t 'Add a first paper: open « Papers » below (user « admin »), and drop a PDF or a photo on the page. A minute later, open it: choose its type, and fill in « Deadline » if it has one.')</li>
+<li>$(t 'Connect your phone: %s. It shows the week, and the deadlines of the next 30 days.' '<code>box devices add</code>')</li>
+<li>$(t 'Keep this address: in the settings of your router, reserve %s for the box (« static lease » or « DHCP reservation »). Otherwise, one day, nothing answers any more.' "<code>$BOX_IP</code>")</li>
+<li>$(t 'Plug in another disk, then: %s. Until then, nothing is backed up.' '<code>sudo box backup setup</code>')</li>
+</ol>
+<p><small>$(t 'The commands are typed on the machine of the box, on its own screen or from your computer with %s.' "<code>ssh $(t 'your-name')@$BOX_IP</code>")</small></p>
+<button type="button" id="done" hidden>$(t 'Done, fold this')</button>
+</details>
+<script>
+{ const first = document.getElementById('first'), done = document.getElementById('done');
+  try { if (localStorage.getItem('begun')) first.open = false; done.hidden = false; } catch { /* no storage: always open */ }
+  done.onclick = () => { localStorage.setItem('begun', '1'); first.open = false; }; }
+</script>
 EOF
 )
   cat > "$INSTALL_DIR/home/index.html" <<EOF
@@ -671,23 +712,24 @@ EOF
 <style>body{font-family:system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#1d2b2a}
 a.app{display:block;padding:1rem;margin:.5rem 0;border:1px solid #cdd8d6;border-radius:.6rem;text-decoration:none;color:inherit}
 a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}
-#state{padding:.6rem 1rem;border-radius:.6rem;background:#e6f2ec}#state.bad{background:#fdecd8}#state ul{margin:.3rem 0;padding-left:1.2rem}</style></head>
+#state{padding:.6rem 1rem;border-radius:.6rem;background:#e6f2ec}#state.bad{background:#fdecd8}#first{padding:.8rem 1rem;margin:1rem 0;border-radius:.6rem;background:#f3f1e7}summary{cursor:pointer}#first li{margin:.5rem 0}code{background:#0001;padding:.1rem .3rem;border-radius:.3rem;overflow-wrap:anywhere}button{font:inherit;padding:.4rem .9rem}#state ul{margin:.3rem 0;padding-left:1.2rem}</style></head>
 <body>
 <h1>Hearthold box</h1>
 $state
-<a class="app" href="$URL_PAPERLESS"><b>Paperless</b><small>Household papers: scan, search, deadlines</small></a>
-$(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: sudo box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
-$(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: sudo box secrets show budget</small></a>' "$URL_ACTUAL")
-$(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: sudo box secrets show subscriptions</small></a>' "$URL_WALLOS")
-$(enabled vaultwarden && printf '<a class="app" href="%s"><b>Passwords</b><small>Vaultwarden. On phones: the Bitwarden app, « self-hosted », with this address. To open an account: sudo box invite ADDRESS</small></a>' "$URL_VAULTWARDEN")
-$(enabled adguard && printf '<a class="app" href="%s"><b>Ad blocking</b><small>AdGuard Home. User and password: sudo box secrets show dns</small></a>' "$URL_ADGUARD")
-$(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: sudo box secrets show photos</small></a>' "$URL_IMMICH")
-<a class="app" href="guest-sheet.html?lang=$BOX_LANG"><b>Sheet for a babysitter or a guest</b><small>Fill in, print. What you type stays on your device</small></a>
-<a class="app" href="${URL_HEARTHOLD%/mcp}/home/"><b>The week, on your phone</b><small>Appointments and deadlines. To connect a phone: box devices add</small></a>
-$([ -s "$INSTALL_DIR/home/hearthold.mcpb" ] && printf '<a class="app" href="hearthold.mcpb" download><b>Claude Desktop</b><small>Windows and macOS: download, double-click, then paste the token: sudo box secrets share hearthold. If the address of the box changes, download it again here</small></a>')
-<a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
-$cert
-<p><small>Backups: sudo box backup setup, then box status shows the last one.</small></p>
+$first_steps
+<h2>$(t 'Applications')</h2>
+$(card "$URL_PAPERLESS" "$(t 'Papers')" "$(t 'Paperless. Household papers: scan, search, deadlines. User « admin », password: sudo box secrets show paperless')")
+$(enabled radicale && card "$URL_RADICALE" "$(t 'Calendars')" "$(t 'On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: sudo box secrets show agenda' "$URL_RADICALE" "$CAL_USER")")
+$(enabled actual && card "$URL_ACTUAL" "$(t 'Budget')" "$(t 'Actual. Server password: sudo box secrets show budget')")
+$(enabled wallos && card "$URL_WALLOS" "$(t 'Subscriptions')" "$(t 'Wallos. User and password: sudo box secrets show subscriptions')")
+$(enabled vaultwarden && card "$URL_VAULTWARDEN" "$(t 'Passwords')" "$(t 'Vaultwarden. On phones: the Bitwarden app, « self-hosted », with this address. To open an account: sudo box invite ADDRESS')")
+$(enabled adguard && card "$URL_ADGUARD" "$(t 'Ad blocking')" "$(t 'AdGuard Home. User and password: sudo box secrets show dns')")
+$(enabled immich && card "$URL_IMMICH" "Photos" "$(t 'Immich. On phones: the Immich app, with this address. E-mail and password: sudo box secrets show photos')")
+$(card "guest-sheet.html?lang=$BOX_LANG" "$(t 'Sheet for a babysitter or a guest')" "$(t 'Fill in, print. What you type stays on your device')")
+$(card "${URL_HEARTHOLD%/mcp}/home/" "$(t 'The week, on your phone')" "$(t 'Appointments and deadlines. To connect a phone: box devices add')")
+$([ -s "$INSTALL_DIR/home/hearthold.mcpb" ] && printf '<a class="app" href="hearthold.mcpb" download><b>Claude Desktop</b><small>%s</small></a>' "$(t 'Windows and macOS: download, double-click, then paste the token: sudo box secrets share hearthold. If the address of the box changes, download it again here')")
+$(card "https://github.com/hearthold-app/hearthold#readme" "Hearthold" "$(t 'For your AI assistant (MCP): %s' "$URL_HEARTHOLD")")
+<p><small>$(t 'Backups: sudo box backup setup, then box status shows the last one.')</small></p>
 </body></html>
 EOF
   cp "$HERE/lib/guest-sheet.html" "$INSTALL_DIR/home/guest-sheet.html"
@@ -701,15 +743,15 @@ claude_desktop() {
   if [ -r "$crt" ] && compose run --rm --no-deps -T -e BOX_HEARTHOLD_URL="$URL_HEARTHOLD" -e BOX_LANG="$BOX_LANG" hearthold box-wire claude-desktop < "$crt" > "$out.new" && [ -s "$out.new" ]; then
     chmod 644 "$out.new"; mv -- "$out.new" "$out"
   else
-    rm -f -- "$out.new" "$out"; warn "the extension for Claude Desktop could not be prepared: docs/clients.md tells how to do without it"
+    rm -f -- "$out.new" "$out"; warn 'the extension for Claude Desktop could not be prepared: docs/clients.md tells how to do without it'
   fi
   render_home
 }
 
 # ---------------------------------------------------------------- 5. start and wire
 start() {
-  step "Starting"
-  say "The first time, $(enabled immich && echo 3.5 || echo 2.3) GB are downloaded: about 10 minutes with fibre, up to an hour with a slow line. Nothing moves on the screen meanwhile."
+  step 'Starting'
+  say 'The first time, %s GB are downloaded: about 10 minutes with fibre, up to an hour with a slow line. Nothing moves on the screen meanwhile.' "$(enabled immich && echo 3.5 || echo 2.3)"
   # Closed to the other accounts of the machine when created, whatever the folder above hands down. One opened since on
   # purpose (a scanner that drops its files in paperless/consume) stays as it is.
   local d
@@ -728,7 +770,7 @@ start() {
   pull_images
   close_box
   compose up -d --wait paperless
-  say "paperless: up"
+  say 'paperless: up'
 }
 
 # A registry that limits its traffic, or a short network cut, stops « compose pull » at once: try again, what is already
@@ -737,9 +779,9 @@ pull_images() {
   local wait
   for wait in 10 20 40; do
     compose pull -q --policy missing && return 0
-    say "download interrupted, trying again in $wait seconds"; sleep "$wait"
+    say 'download interrupted, trying again in %s seconds' "$wait"; sleep "$wait"
   done
-  compose pull -q --policy missing || die "the images could not be downloaded: see the message above, then run install.sh again"
+  compose pull -q --policy missing || die 'the images could not be downloaded: see the message above, then run install.sh again'
 }
 
 # On a box already running: « compose up » does not restart a container when only the content of its files changed, so
@@ -751,7 +793,7 @@ close_box() {
   compose stop caddy hearthold
   if enabled radicale; then compose stop radicale; fi
   if ! enabled adguard && [ -n "$(compose --profile adguard ps -aq adguard 2>/dev/null)" ]; then
-    warn "AdGuard is taken out: if your router gives $BOX_IP as DNS, put its former DNS back, or the home has no Internet"
+    warn 'AdGuard is taken out: if your router gives %s as DNS, put its former DNS back, or the home has no Internet' "$BOX_IP"
   fi
   for a in $OPTIONAL_APPS; do  # taken out by --apps: no container left running; the data stays
     # shellcheck disable=SC2046  # several services for one application
@@ -760,7 +802,7 @@ close_box() {
 }
 
 wire() {
-  step "Wiring Hearthold"
+  step 'Wiring Hearthold'
   # Read-only account « chat-ro » and its token: written straight into the secret file, never shown.
   local tmp="$INSTALL_DIR/secrets/.wire.tmp" admin_token="$INSTALL_DIR/secrets/.paperless_admin_token"
   local errlog="$INSTALL_DIR/wire-paperless.log"
@@ -774,19 +816,19 @@ wire() {
   sed -n 's/^HEARTHOLD_BOX_TOKEN //p' "$tmp" > "$tmp.ro"
   local admin_token_new=0; grep -qx 'HEARTHOLD_BOX_ADMIN_TOKEN_NEW 1' "$tmp" && admin_token_new=1
   rm -f "$tmp"
-  if [ ! -s "$tmp.ro" ] || [ ! -s "$admin_token" ]; then rm -f "$tmp.ro" "$admin_token"; tail -20 "$errlog" >&2; die "could not create the read-only Paperless account"; fi
+  if [ ! -s "$tmp.ro" ] || [ ! -s "$admin_token" ]; then rm -f "$tmp.ro" "$admin_token"; tail -20 "$errlog" >&2; die 'could not create the read-only Paperless account'; fi
   rm -f "$errlog"
   mv "$tmp.ro" "$INSTALL_DIR/secrets/paperless_chat_ro"; chmod 600 "$INSTALL_DIR/secrets/paperless_chat_ro"
   owned_by_hearthold "$INSTALL_DIR/secrets/paperless_chat_ro"
-  say "paperless: administrator « admin » and read-only account « chat-ro »"
+  say 'paperless: administrator « admin » and read-only account « chat-ro »'
 
   # Starter document types and deadline fields, then the Hearthold configuration from what Paperless now says.
   compose run --rm --no-deps -T --user 0:0 -e BOX_LANG="$BOX_LANG" -e BOX_PAPERLESS_ADMIN_TOKEN_FILE=/run/box/admin_token \
-    -v "$admin_token:/run/box/admin_token:ro" hearthold box-wire paperless || { rm -f "$admin_token"; die "could not prepare Paperless"; }
+    -v "$admin_token:/run/box/admin_token:ro" hearthold box-wire paperless || { rm -f "$admin_token"; die 'could not prepare Paperless'; }
   rm -f "$admin_token"
   if [ "$admin_token_new" = 1 ]; then  # an administrator token made for the wiring only: it does not stay valid in Paperless
     printf 'from rest_framework.authtoken.models import Token\nToken.objects.filter(user__username="admin").delete()\n' \
-      | compose exec -T paperless bash -c "$PAPERLESS_SHELL" >/dev/null 2>&1 || warn "could not delete the temporary Paperless administrator token"
+      | compose exec -T paperless bash -c "$PAPERLESS_SHELL" >/dev/null 2>&1 || warn 'could not delete the temporary Paperless administrator token'
   fi
   wire_others
   render_extra > "$INSTALL_DIR/hearthold/extra.json"   # again: the Immich key is known now
@@ -805,7 +847,7 @@ wire() {
     local ro="$INSTALL_DIR/secrets/.chat_ro_for_init"
     cat "$INSTALL_DIR/secrets/paperless_chat_ro" > "$ro"
     compose run --rm --no-deps -T --user 0:0 -v "$INSTALL_DIR/hearthold:/out" -v "$ro:/run/box/token:ro" -e HEARTHOLD_PAPERLESS_TOKEN_FILE=/run/box/token hearthold \
-      init --yes --paperless-url http://paperless:8000 --out /out --extra /out/extra.json --no-env || { rm -f "$ro"; die "could not write the configuration of Hearthold"; }
+      init --yes --paperless-url http://paperless:8000 --out /out --extra /out/extra.json --no-env || { rm -f "$ro"; die 'could not write the configuration of Hearthold'; }
     rm -f "$ro"
   fi
   root_only
@@ -842,7 +884,7 @@ wire_others() {
     compose run --rm --no-deps -T --user 0:0 -e BOX_ADGUARD_USER="$CAL_USER" -e BOX_ADGUARD_PASSWORD_FILE=/run/box/pw \
       -v "$INSTALL_DIR/secrets/adguard_password:/run/box/pw:ro" hearthold box-wire adguard
   fi
-  say "applications: ${apps[*]}"
+  say 'applications: %s' "${apps[*]}"
 }
 
 # Household account of Wallos. An account already there is never touched; when the box did not make it, no password is
@@ -853,11 +895,11 @@ wire_wallos() {
   gen_secret wallos_password 18
   answer=$(compose exec -T -u www-data -w /var/www/html wallos php -r "$(sed 1d "$INSTALL_DIR/lib/wallos-account.php")" -- \
     "$CAL_USER" "$BOX_LANG" "$([ "$BOX_LANG" = fr ] && echo EUR || echo USD)" < "$pw") \
-    || { [ "$fresh" = 0 ] || rm -f "$pw"; die "could not create the Wallos account"; }
+    || { [ "$fresh" = 0 ] || rm -f "$pw"; die 'could not create the Wallos account'; }
   case "${answer##*$'\n'}" in  # last line: PHP may print a notice before it
-    created) say "wallos: household account « $CAL_USER »" ;;
-    exists) [ "$fresh" = 0 ] || rm -f "$pw"; say "wallos: account already there, kept" ;;
-    *) [ "$fresh" = 0 ] || rm -f "$pw"; die "unexpected answer from Wallos while creating the account: $answer" ;;
+    created) say 'wallos: household account « %s »' "$CAL_USER" ;;
+    exists) [ "$fresh" = 0 ] || rm -f "$pw"; say 'wallos: account already there, kept' ;;
+    *) [ "$fresh" = 0 ] || rm -f "$pw"; die 'unexpected answer from Wallos while creating the account: %s' "$answer" ;;
   esac
 }
 
@@ -866,22 +908,16 @@ summary() {
   install -m 755 "$INSTALL_DIR/box" /usr/local/bin/box
   card=$( { ip -4 -o addr show 2>/dev/null || true; } | awk -v ip="$BOX_IP" '{a=$4; sub(/\/.*/, "", a); if (a == ip) {print $2; exit}}')
   [ -z "$card" ] || mac=$(cat "/sys/class/net/$card/address" 2>/dev/null) || true
-  cat <<EOF
-
-The box is ready.
-
-1. Open the home page, from a phone or a computer on the home network:   $URL_HOME
-$([ -n "$DOMAIN" ] || printf '   The browser says that the connection is not private: expected the first time, the certificate is made by your box.\n   Choose « Advanced », then continue: that page explains how to install the certificate, once per device.\n')
-2. See the passwords there, without copying them by hand:   sudo box secrets share
-
-3. Keep this address: in the settings of your router, reserve $BOX_IP for this machine
-   (« static lease » or « DHCP reservation »; its name in the list: $(hostname 2>/dev/null || echo '?')${mac:+, or $mac}).
-$([ -s "$INSTALL_DIR/backup.env" ] || printf '\n4. Nothing is backed up yet. Plug in another disk, then:   sudo box backup setup\n')
-Phones: box pair      State: box status      Applications: box apps      Everything else: box help
-$(enabled vaultwarden && printf 'Passwords of the family (Vaultwarden): one account per person, sudo box invite you@example.org\n')
-$(enabled adguard && printf 'Ad blocking: nothing changes at home until your router gives %s as DNS server\n' "$BOX_IP")
-$(enabled tailscale && printf 'From outside: sudo box remote\n')
-EOF
+  say '\nThe box is ready.\n'
+  say '1. Open the home page, from a phone or a computer on the home network:   %s' "$URL_HOME"
+  [ -n "$DOMAIN" ] || say '   The browser says that the connection is not private: expected the first time, the certificate is made by your box.\n   Choose « Advanced », then continue: that page explains how to install the certificate, once per device.'
+  say '\n2. See the passwords there, without copying them by hand:   sudo box secrets share'
+  say '\n3. Keep this address: in the settings of your router, reserve %s for this machine\n   (« static lease » or « DHCP reservation »; its name in the list: %s).' "$BOX_IP" "$(hostname 2>/dev/null || echo '?')${mac:+ / $mac}"
+  [ -s "$INSTALL_DIR/backup.env" ] || say '\n4. Nothing is backed up yet. Plug in another disk, then:   sudo box backup setup'
+  say '\nPhones: box pair      State: box status      Applications: box apps      Everything else: box help'
+  if enabled vaultwarden; then say 'Passwords of the family (Vaultwarden): one account per person, sudo box invite you@example.org'; fi
+  if enabled adguard; then say 'Ad blocking: nothing changes at home until your router gives %s as DNS server' "$BOX_IP"; fi
+  if enabled tailscale; then say 'From outside: sudo box remote'; fi
 }
 
 # Immich: the household account (its first account is the administrator) and, for Hearthold, a key that can only read.
@@ -889,7 +925,7 @@ wire_immich() {
   local key="$INSTALL_DIR/secrets/immich_api_key" answer have=0
   [ -s "$key" ] && have=1
   answer=$(compose run --rm --no-deps -T --user 0:0 -e BOX_IMMICH_USER="$CAL_USER" -e BOX_IMMICH_HAVE_KEY="$have" -e BOX_IMMICH_PASSWORD_FILE=/run/box/pw \
-    -v "$INSTALL_DIR/secrets/immich_password:/run/box/pw:ro" hearthold box-wire immich) || die "could not prepare Immich"
+    -v "$INSTALL_DIR/secrets/immich_password:/run/box/pw:ro" hearthold box-wire immich) || die 'could not prepare Immich'
   if [ -n "$answer" ]; then printf '%s\n' "$answer" | sed -n 's/^HEARTHOLD_BOX_IMMICH_KEY //p' | tr -d '\n' > "$key"; fi
   chmod 600 "$key"; owned_by_hearthold "$key"
 }
@@ -897,8 +933,8 @@ wire_immich() {
 # Not « box up »: it would open applications whose account is perhaps not created yet.
 CLOSED=0; PENDING=0
 closed_notice() {
-  [ "$PENDING" = 0 ] || printf '\nThe new settings are NOT applied: a box already running goes on with the old ones, access included.\nFix the error above, then run install.sh again.\n' >&2
-  [ "$CLOSED" = 0 ] || printf '\nThe installation did not finish: the box is closed (nothing answers), its data is intact.\nFix the error above, then run install.sh again: it opens the box when everything is ready.\n' >&2
+  [ "$PENDING" = 0 ] || t '\nThe new settings are NOT applied: a box already running goes on with the old ones, access included.\nFix the error above, then run install.sh again.\n' >&2
+  [ "$CLOSED" = 0 ] || t '\nThe installation did not finish: the box is closed (nothing answers), its data is intact.\nFix the error above, then run install.sh again: it opens the box when everything is ready.\n' >&2
 }
 
 main() {
@@ -907,7 +943,7 @@ main() {
   remember
   if [ "$DRY" = 1 ]; then
     settings; secrets; render
-    say "dry run: files written in $INSTALL_DIR, nothing started"
+    say 'dry run: files written in %s, nothing started' "$INSTALL_DIR"
     return
   fi
   settings
@@ -920,9 +956,9 @@ main() {
   rm -f -- "$INSTALL_DIR/stopped"
   # The state of the box on its home page, and the alerts if they are on.
   if [ -d /run/systemd/system ]; then
-    BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/alerts.sh" timer || warn "the box will not check itself: see above"
+    BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/alerts.sh" timer || warn 'the box will not check itself: see above'
     # Not in the middle of « box update », which is a problem of its own until it ends: the timer comes after it.
-    [ -s "$INSTALL_DIR/.update/phase" ] || BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/alerts.sh" check >/dev/null || warn "something does not work: sudo box check"
+    [ -s "$INSTALL_DIR/.update/phase" ] || BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/alerts.sh" check >/dev/null || warn 'something does not work: sudo box check'
   fi
   summary
 }

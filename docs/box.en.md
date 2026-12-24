@@ -31,7 +31,8 @@ curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/ge
 sudo bash get.sh
 ```
 
-This small script installs the **latest published version**. A `git clone` of the repository would give the work in progress,
+This small script installs the **latest published version**, after checking its signature (with a tool of 150 MB, downloaded
+for that and removed afterwards). A `git clone` of the repository would give the work in progress,
 not tested yet: for development only.
 
 The installer checks the machine before touching anything, then:
@@ -42,7 +43,8 @@ The installer checks the machine before touching anything, then:
 3. creates the first document types (in French if the system language is French, otherwise in English; `--lang` to choose)
    and the two deadline fields;
 4. adds a rule to Paperless (a "workflow") that lets the read-only account see each new document. Without it, Paperless
-   shows a document only to the account that added it;
+   shows a document only to the account that added it. Another rule puts the field "Deadline",
+   empty, on each new document, ready to fill in (not wanted? disable it in Paperless, without deleting it);
 5. creates the household account in Radicale (`family`, or `famille` in French) with a first calendar, and a `hearthold`
    account that can only read; chooses the password of the Actual server and creates the household account in Wallos
    (otherwise the first visitor would, and would be its administrator). Same for Immich, with a key for Hearthold that can
@@ -65,6 +67,10 @@ refuses to start again on an empty folder.
 `box apps` shows the applications installed; `sudo box apps add immich` adds one, `sudo box apps remove wallos` stops one (its data
 stays).
 The household account (`family` or `famille`) keeps its name if you change the language.
+
+The installation, the `box` commands, the home page and the alerts speak the language of the system, English or French. To
+change it: `sudo box setup --lang en` or `--lang fr`. The report of `box report` stays in English: it is made to go with a
+request for help.
 
 ## Addresses
 
@@ -238,6 +244,10 @@ and offers two solutions:
 
 ## First steps
 
+The home page of the box starts with "To begin": the certificate, the passwords, a first paper, a phone, the address to reserve, the backup. In detail, application by application:
+
+- **Papers**: drop a PDF or a photo in Paperless, then choose its type. Every new paper already bears the "Deadline" field:
+  fill it in if there is a date not to miss.
 - **Phones**: step by step, app by app, in [setting up phones](telephones.en.md). `box pair` displays two QR codes to scan with the camera, with the phone on the home Wi-Fi. The first one opens the
   home page (certificate to install, links to everything). The second one, for Android, opens DAVx5 with the address, account and
   password of the calendars already filled in: it contains that password, show it only to the household.

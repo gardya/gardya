@@ -30,7 +30,7 @@ test('bundle: pins the image of its own version, holds what install.sh needs, an
 
 test('get.sh: checks the signature with the same cosign as « box update »', () => {
   const read = (f) => fs.readFileSync(new URL(`../box/${f}`, import.meta.url), 'utf8');
-  assert.equal(read('get.sh').match(/^COSIGN=(.*)$/m)[1], read('versions.lock').match(/^COSIGN\s+(\S+)/m)[1]);
+  assert.equal(read('get.sh').match(/^COSIGN=(.*)$/m)[1], read('versions.lock').match(/^COSIGN\s+\S+:(v[\d.]+)@/m)[1]);
 });
 
 test('bundle: refuses an image without digest and a malformed version', { skip }, () => {

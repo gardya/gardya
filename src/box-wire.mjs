@@ -38,11 +38,13 @@ export async function waitFor(url, { fetchImpl = fetch, tries = 90, delayMs = 20
 }
 
 export const READER_WORKFLOW = 'Hearthold: the read-only account sees new documents';
+export const DEADLINE_WORKFLOW = 'Hearthold: a deadline to fill in on every new document';
 
 /**
  * Paperless, with an administrator token given by install.sh: create what is missing: the starter document types (without owner, so every
  * account with the view right sees them), the deadline custom fields, and a workflow that gives the read-only account
- * the view right on every new document (Paperless gives a document to the account that adds it, and only to it).
+ * the view right on every new document (Paperless gives a document to the account that adds it, and only to it), and one that
+ * puts the deadline field, empty, on it: Paperless shows a field only on the documents that carry it.
  * Idempotent: existing names are left as they are.
  */
 export async function wirePaperless({ url, adminTokenFile, lang, reader = 'chat-ro', fetchImpl = fetch, log = () => {}, wait = {} }) {
@@ -67,6 +69,14 @@ export async function wirePaperless({ url, adminTokenFile, lang, reader = 'chat-
     await create('/workflows/', { name: READER_WORKFLOW, order: 0, enabled: true,
       triggers: [{ type: 2, matching_algorithm: 0, sources: [1, 2, 3] }],
       actions: [{ type: 1, assign_view_users: [readerId] }] });
+    created++;
+  }
+  if (!flows.has(DEADLINE_WORKFLOW)) {
+    const deadline = (await list('/custom_fields/?page_size=1000')).find((x) => x.name === seed.deadline)?.id;
+    if (!deadline) throw new Error(`Paperless field « ${seed.deadline} » not found`);
+    await create('/workflows/', { name: DEADLINE_WORKFLOW, order: 1, enabled: true,
+      triggers: [{ type: 2, matching_algorithm: 0, sources: [1, 2, 3] }],
+      actions: [{ type: 1, assign_custom_fields: [deadline] }] });
     created++;
   }
   log(`paperless: ${created} starter type(s), field(s) or workflow created`);
