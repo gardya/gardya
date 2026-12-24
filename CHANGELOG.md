@@ -9,6 +9,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : `sudo box update` installe la dernière version publiée, après vérification de sa signature. Si une application ne redevient pas saine, l'ancienne version revient avec ses données d'avant ; une mise à jour coupée (panne de courant) est remise en ordre au lancement suivant (docs/box.md).
 - Box : **mots de passe (Vaultwarden)**. Inscriptions fermées : `sudo box invite ADRESSE` laisse une personne ouvrir son compte. Jamais relié à Hearthold ; page d'administration injoignable.
 - Box : `sudo box backup setup` choisit un dossier (disque USB, NAS monté) ou un stockage distant, puis la box se sauvegarde chaque nuit, chiffrée, sans s'arrêter (restic). `sudo box restore` remet une sauvegarde en place, sur la même box ou sur une nouvelle ; ce que la box contenait est mis de côté (docs/box.md).
+- Box : **blocage des pubs (AdGuard Home)**, seulement si demandé (`--apps …,adguard`). Réglé pour un foyer : réseau local seulement, un jour d'historique au lieu de 90, serveur DNS européen avec un secours. Rien ne change à la maison tant que la box internet ne l'utilise pas comme DNS.
 
 ### Corrigé
 - Box : après une mise à jour coupée, `box update` refuse de remettre en ordre une box dont le disque de données n'est pas monté (elle repartait vide).

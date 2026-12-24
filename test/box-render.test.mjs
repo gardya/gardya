@@ -22,7 +22,7 @@ function dryRun(...args) {
 test('dry run: every file of the box, images pinned by digest, no secret outside secrets/', { skip }, () => {
   const { dir, read } = dryRun();
   const env = read('.env');
-  for (const name of ['CADDY', 'POSTGRES', 'REDIS', 'PAPERLESS', 'TIKA', 'GOTENBERG', 'RADICALE', 'ACTUAL', 'WALLOS', 'VAULTWARDEN', 'IMMICH', 'IMMICHML', 'IMMICHDB', 'VALKEY', 'HEARTHOLD']) assert.match(env, new RegExp(`^IMG_${name}=\\S+@sha256:[0-9a-f]{64}$`, 'm'), name);
+  for (const name of ['CADDY', 'POSTGRES', 'REDIS', 'PAPERLESS', 'TIKA', 'GOTENBERG', 'RADICALE', 'ACTUAL', 'WALLOS', 'VAULTWARDEN', 'ADGUARD', 'IMMICH', 'IMMICHML', 'IMMICHDB', 'VALKEY', 'HEARTHOLD']) assert.match(env, new RegExp(`^IMG_${name}=\\S+@sha256:[0-9a-f]{64}$`, 'm'), name);
   assert.match(env, /^PAPERLESS_URL=https:\/\/192\.168\.1\.10:8443$/m);
   assert.match(env, /^PAPERLESS_OCR_LANGUAGE=fra\+eng$/m);
   assert.match(env, /^PAPERLESS_ALLOWED_HOSTS=192\.168\.1\.10,paperless,localhost$/m);
@@ -124,7 +124,7 @@ test('--apps: only the chosen applications, Paperless always', { skip }, () => {
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless,actual$/m);
   assert.deepEqual(Object.keys(JSON.parse(read('hearthold/extra.json'))), ['paperless', 'actual']);
-  assert.doesNotMatch(read('caddy/Caddyfile'), /radicale|wallos|immich|vaultwarden/);
+  assert.doesNotMatch(read('caddy/Caddyfile'), /radicale|wallos|immich|vaultwarden|adguard/);
   assert.doesNotMatch(read('home/index.html'), /Calendars|Subscriptions|Photos/);
   r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', '--apps', 'none'], { encoding: 'utf8' });
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless$/m);
@@ -139,7 +139,17 @@ test('ports: only those of the applications chosen, only 80 and 443 with a domai
     assert.match(c, /\n {4}volumes:\n {6}- \.\/caddy\/Caddyfile/, 'the rest of the file is kept'); return [...c.matchAll(/"\$\{BOX_BIND:-\$\{BOX_IP\}\}:(\d+):\1"/g)].map((m) => +m[1]); };
   assert.deepEqual(ports(), [80, 443, 8443, 8444, 8445, 8446, 8447, 8448, 8449]);
   assert.deepEqual(ports('--apps', 'actual'), [80, 443, 8443, 8444, 8446]);
+  assert.deepEqual(ports('--apps', 'adguard'), [80, 443, 8443, 8444, 8450]);
   assert.deepEqual(ports('--domain', 'maison.example.org'), [80, 443]);
+});
+
+test('AdGuard: only when asked for', { skip }, () => {
+  const { dir, read } = dryRun('--apps', 'radicale,adguard');
+  assert.match(read('.env'), /^COMPOSE_PROFILES=paperless,radicale,adguard$/m);
+  assert.match(read('caddy/Caddyfile'), /https:\/\/192\.168\.1\.10:8450 \{\n\timport local_only\n\ttls internal\n\treverse_proxy adguard:80/);
+  assert.match(read('home/index.html'), /box secrets show dns/);
+  assert.ok(read('secrets/adguard_password').length >= 24);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('run again without options: the settings of the box are kept; --local, --domain none and --apps change them', { skip }, () => {

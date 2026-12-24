@@ -32,7 +32,7 @@ EOF
 url_of() {
   case "$1" in
     caddy) echo "$URL_HOME" ;; paperless) echo "$URL_PAPERLESS" ;; hearthold) echo "$URL_HEARTHOLD" ;;
-    radicale) echo "${URL_RADICALE:-}" ;; actual) echo "${URL_ACTUAL:-}" ;; wallos) echo "${URL_WALLOS:-}" ;; immich) echo "${URL_IMMICH:-}" ;; vaultwarden) echo "${URL_VAULTWARDEN:-}" ;; *) echo "" ;;
+    radicale) echo "${URL_RADICALE:-}" ;; actual) echo "${URL_ACTUAL:-}" ;; wallos) echo "${URL_WALLOS:-}" ;; immich) echo "${URL_IMMICH:-}" ;; vaultwarden) echo "${URL_VAULTWARDEN:-}" ;; adguard) echo "${URL_ADGUARD:-}" ;; *) echo "" ;;
   esac
 }
 
@@ -91,7 +91,10 @@ secrets_show() {
       printf 'Subscriptions (Wallos) %s\n  user: %s\n  password: %s\n' "${URL_WALLOS:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/wallos_password")" ;;
     photos) printf 'Photos (Immich) %s\n  e-mail: %s@hearthold.invalid\n  password: %s\n' "${URL_IMMICH:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/immich_password")" ;;
     backup) printf 'Backups\n  password: %s\n' "$(cat "$BOX_DIR/secrets/backup_password")" ;;
-    *) echo "box secrets show paperless|hearthold|agenda|budget|subscriptions|photos|backup" >&2; exit 2 ;;
+    dns)
+      [ -s "$BOX_DIR/secrets/adguard_password" ] || { echo "AdGuard is not installed (install.sh --apps)" >&2; exit 1; }
+      printf 'Ad blocking (AdGuard Home) %s\n  user: %s\n  password: %s\n' "${URL_ADGUARD:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/adguard_password")" ;;
+    *) echo "box secrets show paperless|hearthold|agenda|budget|subscriptions|photos|dns|backup" >&2; exit 2 ;;
   esac
 }
 
@@ -146,7 +149,7 @@ uninstall() {
     [ "$a" = supprimer ] || { echo "nothing deleted"; exit 1; }
     compose down --remove-orphans
     rm -f /usr/local/bin/box; no_timer
-    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
+    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
     rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked"

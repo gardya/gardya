@@ -25,6 +25,7 @@ services:
       - "${BOX_BIND:-${BOX_IP}}:8447:8447"    # Wallos, subscriptions (without a domain)
       - "${BOX_BIND:-${BOX_IP}}:8448:8448"    # Immich, photos (without a domain)
       - "${BOX_BIND:-${BOX_IP}}:8449:8449"    # Vaultwarden, passwords (without a domain)
+      - "${BOX_BIND:-${BOX_IP}}:8450:8450"    # AdGuard Home, administration (without a domain)
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./home:/srv/home:ro
@@ -161,6 +162,21 @@ services:
       interval: 10s
       timeout: 10s
       retries: 12
+
+  # Ad blocking for the whole home, only when asked for (--apps): the household loses Internet if its DNS stops. The first-run
+  # page (port 3000) is never published; until the wiring is done, port 53 answers nothing.
+  adguard:
+    <<: *common
+    image: ${IMG_ADGUARD}
+    profiles: [adguard]
+    environment:
+      TZ: ${TZ}
+    ports:
+      - "${BOX_IP}:53:53/tcp"
+      - "${BOX_IP}:53:53/udp"
+    volumes:
+      - ${DATA_DIR}/adguard/conf:/opt/adguardhome/conf
+      - ${DATA_DIR}/adguard/work:/opt/adguardhome/work
 
   # Photos. Only « library » (originals, and what Immich derives from them) and « db » hold data; models are downloaded again.
   immich:
