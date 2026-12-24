@@ -106,11 +106,12 @@ attach_disk() { # DEVICE FILE-SYSTEM UUID [WHERE IT IS OPEN NOW]
 }
 
 format_disk() { # DEVICE SIZE NAME
-  local a dev=$1
+  local a dev=$1 start
   [ -t 0 ] || die 'a disk is only formatted by somebody who confirms it at the terminal'
+  start=$(set -o pipefail; head -c 4194304 "$dev" 2>/dev/null | tr -d '\0' | wc -c) || die 'this disk cannot be read: it may be damaged. Nothing was changed'
   say '\nThis disk will be ERASED and prepared for the backups:'
   say '  %s, %s' "$3" "$(size_of "$2")"
-  if [ "$(head -c 4194304 "$dev" 2>/dev/null | tr -d '\0' | head -c 1 | wc -c)" = 0 ]; then say '  It looks empty: no file system, and only zeros at its beginning.'
+  if [ "$start" -eq 0 ]; then say '  It looks empty: no file system, and only zeros at its beginning.'
   else say '  It holds SOMETHING that this machine cannot read (an encrypted disk, perhaps). If in doubt, stop here.'; fi
   read -r -p "$(t 'To erase it, type its name, %s (Enter: stop): ' "${dev#/dev/}")" a || a=""
   [ "$a" = "${dev#/dev/}" ] || die 'not confirmed. Nothing was changed'
@@ -169,9 +170,13 @@ choose_disk() { # sets PLACE; with RESTORING=1, where backups are: nothing is ev
   done
 }
 
-# A disk unplugged then plugged in again is not mounted by itself.
+# A disk unplugged then plugged in again is not mounted by itself. A disk that is still there is left alone: others may use it.
 mount_again() {
+  local src
   if [ "${BACKUP_LOCAL:-}" != 1 ] || [ -z "${BACKUP_MOUNT:-}" ] || [ -f "$BACKUP_REPO/config" ]; then return 0; fi
-  umount -l "$BACKUP_MOUNT" 2>/dev/null || true
+  if src=$(findmnt -nvo SOURCE -M "$BACKUP_MOUNT" 2>/dev/null); then
+    case "$src" in /dev/*) if is_block "$src"; then return 0; fi ;; *) return 0 ;; esac
+    umount -l "$BACKUP_MOUNT" 2>/dev/null || true
+  fi
   mount "$BACKUP_MOUNT" 2>/dev/null || true
 }

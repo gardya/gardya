@@ -101,8 +101,10 @@ services:
       PAPERLESS_URL: ${PAPERLESS_URL}
       # PAPERLESS_URL alone limits the accepted Host to its name: Hearthold and the wiring call http://paperless:8000
       PAPERLESS_ALLOWED_HOSTS: ${PAPERLESS_ALLOWED_HOSTS}
+      PAPERLESS_CSRF_TRUSTED_ORIGINS: ${PAPERLESS_TRUSTED_ORIGINS}    # signing in by the address when the box has a name
       PAPERLESS_TIME_ZONE: ${TZ}
       PAPERLESS_OCR_LANGUAGE: ${PAPERLESS_OCR_LANGUAGE}
+      PAPERLESS_THREADS_PER_WORKER: ${PAPERLESS_OCR_TASKS}
       PAPERLESS_TIKA_ENABLED: "1"
       PAPERLESS_TIKA_ENDPOINT: http://paperless-tika:9998
       PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://paperless-gotenberg:3000

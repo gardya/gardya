@@ -159,6 +159,7 @@ test('--name: the box answers to its name and to its address, everything it writ
   for (const p of [8443, 8444, 8447, 8449]) assert.ok(caddy.includes(`https://192.168.1.10:${p}, https://maison.local:${p} {`), String(p));
   assert.match(read('.env'), /^BOX_LISTEN=0\.0\.0\.0$/m);
   assert.match(read('.env'), /^PAPERLESS_ALLOWED_HOSTS=maison\.local,192\.168\.1\.10,paperless,localhost$/m);
+  assert.match(read('.env'), /^PAPERLESS_TRUSTED_ORIGINS=https:\/\/192\.168\.1\.10:8443$/m, 'signing in by the address');
   assert.match(read('.env'), /^URL_VAULTWARDEN=https:\/\/maison\.local:8449$/m);
   assert.match(read('home/index.html'), /href="https:\/\/maison\.local:8443"/);
   assert.doesNotMatch(read('home/index.html'), /DHCP/, 'no address to reserve');
@@ -254,4 +255,40 @@ test('one address for all the applications: each receives its own session cookie
     assert.deepEqual(left, [...all.filter((c) => sent[app].includes(c)), 'theme', 'mysessionid'], app);
   }
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('pages read at the same time by Paperless: as many as the cores and the memory allow, at least one', { skip }, () => {
+  const f = fs.readFileSync(SCRIPT, 'utf8').match(/^enabled\(\).*$/m)[0] + '\n' + fs.readFileSync(SCRIPT, 'utf8').match(/^ocr_tasks\(\)[^]*?^}/m)[0];
+  const n = (apps, cores, mb) => Number(spawnSync('bash', ['-c', `set -eu; APPS='${apps}'; ${f}\nocr_tasks ${cores} ${mb}`], { encoding: 'utf8' }).stdout);
+  for (const [cores, mb, want] of [[2, 1900, 1], [2, 2979, 2], [4, 2979, 3], [16, 2979, 3], [16, 3900, 6], [4, 7800, 4], [1, 16000, 1]]) assert.equal(n('paperless', cores, mb), want, `${cores} cores, ${mb} MB`);
+  for (const [cores, mb, want] of [[4, 5800, 2], [4, 7800, 4], [16, 7800, 9], [16, 15955, 16]]) assert.equal(n('paperless immich', cores, mb), want, `photos, ${cores} cores, ${mb} MB`);
+  const { dir, read } = dryRun(); assert.match(read('.env'), /^PAPERLESS_OCR_TASKS=[1-9]\d*$/m); fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const lib = (name) => new URL(`../box/lib/${name}`, import.meta.url).pathname;
+const sh = (code) => spawnSync('bash', ['-c', code], { encoding: 'utf8', env: { ...process.env, BOX_MESSAGES: 'en' } });
+
+test('disk of the backups: one still plugged in is never closed, one that is gone is opened again', { skip }, () => {
+  const run = (found, block) => sh(`set -eu; . '${lib('i18n.sh')}'; . '${lib('disk.sh')}'
+    findmnt() { ${found}; }; is_block() { ${block}; }; umount() { echo "umount $*"; }; mount() { echo "mount $*"; }
+    BACKUP_LOCAL=1 BACKUP_MOUNT=/home BACKUP_REPO=/nowhere; mount_again`).stdout;
+  assert.equal(run('echo /dev/sda2', 'true'), '');
+  assert.equal(run('echo nas:/share', 'false'), '');
+  assert.equal(run('echo /dev/sdb1', 'false'), 'umount -l /home\nmount /home\n');
+  assert.equal(run('return 1', 'false'), 'mount /home\n');
+});
+
+test('a disk that cannot be read is not said to be empty, nor formatted', { skip }, () => {
+  const f = fs.readFileSync(lib('disk.sh'), 'utf8').match(/^format_disk\(\)[^]*?^}/m)[0].replace('[ -t 0 ]', 'true');
+  const r = sh(`set -eu; . '${lib('i18n.sh')}'; . '${lib('disk.sh')}'; die() { echo "$1"; exit 1; }; mkfs.ext4() { echo FORMATTED; }; ${f}\nformat_disk /dev/none 2000000000 x </dev/null`);
+  assert.match(r.stdout, /cannot be read/); assert.doesNotMatch(r.stdout, /looks empty|FORMATTED/); assert.notEqual(r.status, 0);
+});
+
+test('new address of a box with a name: said only when AdGuard or Tailscale keep the former one', { skip }, () => {
+  const src = fs.readFileSync(new URL('../box/box', import.meta.url), 'utf8').match(/^check_address\(\)[^]*?^}/m)[0];
+  const run = (name, apps) => sh(`set -eu; . '${lib('i18n.sh')}'; ip() { if [ "$2" = -o ]; then echo '2: eth0 inet 192.168.1.20/24 x'; else echo '1.1.1.1 src 192.168.1.20 uid 0'; fi; }
+    env_of() { case $1 in BOX_IP) echo 192.168.1.10 ;; BOX_NAME) echo '${name}' ;; COMPOSE_PROFILES) echo '${apps}' ;; esac; }\n${src}\ncheck_address`);
+  assert.equal(run('maison', 'paperless,wallos').stderr, '');
+  assert.match(run('maison', 'paperless,adguard').stderr, /new address \(192\.168\.1\.20, before: 192\.168\.1\.10\).*maison\.local/);
+  assert.match(run('', 'paperless').stderr, /no longer an address/);
 });

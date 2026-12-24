@@ -16,6 +16,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : chaque application est limitée à 1 000 processus. Une application déréglée ne bloque plus toute la machine.
 
 ### Corrigé
+- Sur une machine qui a beaucoup de cœurs et peu de mémoire, la lecture d'un gros PDF ne risque plus de prendre toute la mémoire : Paperless lit moins de pages à la fois.
 - `hearthold triage --undo` remet le champ « Échéance » vide s'il l'était avant, au lieu de le retirer du document.
 
 ## [0.10.1-alpha.1] - 2026-12-24
