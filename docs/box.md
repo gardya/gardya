@@ -88,6 +88,12 @@ Ces noms doivent pointer vers la box, et le port 80 doit être joignable depuis 
 certificats** (et à rediriger vers HTTPS). Les applications restent limitées au réseau local, sauf avec `--public`.
 N'ouvrez pas le port 443 si vous n'avez pas choisi `--public` : il ne servirait à rien.
 
+Une box déjà installée peut passer à un domaine : `sudo ./install.sh --domain maison.example.org`. Les données, les comptes, les
+mots de passe et les liens donnés par l'assistant suivent. Restent à changer, sur chaque appareil, les adresses déjà
+enregistrées (applications, agendas : `box pair` redonne les QR codes) et celle de Hearthold dans votre assistant IA. Le
+certificat de la box installé sur les téléphones ne sert plus, mais gardez-le si vous pensez revenir en arrière
+(`--domain none`) : c'est le même qui resservira.
+
 ## Au quotidien
 
 ```sh
