@@ -8,17 +8,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 **Un dossier à envoyer ? La box rassemble les papiers.** C'est une version d'essai : gardez une autre copie de ce qui compte.
 
-- **Un dossier de location, de prêt ou pour la CAF** : tapez `sudo box dossier logement`. La box cherche les papiers, dit ce qui manque, et ouvre une page pour télécharger le fichier. Donnez le nom du destinataire : il est écrit en travers de chaque page.
+- **Un dossier de location, de prêt ou pour la CAF** : tapez `sudo box dossier logement`. La box cherche les papiers, dit ce qui manque, et ouvre une page pour télécharger le fichier. Donnez le nom du destinataire : il est écrit en travers de chaque page. `sudo box dossier` montre les autres dossiers.
 - **L'inventaire pour l'assurance** : `sudo box dossier inventaire` rassemble les factures, et les photos si vous les mettez dans un album « Inventaire » d'Immich.
-- **Sauvegarder sur un NAS** : la box accepte le SFTP, que presque tous les NAS proposent.
+- **Sauvegarder sur un NAS** : la box accepte le SFTP, que presque tous les NAS proposent. Tapez `sudo box backup setup --repo sftp:compte@nas:/dossier`, puis collez sur le NAS la ligne que la box affiche.
 
 **Pour mettre à jour :** `sudo box update`.
 
 **In English.** **Papers to send? The box gathers them.** This is a trial version: keep another copy of what matters.
 
-- **Papers for a rental, a loan or benefits (in France)**: type `sudo box dossier logement`. The box looks for the papers, says what is missing, and opens a page to download the file. Give the name of the recipient: it is written across each page.
+- **Papers for a rental, a loan or benefits (in France)**: type `sudo box dossier logement`. The box looks for the papers, says what is missing, and opens a page to download the file. Give the name of the recipient: it is written across each page. `sudo box dossier` shows the other files it knows.
 - **The inventory for your insurance**: `sudo box dossier inventaire` gathers the invoices, and the photos if you put them in an album of Immich named « Inventaire ».
-- **Back up to a NAS**: the box accepts SFTP, which almost every NAS offers.
+- **Back up to a NAS**: the box accepts SFTP, which almost every NAS offers. Type `sudo box backup setup --repo sftp:account@nas:/folder`, then paste on the NAS the line that the box shows.
 
 **To update:** `sudo box update`. The details below are in French.
 
