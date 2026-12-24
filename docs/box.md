@@ -213,7 +213,12 @@ signale et propose deux solutions :
 DHCP). À savoir avant de le faire : **si la machine s'arrête, plus personne n'a Internet** à la maison, y compris pendant une
 mise à jour ou un redémarrage. Notez l'ancien réglage de la box internet, pour pouvoir le remettre. N'ajoutez pas un second
 serveur DNS « de secours » : les appareils l'utiliseraient aussi, et les pubs reviendraient par moments. Avant de retirer
-AdGuard de la machine, remettez l'ancien réglage.
+AdGuard de la machine, ou de désinstaller la box, remettez l'ancien réglage. Gardez aussi un autre serveur DNS pour la machine
+elle-même : si AdGuard tombait en panne, elle ne pourrait plus rien télécharger pour le réparer.
+
+Si des pubs passent encore : la box internet annonce peut-être aussi son propre DNS en IPv6, que les appareils utilisent alors
+à la place (AdGuard n'écoute ici qu'en IPv4). Et toutes les box internet ne laissent pas changer le DNS : on peut alors le
+régler appareil par appareil, dans les réglages du Wi-Fi.
 
 La box le règle pour un foyer : il ne répond qu'au réseau local, garde un jour d'historique des sites demandés (90 par défaut
 chez AdGuard) et interroge DNS4EU, un service européen, avec Cloudflare en secours. Tout se change dans AdGuard, l'installation

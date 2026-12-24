@@ -280,6 +280,8 @@ case "$(wallos_login "$(cat "$BOX/secrets/wallos_password")" family)" in 302*) ;
 ok "applications added later are served, with their account, and read by Hearthold"
 # AdGuard: resolves, blocks, asks for its password, never shows its first-run page.
 grep -q 'does not find names' "$OUT" && fail "AdGuard does not resolve"
+grep -q 'adguard: household account and settings done' "$OUT" || fail "AdGuard kept its factory settings"
+st=$(box status 2>&1 || true); echo "$st" | grep -q '^adguard .*healthy' || fail "AdGuard is not healthy: $st"
 nslookup -timeout=5 example.com "$IP" | grep -A9 'Name:' | grep -q '^Address' || fail "the box does not answer DNS requests"
 for _ in $(seq 30); do blocked=$(nslookup -timeout=5 doubleclick.net "$IP" || true); case "$blocked" in *'Address: 0.0.0.0'*) break ;; esac; sleep 2; done
 case "$blocked" in *'Address: 0.0.0.0'*) ;; *) fail "advertising is not blocked: $blocked" ;; esac

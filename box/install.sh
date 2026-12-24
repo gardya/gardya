@@ -624,7 +624,7 @@ close_box() {
   CLOSED=1; PENDING=0
   compose stop caddy hearthold
   if enabled radicale; then compose stop radicale; fi
-  if ! enabled adguard && [ -n "$(compose --profile adguard ps -q adguard 2>/dev/null)" ]; then
+  if ! enabled adguard && [ -n "$(compose --profile adguard ps -aq adguard 2>/dev/null)" ]; then
     warn "AdGuard is taken out: if your router gives $BOX_IP as DNS, put its former DNS back, or the home has no Internet"
   fi
   for a in $OPTIONAL_APPS; do  # taken out by --apps: no container left running; the data stays

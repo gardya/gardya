@@ -260,6 +260,8 @@ test('AdGuard: household account and settings for a home; a setting changed sinc
   assert.equal(sent['/control/querylog/config/update'].interval, 24 * 3600 * 1000);
   assert.equal(st.dns.ratelimit, 0);
   assert.ok(st.dns.fallback_dns.length >= 1 && st.dns.bootstrap_dns.length >= 3, 'not a single provider');
+  st.account = null; st.dns = { ...factory, ratelimit: 50 };
+  assert.equal((await wireAdguard(args)).configured, true, 'a new version with other defaults is still set up');
   st.writes.length = 0; st.dns.upstream_dns = ['https://mine.example/dns-query'];
   assert.equal((await wireAdguard(args)).configured, false);
   assert.equal(st.writes.length, 0, 'the choices of the household are kept');

@@ -132,12 +132,18 @@ no_timer() { # the backups themselves stay where they are
   systemctl daemon-reload || true
 }
 
+warn_dns() {
+  [[ " $APPS " == *" adguard "* ]] || return 0
+  printf 'WARNING: AdGuard stops too. If your router gives %s as DNS, put its former DNS back, or the home has no Internet.\n' "$(env_of BOX_IP)" >&2
+}
+
 uninstall() {
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box uninstall" >&2; exit 1; }
   local purge=0; [ "${1:-}" = --purge ] && purge=1
   exec 9> /run/hearthold-box.lock
   flock -n 9 || { echo "another command is working on the box (installation, backup or update)" >&2; exit 4; }
   [ "$purge" = 1 ] || not_updating
+  warn_dns
   if [ "$purge" = 1 ]; then
     # Only what the box made: never a folder it did not mark, never / nor a mount point.
     case "$DATA_DIR" in /|'') echo "refused: data folder « $DATA_DIR »" >&2; exit 1 ;; esac
@@ -165,7 +171,7 @@ uninstall() {
 case "${1:-}" in
   status) status ;;
   up) not_updating; check_address; compose up -d --wait ;;
-  down) not_updating; compose down ;;
+  down) not_updating; warn_dns; compose down ;;
   logs) shift; compose logs --tail 100 "$@" ;;
   secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
   pair) pair ;;

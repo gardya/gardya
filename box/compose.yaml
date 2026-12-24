@@ -177,6 +177,13 @@ services:
     volumes:
       - ${DATA_DIR}/adguard/conf:/opt/adguardhome/conf
       - ${DATA_DIR}/adguard/work:/opt/adguardhome/work
+    healthcheck:
+      # Before its first run it only has a web page, on port 3000. Then: does it answer DNS requests? This name is AdGuard's own,
+      # answered without Internet: an outage of the provider must not make a sound update look broken.
+      test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null http://127.0.0.1:3000/ 2>/dev/null || nslookup healthcheck.adguardhome.test. 127.0.0.1 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
 
   # Photos. Only « library » (originals, and what Immich derives from them) and « db » hold data; models are downloaded again.
   immich:

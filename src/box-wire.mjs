@@ -208,7 +208,8 @@ export async function wireAdguard({ url, user, passwordFile, fetchImpl = fetch, 
     if (e.status !== 401) throw e;
     log('adguard: password changed since the installation, settings left as they are'); return { configured: false };
   }
-  const factory = now.upstream_dns?.length === 1 && now.upstream_dns[0] === FACTORY_UPSTREAM && !now.fallback_dns?.length && now.ratelimit === 20;
+  // « first »: settings to do, whatever the defaults of this version. The defaults only tell an installation cut half-way.
+  const factory = first || (now.upstream_dns?.length === 1 && now.upstream_dns[0] === FACTORY_UPSTREAM && !now.fallback_dns?.length && now.ratelimit === 20);
   if (factory) { // the DNS settings come last: an installation cut before them starts again here
     await call('/access/set', 'POST', { allowed_clients: LAN, disallowed_clients: [], blocked_hosts: ['version.bind', 'id.server', 'hostname.bind'] });
     await call('/querylog/config/update', 'PUT', { enabled: true, interval: 86400000, anonymize_client_ip: false, ignored: [] });
