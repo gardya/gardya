@@ -220,9 +220,11 @@ p{margin:.3rem 0}code{font-size:1rem;overflow-wrap:anywhere;user-select:all}butt
 <h1>$(html "$1")</h1>
 EOT
 }
-page_copy() { # the buttons copy what is just before them
+page_copy() { # the buttons copy what is just before them; the page left open empties itself too, five minutes after it was read
   cat <<EOT
-<script>for (const b of document.querySelectorAll('button')) b.onclick = async () => {
+<script>const end = Date.now() + 3e5, close5 = () => { if (Date.now() >= end) document.body.replaceChildren('$(t 'This page is closed.')'); };
+setInterval(close5, 5e3); document.addEventListener('visibilitychange', close5);
+for (const b of document.querySelectorAll('button')) b.onclick = async () => {
   const c = b.previousElementSibling;
   try { await navigator.clipboard.writeText(c.textContent); b.textContent = '$(t 'Copied')'; } catch { getSelection().selectAllChildren(c); }
 };</script></html>

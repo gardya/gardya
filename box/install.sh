@@ -552,6 +552,17 @@ EOF
 # Tests only (box/test/e2e-domain.sh): certificates from a test server instead of Let's Encrypt.
 test_authority() { [ -z "${BOX_ACME_CA:-}" ] || printf '{\n\tacme_ca %s\n\tacme_ca_root /data/acme-root.pem\n}\n' "$BOX_ACME_CA"; }
 
+# Without a domain, all the applications share one address: a browser sends the cookies of each to every port. Caddy keeps
+# those that open a session for the application that made them, so that one taken over does not receive the keys of the others.
+SESSIONS="paperless sessionid csrftoken
+hearthold __Secure-hearthold_home
+immich immich_[a-z_]+
+wallos PHPSESSID wallos_login
+adguard agh_session"
+foreign_cookies() { # NAME: the cookies of the other applications, as a regular expression
+  awk -v me="$1" '$1 != me { for (i = 2; i <= NF; i++) out = out (out == "" ? "" : "|") $i } END { print out }' <<< "$SESSIONS"
+}
+
 # One Caddy site per application installed.
 app_sites() {
   local name port sub upstream
@@ -562,6 +573,7 @@ app_sites() {
     else local_only_import; [ "$PUBLIC" = 1 ] || printf '\n'; fi
     [ -z "$DOMAIN" ] && printf '\ttls internal\n'
     [ "$name" = vaultwarden ] && printf '\t@admin path /admin /admin/*\n\trespond @admin 404\n'
+    [ -n "$DOMAIN" ] || printf '\trequest_header Cookie "(^|;\\s*)(%s)=[^;]*" ""\n\trequest_header Cookie "^;\\s*" ""\n' "$(foreign_cookies "$name")"
     printf '\treverse_proxy %s\n}\n' "$upstream"
   done <<< "$APP_TABLE"
 }

@@ -124,6 +124,13 @@ curl -s "${CA[@]}" -o /dev/null -d 'username=intrus&email=i@example.org&password
 [ "$(docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" exec -T wallos php -r '$d=new SQLite3("/var/www/html/db/wallos.db");echo $d->querySingle("SELECT group_concat(username) FROM user");')" = famille ] || fail "a visitor could register in Wallos"
 case "$(wallos_login "$(cat "$BOX/secrets/wallos_password")")" in 302*) ;; *) fail "Wallos refuses the household account" ;; esac
 case "$(wallos_login wrong-password)" in 302*) fail "Wallos accepts a wrong password" ;; esac
+# A browser sends the cookies of every application to each of them (same address): Caddy leaves to each its own session.
+W=$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=wallos)
+# shellcheck disable=SC2016  # for PHP
+printf '<?php echo $_SERVER["HTTP_COOKIE"];' | docker exec -i "$W" sh -c 'cat > /var/www/html/e2e-cookies.php'
+got=$(curl -fsS "${CA[@]}" -b 'sessionid=a; theme=dark; __Secure-hearthold_home=b; immich_access_token=c; PHPSESSID=d' "https://$IP:8447/e2e-cookies.php")
+docker exec "$W" rm /var/www/html/e2e-cookies.php
+[ "$got" = 'theme=dark; PHPSESSID=d' ] || fail "Wallos receives the cookies of others: $got"
 subs=$(mcp list_subscriptions '{}')
 echo "$subs" | grep -q 'total_per_month_eur' || fail "Hearthold cannot read the Wallos database: $subs"
 ok "subscriptions: household account made by the box, registration closed, Hearthold reads its database (read-only)"

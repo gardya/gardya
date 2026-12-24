@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Sécurité
+- Box sans nom de domaine : chaque application ne reçoit plus que ses propres cookies de session.
+- Box : la page de `box secrets share` se vide aussi dans l'onglet resté ouvert, au bout de cinq minutes.
+
 ## [0.10.0-alpha.1] - 2026-12-24
 
 La box parle français, le foyer arrive sur les téléphones, Claude Desktop se branche en trois gestes, et la box sait prévenir et se mettre à jour seule si vous le demandez.
