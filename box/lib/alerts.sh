@@ -56,7 +56,13 @@ problems() {
     last=$(cat "$BOX_DIR/backup.last" 2>/dev/null) || true
     case "$last" in ''|*[!0-9]*) last=$(stat -c %Y "$BOX_DIR/backup.env") ;; esac
     age=$((($(date +%s) - last) / 86400))
-    [ "$age" -le 2 ] || problem backup 'no backup for %s days: sudo box backup, to see why' "$age"
+    if [ "$age" -gt 2 ]; then problem backup 'no backup for %s days: sudo box backup, to see why' "$age"
+    else   # backups are made, but the weekly check does not pass: they may be impossible to read back
+      last=$(cat "$BOX_DIR/backup.checked" 2>/dev/null) || true
+      case "$last" in ''|*[!0-9]*) last=$(stat -c %Y "$BOX_DIR/backup.env") ;; esac
+      age=$((($(date +%s) - last) / 86400))
+      [ "$age" -le 9 ] || problem backup_check 'the backups could not be checked for %s days, they may be damaged: sudo box backup, to see why' "$age"
+    fi
   fi
   if [ -s "$BOX_DIR/.update/phase" ]; then problem update 'an update was interrupted: sudo box update'
   elif [ -f /etc/systemd/system/hearthold-box-update.timer ] && read -r when rc 2>/dev/null < "$BOX_DIR/.update/auto.last" && [ "$rc" != 0 ]; then

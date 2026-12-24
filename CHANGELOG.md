@@ -9,6 +9,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - `sudo box dossier logement` : la box cherche les papiers d'une location, d'un prêt ou de la CAF, dit ce qui manque, puis ouvre pendant 5 minutes une page pour télécharger le fichier sur son ordinateur ou son téléphone. Il n'est jamais écrit sur le disque de la box.
 - `hearthold dossier logement --recipient "Agence Dupont"` : tous les papiers dans un seul PDF, avec « Document exclusivement destiné à Agence Dupont » en travers de chaque page. Fait sur place par Gotenberg, déjà présent dans la box ([docs/dossier.md](docs/dossier.md)).
 - `hearthold dossier inventaire` ajoute les photos des objets, prises dans un album d'Immich que vous choisissez, à côté de leur facture. Facultatif, avec une clé à part que l'assistant IA n'a pas.
+- Sauvegarde vers un NAS par SFTP : `sudo box backup setup --repo sftp:compte@nas:/dossier`. La box crée sa clé et montre la ligne à coller sur le NAS.
+- Alerte quand les sauvegardes se font mais que leur contrôle hebdomadaire échoue : elles sont peut-être abîmées.
+
+### Corrigé
+
+- Stockage distant qui refuse les clés ou ne répond pas : `box backup setup` restait muet jusqu'à un quart d'heure. Il répond maintenant au bout d'une minute environ, et dit pourquoi en clair.
 
 ## [0.11.0-alpha.1] - 2026-12-24
 

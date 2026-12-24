@@ -212,6 +212,10 @@ For a NAS already mounted, give its folder: `sudo box backup setup --to /mnt/nas
 For remote storage, give its address in the format of [restic](https://restic.readthedocs.io/) and its keys in a file:
 `sudo box backup setup --repo s3:https://… --env-file keys.env`.
 
+A NAS, or another machine, also works by SFTP, without mounting anything: `sudo box backup setup --repo sftp:USER@NAS:/folder`.
+The box makes its own key and shows a line to paste in the SSH keys of that account. Give it an account for backups only.
+The box remembers the identity of the NAS from the first connection, and stops if another machine answers in its place.
+
 **Write the password that is displayed somewhere other than the box** (paper, phone). The backups are encrypted: without it,
 nobody can read them, not even you. `sudo box backup password` shows it again; `sudo box status` reminds you until you have
 confirmed that it is written down.
