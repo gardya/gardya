@@ -27,7 +27,10 @@ Vous partez d'un vieux PC, ou n'avez jamais utilisé Linux ? Commencez par [Avan
 
 ## Installer
 
+`curl` manque sur une Debian neuve : la première ligne l'installe.
+
 ```sh
+sudo apt update && sudo apt install -y curl
 curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh
 sudo bash get.sh
 ```
@@ -35,6 +38,8 @@ sudo bash get.sh
 Ce petit script installe la **dernière version publiée**, après avoir vérifié sa signature (il télécharge pour cela un outil
 de 150 Mo, effacé ensuite). Un `git clone` du dépôt donnerait le travail en cours, pas encore
 essayé : à réserver au développement.
+
+Installation interrompue (Internet coupé, fenêtre fermée) ? `sudo bash get.sh` de nouveau : elle continue là où elle en était.
 
 L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
 

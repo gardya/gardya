@@ -26,7 +26,10 @@ Starting from an old PC, or never used Linux? Begin with [Before you start](avan
 
 ## Install
 
+`curl` is missing on a new Debian: the first line installs it.
+
 ```sh
+sudo apt update && sudo apt install -y curl
 curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh
 sudo bash get.sh
 ```
@@ -34,6 +37,8 @@ sudo bash get.sh
 This small script installs the **latest published version**, after checking its signature (with a tool of 150 MB, downloaded
 for that and removed afterwards). A `git clone` of the repository would give the work in progress,
 not tested yet: for development only.
+
+Installation interrupted (Internet cut, window closed)? `sudo bash get.sh` again: it goes on from where it was.
 
 The installer checks the machine before touching anything, then:
 

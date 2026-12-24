@@ -46,11 +46,27 @@ check() { # VERSION: the archive was built by the release workflow of Hearthold,
   say 'signature: valid' 'signature : valable'
 }
 
+HAVE=/opt/hearthold-box BOX_COMMAND=/usr/local/bin/box   # the command comes last: without it, the installation is not finished
+install_from() { # FOLDER OPTIONS…: the installer, whose questions need the terminal, then the end of this script
+  local from=$1 rc=0; shift
+  if [ ! -t 0 ] && { : < /dev/tty; } 2>/dev/null; then bash "$from/install.sh" "$@" < /dev/tty || rc=$?; else bash "$from/install.sh" "$@" || rc=$?; fi
+  if [ "$rc" = 1 ] && [ -f "$from/lib/report.sh" ]; then   # these files may go away: the report is made now
+    say '\nThe installation stopped. If you ask for help, copy the message above and this report (nothing has been sent):\n' \
+      '\nL’installation s’est arrêtée. Si vous demandez de l’aide, copiez le message ci-dessus et ce rapport (rien n’a été envoyé) :\n' >&2
+    bash "$from/lib/report.sh" </dev/null >&2 || true
+    say '\nAsk for help: https://github.com/%s/issues/new?template=aide-box.yml' '\nDemander de l’aide : https://github.com/%s/issues/new?template=aide-box.yml' "$REPO" >&2
+  fi
+  exit "$rc"
+}
 main() {
-  local v name url rc=0
+  local v name url
   case "${1:-}" in -h|--help) sed -n '2,5p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;; esac
   [ "$(id -u)" = 0 ] || die 'run it as root: sudo bash get.sh' 'à lancer en administrateur : sudo bash get.sh'
-  [ ! -f /opt/hearthold-box/state.env ] || die 'this machine already has a box. To update it: sudo box update. To change it: sudo box setup' 'cette machine a déjà une box. Pour la mettre à jour : sudo box update. Pour la modifier : sudo box setup'
+  if [ -f "$HAVE/state.env" ] && [ ! -e "$BOX_COMMAND" ] && [ -f "$HAVE/src/install.sh" ]; then   # stopped half-way, or removed with its data kept: the copy it left goes on
+    say 'an installation is already begun here: going on with it' 'une installation est déjà commencée ici : elle continue'
+    install_from "$HAVE/src" "$@"
+  fi
+  [ ! -e "$BOX_COMMAND" ] || die 'this machine already has a box. To update it: sudo box update. To change it: sudo box setup' 'cette machine a déjà une box. Pour la mettre à jour : sudo box update. Pour la modifier : sudo box setup'
   command -v curl >/dev/null || die 'curl is missing: apt install curl' 'il manque curl : apt install curl'
   v=${HEARTHOLD_VERSION:-$(latest)}
   [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]] || die 'no published version found' 'aucune version publiée trouvée'
@@ -61,14 +77,6 @@ main() {
   get -o "$TMP/signature" "$url.sigstore.json" || die 'download failed: %s' 'échec du téléchargement : %s' "$url.sigstore.json"
   check "$v"
   tar -xzf "$TMP/archive" -C "$TMP" --no-same-owner
-  # The installer keeps a copy of itself with the box: nothing is left here. Its questions need the terminal.
-  if [ ! -t 0 ] && { : < /dev/tty; } 2>/dev/null; then bash "$TMP/$name/install.sh" "$@" < /dev/tty || rc=$?; else bash "$TMP/$name/install.sh" "$@" || rc=$?; fi
-  if [ "$rc" = 1 ] && [ -f "$TMP/$name/lib/report.sh" ]; then   # these files go away: the report is made now
-    say '\nThe installation stopped. If you ask for help, copy the message above and this report (nothing has been sent):\n' \
-      '\nL’installation s’est arrêtée. Si vous demandez de l’aide, copiez le message ci-dessus et ce rapport (rien n’a été envoyé) :\n' >&2
-    bash "$TMP/$name/lib/report.sh" </dev/null >&2 || true
-    say '\nAsk for help: https://github.com/%s/issues/new?template=aide-box.yml' '\nDemander de l’aide : https://github.com/%s/issues/new?template=aide-box.yml' "$REPO" >&2
-  fi
-  exit "$rc"
+  install_from "$TMP/$name" "$@"   # it keeps a copy of itself with the box: nothing is left here
 }
 main "$@"

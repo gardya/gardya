@@ -33,6 +33,22 @@ test('get.sh: checks the signature with the same cosign as « box update »', ()
   assert.equal(read('get.sh').match(/^COSIGN=(.*)$/m)[1], read('versions.lock').match(/^COSIGN\s+\S+:(v[\d.]+)@/m)[1]);
 });
 
+test('get.sh: the same command goes on with an installation stopped half-way, and leaves a finished one alone', { skip }, () => {
+  const T = fs.mkdtempSync(path.join(os.tmpdir(), 'get-')), have = path.join(T, 'opt'), command = path.join(T, 'box');
+  fs.mkdirSync(path.join(have, 'src'), { recursive: true }); fs.mkdirSync(path.join(T, 'bin'));
+  fs.writeFileSync(path.join(have, 'state.env'), '');
+  fs.writeFileSync(path.join(have, 'src/install.sh'), 'echo "GOES ON $*"\n');
+  fs.writeFileSync(path.join(T, 'bin/id'), '#!/bin/bash\necho 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(T, 'bin/curl'), '#!/bin/bash\necho DOWNLOADS >&2; exit 1\n', { mode: 0o755 });
+  const src = fs.readFileSync(new URL('../box/get.sh', import.meta.url), 'utf8'), places = 'HAVE=/opt/hearthold-box BOX_COMMAND=/usr/local/bin/box';
+  assert.ok(src.includes(places)); fs.writeFileSync(path.join(T, 'get.sh'), src.replace(places, `HAVE=${have} BOX_COMMAND=${command}`));
+  const get = () => { const r = spawnSync('bash', [path.join(T, 'get.sh'), '--apps', 'wallos'], { encoding: 'utf8', input: '', env: { ...process.env, BOX_MESSAGES: 'en', PATH: `${T}/bin:${process.env.PATH}` } }); return { code: r.status, said: r.stdout + r.stderr }; };
+  let r = get(); assert.equal(r.code, 0, r.said); assert.match(r.said, /going on with it\nGOES ON --apps wallos/); assert.doesNotMatch(r.said, /DOWNLOADS/);
+  fs.writeFileSync(command, ''); r = get(); assert.equal(r.code, 1); assert.match(r.said, /already has a box/);
+  fs.rmSync(command); fs.rmSync(path.join(have, 'src'), { recursive: true }); assert.match(get().said, /DOWNLOADS/, 'no copy left: from the beginning');
+  fs.rmSync(T, { recursive: true, force: true });
+});
+
 test('bundle: refuses an image without digest and a malformed version', { skip }, () => {
   const out = path.join(os.tmpdir(), 'bundle-refused');
   assert.notEqual(run('9.9.9', 'ghcr.io/hearthold-app/hearthold:9.9.9', out).status, 0);

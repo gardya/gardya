@@ -4,6 +4,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Corrigé
+
+- Installation coupée en route (Internet, fenêtre fermée) : la commande d'installation répondait « cette machine a déjà une box » et conseillait `sudo box update`, qui n'existait pas encore. Elle reprend maintenant l'installation. Même chose après `sudo box uninstall`.
+- Stockage distant perdu pendant une sauvegarde : la box dit en clair ce qui se passe. Le détail technique de restic ne va plus que dans le journal.
+- Installation en français : quelques bouts de phrases restaient en anglais (disque ou processeur refusé).
+- « Avant de commencer » : les écrans de Debian qui bloquaient, les questions de l'installation, et que faire si elle s'arrête.
+
 ## [0.12.0-alpha.1] - 2026-12-24
 
 **Un dossier à envoyer ? La box rassemble les papiers.** C'est une version d'essai : gardez une autre copie de ce qui compte.

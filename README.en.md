@@ -27,9 +27,10 @@ Then ask: *"When does my home insurance renew?"*, *"Find my last property tax no
 
 ## The box (preview)
 
-Nothing installed at home yet? The box puts Hearthold and the household apps on a Debian or Ubuntu machine, already connected to each other: papers, photos, calendars, budget, subscriptions, passwords. It answers the local network only, updates with one command, and backs itself up every night once you have chosen where.
+Nothing installed at home yet? The box puts Hearthold and the household apps on a Debian or Ubuntu machine, already connected to each other: papers, photos, calendars, budget, subscriptions, passwords. It answers the local network only, updates with one command, and backs itself up every night once you have chosen where. To type on that machine:
 
 ```sh
+sudo apt update && sudo apt install -y curl
 curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh && sudo bash get.sh
 ```
 
@@ -132,7 +133,9 @@ Report a vulnerability: [SECURITY.md](SECURITY.md).
 - **0.7**: the box also installs calendars (Radicale), budget (Actual) and subscriptions (Wallos).
 - **0.8**: phones set up with QR codes (`box pair`), the box notices a change of address and remembers its settings.
 - **0.9**: the box adds photos (Immich), passwords (Vaultwarden) and optional ad blocking (AdGuard Home); one-command updates (`box update`), encrypted nightly backups and restore (`box backup`, `box restore`).
-- **0.10**: the household on phones (the week, deadlines, adding a paper), Claude Desktop in three steps, optional automatic updates, alerts and access from outside; paper bundles, monthly summary and subscription checks. *(you are here)*
+- **0.10**: the household on phones (the week, deadlines, adding a paper), Claude Desktop in three steps, optional automatic updates, alerts and access from outside; paper bundles, monthly summary and subscription checks.
+- **0.11**: everything found again on another machine (`box restore`), backup to a USB disk in one command.
+- **0.12**: a bundle of papers ready to send (`box dossier`), backup to a NAS. *(you are here)*
 - **Next**: packages for existing platforms, a security and privacy dashboard for the household.
 
 ## License

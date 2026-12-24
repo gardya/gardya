@@ -585,7 +585,7 @@ uninstall() {
   else
     compose down --remove-orphans
     rm -f /usr/local/bin/box; no_timer; no_name
-    say 'box stopped and removed; data kept in %s, secrets and settings in %s (install.sh again finds them)' "$DATA_DIR" "$BOX_DIR"
+    say 'box stopped and removed; data kept in %s, secrets and settings in %s (the installation command finds them again)' "$DATA_DIR" "$BOX_DIR"
   fi
 }
 

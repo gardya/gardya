@@ -27,9 +27,10 @@ On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Ret
 
 ## La box (préversion)
 
-Rien d'installé chez vous ? La box met Hearthold et les applications du foyer sur une machine Debian ou Ubuntu, déjà reliés entre eux : papiers, photos, agendas, budget, abonnements, mots de passe. Elle ne répond qu'au réseau local, se met à jour en une commande, et se sauvegarde chaque nuit dès que vous avez choisi où.
+Rien d'installé chez vous ? La box met Hearthold et les applications du foyer sur une machine Debian ou Ubuntu, déjà reliés entre eux : papiers, photos, agendas, budget, abonnements, mots de passe. Elle ne répond qu'au réseau local, se met à jour en une commande, et se sauvegarde chaque nuit dès que vous avez choisi où. À taper sur cette machine :
 
 ```sh
+sudo apt update && sudo apt install -y curl
 curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh && sudo bash get.sh
 ```
 
@@ -146,7 +147,9 @@ Signaler une faille : [SECURITY.md](SECURITY.md).
 - **0.7** : la box installe aussi agendas (Radicale), budget (Actual) et abonnements (Wallos)
 - **0.8** : téléphones réglés par QR code (`box pair`), compte Wallos créé d'office, box qui signale un changement d'adresse et retient ses réglages
 - **0.9** : la box ajoute photos (Immich), mots de passe (Vaultwarden) et blocage des pubs (AdGuard Home, facultatif) ; mise à jour en une commande (`box update`), sauvegarde chiffrée chaque nuit et restauration (`box backup`, `box restore`)
-- **0.10** : le foyer sur les téléphones (la semaine, les échéances, ajouter un papier), Claude Desktop en trois gestes, mises à jour automatiques, alertes et accès depuis l'extérieur en option ; dossiers de papiers, récap mensuel et contrôle des abonnements *(vous êtes ici)*
+- **0.10** : le foyer sur les téléphones (la semaine, les échéances, ajouter un papier), Claude Desktop en trois gestes, mises à jour automatiques, alertes et accès depuis l'extérieur en option ; dossiers de papiers, récap mensuel et contrôle des abonnements
+- **0.11** : tout retrouver sur une autre machine (`box restore`), sauvegarde sur un disque USB en une commande
+- **0.12** : un dossier de papiers prêt à envoyer (`box dossier`), sauvegarde sur un NAS *(vous êtes ici)*
 - **Ensuite** : paquets Umbrel, CasaOS et YunoHost, tableau de bord sécurité et vie privée du foyer
 
 ## Licence
