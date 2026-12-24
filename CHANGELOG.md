@@ -7,8 +7,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ### Ajouté
 
 - `sudo box backup setup` montre les disques branchés et s'occupe du reste : ouvrir le disque choisi à chaque démarrage, préparer un disque neuf après confirmation. Un disque débranché puis rebranché sert de nouveau tout seul.
+- Box : `--name hearthold`, à l'essai. La box répond aussi à `hearthold.local`, qui reste valable quand la box internet change son adresse.
 
 ### Sécurité
+
 - Box : chaque application est limitée à 1 000 processus. Une application déréglée ne bloque plus toute la machine.
 
 ## [0.10.1-alpha.1] - 2026-12-24

@@ -145,11 +145,25 @@ test('--apps: only the chosen applications, Paperless always', { skip }, () => {
 
 test('ports: only those of the applications chosen, only 80 and 443 with a domain', { skip }, () => {
   const ports = (...a) => { const { dir, read } = dryRun(...a); const c = read('compose.yaml'); fs.rmSync(dir, { recursive: true, force: true });
-    assert.match(c, /\n {4}volumes:\n {6}- \.\/caddy\/Caddyfile/, 'the rest of the file is kept'); return [...c.matchAll(/"\$\{BOX_BIND:-\$\{BOX_IP\}\}:(\d+):\1"/g)].map((m) => +m[1]); };
+    assert.match(c, /\n {4}volumes:\n {6}- \.\/caddy\/Caddyfile/, 'the rest of the file is kept'); return [...c.matchAll(/"\$\{BOX_BIND:-\$\{BOX_LISTEN:-\$\{BOX_IP\}\}\}:(\d+):\1"/g)].map((m) => +m[1]); };
   assert.deepEqual(ports(), [80, 443, 8443, 8444, 8445, 8446, 8447, 8448, 8449]);
   assert.deepEqual(ports('--apps', 'actual'), [80, 443, 8443, 8444, 8446]);
   assert.deepEqual(ports('--apps', 'adguard'), [80, 443, 8443, 8444, 8450]);
   assert.deepEqual(ports('--domain', 'maison.example.org'), [80, 443]);
+});
+
+test('--name: the box answers to its name and to its address, everything it writes uses the name', { skip }, () => {
+  const { dir, read } = dryRun('--name', 'Maison.local', '--apps', 'wallos,vaultwarden');
+  const caddy = read('caddy/Caddyfile');
+  assert.match(caddy, /^https:\/\/192\.168\.1\.10:443, https:\/\/maison\.local:443, https:\/\/localhost:443 \{$/m);
+  for (const p of [8443, 8444, 8447, 8449]) assert.ok(caddy.includes(`https://192.168.1.10:${p}, https://maison.local:${p} {`), String(p));
+  assert.match(read('.env'), /^BOX_LISTEN=0\.0\.0\.0$/m);
+  assert.match(read('.env'), /^PAPERLESS_ALLOWED_HOSTS=maison\.local,192\.168\.1\.10,paperless,localhost$/m);
+  assert.match(read('.env'), /^URL_VAULTWARDEN=https:\/\/maison\.local:8449$/m);
+  assert.match(read('home/index.html'), /href="https:\/\/maison\.local:8443"/);
+  assert.doesNotMatch(read('home/index.html'), /DHCP/, 'no address to reserve');
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const bad of ['a b', 'localhost', '-x', 'a.b']) assert.notEqual(spawnSync('bash', [SCRIPT, '--dry-run', '--yes', '--ip', '192.168.1.10', '--name', bad], { encoding: 'utf8' }).status, 0, bad);
 });
 
 test('Tailscale: only when asked for, no privilege, the address of the box only, away from the applications', { skip }, () => {
