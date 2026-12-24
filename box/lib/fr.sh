@@ -431,3 +431,4 @@ FR['Number of the disk (or a folder of another disk, for example /mnt/nas/hearth
 FR['nothing chosen. Nothing was changed']='aucun choix. Rien n’a été modifié'
 FR['--disk: %s is not a disk that can be used here (see box backup setup without options)']='--disk : %s n’est pas un disque utilisable ici (voir box backup setup sans option)'
 FR['  %s, %s']='  %s, %s'
+FR['this disk is already open in %s, and cannot be opened a second time. Close it (sudo umount), then try again. Nothing was changed']='ce disque est déjà ouvert dans %s et ne peut pas l’être une seconde fois. Fermez-le (sudo umount), puis réessayez. Rien n’a été modifié'
