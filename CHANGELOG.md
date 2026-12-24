@@ -15,6 +15,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ### Sécurité
 - Box : chaque application n'atteint plus que ce dont elle a besoin. Les bases de données ne sont joignables que par leur application, et Vaultwarden seulement par la page web de la box. Avant, toutes les applications partageaient un même réseau.
 - Box : `--public` n'ouvre plus l'administration d'AdGuard, et son avertissement dit qu'il ouvre toutes les autres applications (il ne citait que Paperless et Hearthold).
+- Box : sur une machine dont les dossiers transmettent leurs droits (ACL par défaut sur `/opt` ou `/srv`), les mots de passe de l'agenda, les dossiers de données et quelques fichiers de la box pouvaient s'ouvrir à d'autres comptes de la machine. Leurs droits sont maintenant fixés à la création. Un dossier de données déjà créé n'est pas modifié : `sudo ls -ld /srv/hearthold-box/*` montre ses droits.
 
 ### Corrigé
 - Box : sur une machine lente, l'installation et les mises à jour n'attendent plus deux minutes de trop le démarrage de Wallos.

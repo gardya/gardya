@@ -507,7 +507,7 @@ EOF
   if [ -s "$INSTALL_DIR/hearthold/extra.json" ] && [ ! -e "$INSTALL_DIR/hearthold/written.json" ]; then cp -p "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/hearthold/written.json"; fi
   render_extra > "$INSTALL_DIR/hearthold/extra.json"
   render_radicale
-  chmod 644 "$INSTALL_DIR/compose.yaml" "$INSTALL_DIR/.env" "$INSTALL_DIR/state.env" "$INSTALL_DIR/caddy/Caddyfile" "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/lib/"*
+  chmod 644 "$INSTALL_DIR/compose.yaml" "$INSTALL_DIR/versions.lock" "$INSTALL_DIR/.env" "$INSTALL_DIR/state.env" "$INSTALL_DIR/caddy/Caddyfile" "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/lib/"*
   chmod 755 "$INSTALL_DIR" "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
   say "in $INSTALL_DIR"
 }
@@ -574,11 +574,12 @@ user: .+
 collection: {user}/[^/]+
 permissions: rw
 EOF
+  # Passwords: for Radicale alone, and created that way (umask gives way to rights inherited from the folder, default ACL).
+  install -m 600 /dev/null "$INSTALL_DIR/radicale/users"
   { printf '%s:%s\n' "$CAL_USER" "$(cat "$INSTALL_DIR/secrets/radicale_family_password")"
     printf 'hearthold:%s\n' "$(cat "$INSTALL_DIR/secrets/radicale_hearthold_password")"; } > "$INSTALL_DIR/radicale/users"
   chmod 644 "$INSTALL_DIR/radicale/config" "$INSTALL_DIR/radicale/rights"
-  chmod 640 "$INSTALL_DIR/radicale/users"
-  [ "$DRY" = 1 ] || chown "root:$RADICALE_UID" "$INSTALL_DIR/radicale/users"
+  [ "$DRY" = 1 ] || chown "$RADICALE_UID:$RADICALE_UID" "$INSTALL_DIR/radicale/users"
   chmod 755 "$INSTALL_DIR/radicale"
 }
 
@@ -656,6 +657,13 @@ EOF
 # ---------------------------------------------------------------- 5. start and wire
 start() {
   step "Starting (the first time takes a few minutes: images to download)"
+  # Closed to the other accounts of the machine when created, whatever the folder above hands down. One opened since on
+  # purpose (a scanner that drops its files in paperless/consume) stays as it is.
+  local d
+  mkdir -p "$DATA_DIR"
+  for d in paperless caddy hearthold radicale actual wallos vaultwarden adguard tailscale immich; do
+    [ -d "$DATA_DIR/$d" ] || mkdir -m 700 "$DATA_DIR/$d"
+  done
   mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold" \
     "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos" "$DATA_DIR/vaultwarden" "$DATA_DIR"/adguard/{conf,work} "$DATA_DIR/tailscale" "$DATA_DIR"/immich/{library,db,models,cache}
   chown "$RADICALE_UID:$RADICALE_UID" "$DATA_DIR/radicale"
@@ -708,6 +716,7 @@ wire() {
   # shellcheck disable=SC2016
   local PAPERLESS_SHELL='export PAPERLESS_SECRET_KEY="$(cat "$PAPERLESS_SECRET_KEY_FILE")" PAPERLESS_DBPASS="$(cat "$PAPERLESS_DBPASS_FILE")" BOX_ADMIN_PASSWORD="$(cat /run/secrets/paperless_admin_password)"; if command -v s6-setuidgid >/dev/null; then exec s6-setuidgid paperless python3 manage.py shell; else exec setpriv --reuid=paperless --regid=paperless --init-groups python3 manage.py shell; fi'
   # Two marked lines come back: the read-only token (kept) and an administrator token (used just below, then deleted).
+  install -m 600 /dev/null "$errlog"
   compose exec -T paperless bash -c "$PAPERLESS_SHELL" < "$INSTALL_DIR/lib/paperless-chat-ro.py" > "$tmp" 2> "$errlog" || true
   sed -n 's/^HEARTHOLD_BOX_ADMIN_TOKEN //p' "$tmp" > "$admin_token"
   sed -n 's/^HEARTHOLD_BOX_TOKEN //p' "$tmp" > "$tmp.ro"

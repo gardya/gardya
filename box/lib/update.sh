@@ -119,7 +119,7 @@ copy_data() {
   done < "$WORK/data.all"
 }
 copy_box() {
-  mkdir -p "$WORK/before"
+  mkdir -p "$WORK/before"; chmod 700 "$WORK/before"
   box_names > "$WORK/box.old"
   while IFS= read -r d; do cp -a -- "$BOX_DIR/$d" "$WORK/before/"; done < "$WORK/box.old"
 }
@@ -135,7 +135,7 @@ copied_size_mb() {
 # run again: a name still in BEFORE is not restored yet.
 put_back() { # ROOT BEFORE FAILED OLD_NAMES ALL_NAMES
   local n
-  mkdir -p "$3" || return 1
+  mkdir -p "$3" && chmod 700 "$3" || return 1
   while IFS= read -r n; do
     if [ -e "$2/$n" ]; then
       if [ -e "$1/$n" ]; then mv -T -- "$1/$n" "$3/$n" || return 1; fi

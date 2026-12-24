@@ -20,6 +20,7 @@ CA=(--cacert "$BOX/home/hearthold-box-root.crt")
 # Secrets: files in mode 600, never in the logs of the installation.
 [ "$(stat -c %a "$BOX/secrets")" = 700 ] || fail "secrets directory not 700"
 for f in "$BOX"/secrets/*; do [ "$(stat -c %a "$f")" = 600 ] || fail "$f not 600"; done
+[ "$(stat -c %a "$BOX/radicale/users")" = 600 ] || fail "radicale/users not 600"
 ok "secrets in 600"
 
 # Home page over HTTPS with the box's own authority.
