@@ -418,6 +418,10 @@ warn_dns() {
   t 'WARNING: AdGuard stops too. If your router gives %s as DNS, put its former DNS back, or the home has no Internet.\n' "$(env_of BOX_IP)" >&2
 }
 
+no_name() { # the settings of avahi as they were before --name
+  local kept="$BOX_DIR/avahi-daemon.conf.before"
+  if [ -f "$kept" ]; then cp -- "$kept" /etc/avahi/avahi-daemon.conf && rm -f -- "$kept"; systemctl try-restart avahi-daemon 2>/dev/null || true; fi
+}
 uninstall() {
   [ "$(id -u)" = 0 ] || { say 'run it as root: sudo box uninstall' >&2; exit 1; }
   local purge=0; [ "${1:-}" = --purge ] && purge=1
@@ -435,7 +439,7 @@ uninstall() {
     local a; read -r a || a=""
     [ "$a" = supprimer ] || { say 'nothing deleted'; exit 1; }
     compose down --remove-orphans
-    rm -f /usr/local/bin/box; no_timer
+    rm -f /usr/local/bin/box; no_timer; no_name
     rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/tailscale" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || say 'kept %s: it holds other files' "$DATA_DIR"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/src" "${BOX_DIR:?}/src.new" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
@@ -444,7 +448,7 @@ uninstall() {
     say 'box and data deleted'
   else
     compose down --remove-orphans
-    rm -f /usr/local/bin/box; no_timer
+    rm -f /usr/local/bin/box; no_timer; no_name
     say 'box stopped and removed; data kept in %s, secrets and settings in %s (install.sh again finds them)' "$DATA_DIR" "$BOX_DIR"
   fi
 }
