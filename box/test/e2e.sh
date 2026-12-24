@@ -351,8 +351,10 @@ ok "papers added from a phone: seen by Hearthold, unreadable with the token that
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
 echo "$st" | grep -q 'no longer an address' && fail "box status: false alarm on the address: $st"
-setpriv --reuid 65534 --regid 65534 --clear-groups box status </dev/null 2>&1 | grep -q 'sudo box status' || fail "an ordinary account is not told to use sudo"
-script -qec 'setpriv --reuid 65534 --regid 65534 --clear-groups box update --help' /dev/null </dev/null | grep -q -- '--skip-backup' || fail "an ordinary account cannot read the help"
+st=$(setpriv --reuid 65534 --regid 65534 --clear-groups box status </dev/null 2>&1 || true)
+case "$st" in *'sudo box status'*) ;; *) fail "an ordinary account is not told to use sudo: $st" ;; esac
+st=$(script -qec 'setpriv --reuid 65534 --regid 65534 --clear-groups box update --help' /dev/null </dev/null 2>&1 || true)
+case "$st" in *--skip-backup*) ;; *) fail "an ordinary account cannot read the help: $st" ;; esac
 ok "box status"
 
 # The router gave the machine another address: box status says so, and the command it shows repairs the box.
