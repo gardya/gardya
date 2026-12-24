@@ -95,7 +95,20 @@ ok "subscriptions: Wallos up, Hearthold reads its database (read-only)"
 
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
+echo "$st" | grep -q 'no longer an address' && fail "box status: false alarm on the address: $st"
 ok "box status"
+
+# The router gave the machine another address: box status says so, and the command it shows repairs the box.
+sed -i 's/^BOX_IP=.*/BOX_IP=203.0.113.99/' "$BOX/.env"
+st=$(box status 2>&1 || true)
+echo "$st" | grep -q 'installed on 203.0.113.99, which is no longer an address' || fail "box status does not see a changed address: $st"
+read -r -a again <<< "$(echo "$st" | sed -n 's#^ *sudo ./install.sh ##p')"
+[ "${again[*]}" = "--data-dir $DATA_DIR --lang fr --apps radicale,actual,wallos" ] || fail "box status shows the wrong command: ${again[*]}"
+"$HERE/install.sh" --yes "${again[@]}" --ip "$IP" "${IMG_FLAG[@]}" >/dev/null
+st=$(box status 2>&1 || true)
+echo "$st" | grep -q 'no longer an address' && fail "box status still warns after the repair: $st"
+curl -fsS "${CA[@]}" -o /dev/null "https://$IP/" || fail "home page after a change of address"
+ok "a changed address is reported, and repaired by the command shown"
 
 # Local network only: a client from a public address (a Docker network in TEST-NET-3) is cut off by Caddy.
 docker network create --subnet 203.0.113.0/24 e2e-outside >/dev/null
