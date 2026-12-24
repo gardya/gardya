@@ -372,7 +372,7 @@ root_only() {
   local d="$INSTALL_DIR/hearthold" odd
   [ -d "$d" ] || return 0
   [ "$DRY" = 1 ] || { chown -h root:root "$d"; chown -Rh root:root "$d"; }
-  odd=$(find "$d" \( ! -type f ! -type d \) -o \( -type f -links +1 \) | head -1)
+  odd=$(find "$d" \( ! -type f ! -type d \) -o \( -type f -links +1 \) | sed -n 1p)
   [ -z "$odd" ] || die "$odd is not a plain file: it does not come from the box. Look at it, remove it, then run install.sh again"
   chmod -R u=rwX,go=rX "$d"   # no secret here, and Hearthold must read it
 }

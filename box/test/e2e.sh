@@ -254,7 +254,7 @@ ok "purge deletes the box's folders only"
 
 # Root alone writes in the folders of the box: a link put there by another account would be followed by root.
 root_only() {
-  local f; f=$(find "$BOX" -path "$BOX/secrets" -prune -o \( ! -user root -o -perm /022 \) ! -type l -print | grep -v "^$BOX/radicale/users$" | head -3)
+  local f; f=$(find "$BOX" -path "$BOX/secrets" -prune -o \( ! -user root -o -perm /022 \) ! -type l ! -path "$BOX/radicale/users" -print)
   [ -z "$f" ] || fail "not root's alone: $f"
 }
 
