@@ -403,9 +403,10 @@ root_only() {
 keep_installer() {
   local new="$INSTALL_DIR/src.new"
   [ ! "$HERE" -ef "$INSTALL_DIR/src" ] || return 0
-  rm -rf -- "${INSTALL_DIR:?}/src.new"; mkdir "$new"
+  rm -rf -- "${INSTALL_DIR:?}/src.new"; mkdir -m 700 "$new"   # closed while it fills: root runs what is in it
   cp -R "$HERE/install.sh" "$HERE/box" "$HERE/compose.yaml" "$HERE/versions.lock" "$HERE/lib" "$new/"
-  version > "$new/VERSION"; chmod 755 "$new/install.sh"
+  version > "$new/VERSION"
+  chmod -R u=rwX,go=rX "$new"; chmod 755 "$new/install.sh"   # whatever the folder above hands down (default ACL)
   rm -rf -- "${INSTALL_DIR:?}/src"; mv -T -- "$new" "$INSTALL_DIR/src"
 }
 render() {
