@@ -2,6 +2,13 @@
 # box: day-to-day commands of the Hearthold box (installed in /usr/local/bin by install.sh).
 set -euo pipefail
 BOX_DIR=${BOX_DIR:-/opt/hearthold-box}
+# Before anything else: an update cut half-way may have left the other files of the box incomplete.
+if [ "${1:-}" = update ]; then
+  shift
+  updater="$BOX_DIR/lib/update.sh"; [ ! -s "$BOX_DIR/.update/phase" ] || updater="$BOX_DIR/.update/update.sh"
+  [ -f "$updater" ] || { echo "no box in $BOX_DIR (install it with install.sh)" >&2; exit 1; }
+  export BOX_DIR; exec bash "$updater" "$@"
+fi
 [ -f "$BOX_DIR/state.env" ] || { echo "no box in $BOX_DIR (install it with install.sh)" >&2; exit 1; }
 # shellcheck disable=SC1091
 . "$BOX_DIR/state.env"
@@ -14,6 +21,7 @@ box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
 box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos), on this terminal only
 box pair                       QR codes to set up a phone: home page, then calendars (DAVx5), on this terminal only
+box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
 box uninstall [--purge]        remove the box; keeps the data and secrets unless --purge
 EOF
 }
@@ -54,7 +62,12 @@ status() {
     printf '%-22s %-10s %-34s %s\n' "$svc" "${health:-$state}" "$(url_of "$svc")" "$tag"
   done
   check_address
+  local f
+  if updating; then printf '\nWARNING: an update is under way, or was interrupted. If none is running: sudo box update\n' >&2; fi
+  for f in "$BOX_DIR"/.update/failed-*; do [ ! -d "$f" ] || printf '\nAn update failed and was undone; what it left is in %s and %s\n' "$f" "$DATA_DIR/.update/${f##*/}"; done
 }
+updating() { [ -s "$BOX_DIR/.update/phase" ]; }
+not_updating() { ! updating || { echo "an update is under way, or was interrupted. If none is running: sudo box update" >&2; exit 1; }; }
 
 secrets_show() {
   case "${1:-}" in
@@ -89,6 +102,9 @@ pair() {
 uninstall() {
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box uninstall" >&2; exit 1; }
   local purge=0; [ "${1:-}" = --purge ] && purge=1
+  exec 9> /run/hearthold-box.lock
+  flock -n 9 || { echo "another command is working on the box (installation, backup or update)" >&2; exit 4; }
+  [ "$purge" = 1 ] || not_updating
   if [ "$purge" = 1 ]; then
     # Only what the box made: never a folder it did not mark, never / nor a mount point.
     case "$DATA_DIR" in /|'') echo "refused: data folder « $DATA_DIR »" >&2; exit 1 ;; esac
@@ -100,9 +116,9 @@ uninstall() {
     [ "$a" = supprimer ] || { echo "nothing deleted"; exit 1; }
     compose down --remove-orphans
     rm -f /usr/local/bin/box
-    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.hearthold-box"
+    rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
-    rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale"
+    rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
     rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log"
     rmdir -- "$BOX_DIR" 2>/dev/null || echo "kept $BOX_DIR: it holds other files"
     echo "box and data deleted"
@@ -115,8 +131,8 @@ uninstall() {
 
 case "${1:-}" in
   status) status ;;
-  up) check_address; compose up -d --wait ;;
-  down) compose down ;;
+  up) not_updating; check_address; compose up -d --wait ;;
+  down) not_updating; compose down ;;
   logs) shift; compose logs --tail 100 "$@" ;;
   secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
   pair) pair ;;

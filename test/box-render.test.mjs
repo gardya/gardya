@@ -133,7 +133,7 @@ test('--apps: only the chosen applications, Paperless always', { skip }, () => {
 
 test('ports: only those of the applications chosen, only 80 and 443 with a domain', { skip }, () => {
   const ports = (...a) => { const { dir, read } = dryRun(...a); const c = read('compose.yaml'); fs.rmSync(dir, { recursive: true, force: true });
-    assert.match(c, /\n {4}volumes:\n {6}- \.\/caddy\/Caddyfile/, 'the rest of the file is kept'); return [...c.matchAll(/BOX_IP\}:(\d+):/g)].map((m) => +m[1]); };
+    assert.match(c, /\n {4}volumes:\n {6}- \.\/caddy\/Caddyfile/, 'the rest of the file is kept'); return [...c.matchAll(/"\$\{BOX_BIND:-\$\{BOX_IP\}\}:(\d+):\1"/g)].map((m) => +m[1]); };
   assert.deepEqual(ports(), [80, 443, 8443, 8444, 8445, 8446, 8447, 8448]);
   assert.deepEqual(ports('--apps', 'actual'), [80, 443, 8443, 8444, 8446]);
   assert.deepEqual(ports('--domain', 'maison.example.org'), [80, 443]);

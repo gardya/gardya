@@ -99,6 +99,7 @@ compose() { docker compose --project-directory "$INSTALL_DIR" -f "$INSTALL_DIR/c
 check_host() {
   step "Checking the machine"
   [ "$(id -u)" = 0 ] || die "run it as root: sudo $0"
+  take_lock
   [ -r /etc/os-release ] || die "unknown system: Debian 12/13 or Ubuntu 22.04/24.04 expected"
   # shellcheck disable=SC1091
   . /etc/os-release
@@ -140,6 +141,17 @@ check_immich() {
   elif [ -n "$why" ]; then die "Immich: $why"
   elif [ "$1" -lt 5800 ]; then warn "$1 MB of memory: Immich needs 6 GB, it may be slow or stop"; fi
 }
+
+# One command at a time on the box: installation, backup or update (which runs this script itself, lock held).
+take_lock() {
+  [ "${BOX_LOCK_HELD:-}" != 1 ] || return 0
+  exec 9> /run/hearthold-box.lock
+  flock -n 9 || die "another command is working on the box (installation, backup or update)"
+  [ ! -s "$INSTALL_DIR/.update/phase" ] || die "an update of the box was interrupted: run « sudo box update » first, it puts the box back in order"
+}
+
+# Version of this folder: written in the archive of a release, else the one of the repository.
+version() { if [ -s "$HERE/VERSION" ]; then head -1 "$HERE/VERSION"; else sed -nE 's/^  "version": "([^"]+)".*/\1/p' "$HERE/../package.json" 2>/dev/null | head -1; fi; }
 
 existing_parent() { local d=$1; while [ ! -e "$d" ]; do d=$(dirname "$d"); done; printf '%s' "$d"; }
 
@@ -232,7 +244,8 @@ check_disk() {
       fi
     fi
   fi
-  [ "$avail_gb" -ge 20 ] || die "${avail_gb} GB free for $DATA_DIR: 20 GB at least"
+  local need=20; [ ! -e "$DATA_DIR/$MARKER" ] || need=2   # already installed: a box filled over the years must still be repaired and updated
+  [ "$avail_gb" -ge "$need" ] || die "${avail_gb} GB free for $DATA_DIR: $need GB at least"
   say "data: $DATA_DIR (${avail_gb} GB free)"
 }
 
@@ -356,7 +369,7 @@ render() {
   done
   sed "${unused[@]}" "$HERE/compose.yaml" > "$INSTALL_DIR/compose.yaml"
   cp "$HERE/versions.lock" "$INSTALL_DIR/versions.lock"
-  cp "$HERE/lib/paperless-chat-ro.py" "$HERE/lib/wallos-account.php" "$INSTALL_DIR/lib/"
+  cp "$HERE/lib/"* "$INSTALL_DIR/lib/"
   cp "$HERE/box" "$INSTALL_DIR/box"; chmod 755 "$INSTALL_DIR/box"
 
   cat > "$INSTALL_DIR/.env" <<EOF
@@ -388,6 +401,7 @@ IMG_HEARTHOLD=$IMG_HEARTHOLD
 EOF
 
   cat > "$INSTALL_DIR/state.env" <<EOF
+BOX_VERSION=$(version)
 APPS="$APPS"
 DATA_DIR=$(printf %q "$DATA_DIR")
 URL_HOME=$URL_HOME
