@@ -50,6 +50,14 @@ Without Gotenberg, leave `--recipient` out: the papers go in a ZIP file, without
 - Only titles are compared.
 - **Keep a copy outside your home**, with photos of the items: a fire can take the box too.
 
+### Add the photos of the items (Immich, optional)
+
+1. In Immich, make an album `Inventaire` and put the photos of the items in it: the appliance, its serial number, the jewel.
+2. Write what it is in the description of each photo: "Sacha bike, no. 123". The words up to the first comma are used to find the invoice. If none matches, or several, the photo stays alone in the table.
+3. Make a **second** API key in Immich, with `album.read`, `asset.read` and `asset.view`, and give it in `HEARTHOLD_IMMICH_INVENTORY_KEY`.
+
+Only this album is read, and only by this command: the AI assistant does not have this key and still cannot open an image. The ZIP holds the preview made by Immich, not the original. Videos are left out. For another album name: `"immich": { "inventory_album": "Insurance" }`.
+
 ## Privacy rules
 
 What your [rules](confidentialite.en.md) withhold stays out. With the example rules, that includes **payslips, bank statements and identity documents**: the command gives their Paperless link and the reason.

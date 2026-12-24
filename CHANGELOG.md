@@ -7,6 +7,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ### Ajouté
 
 - `hearthold dossier logement --recipient "Agence Dupont"` : tous les papiers dans un seul PDF, avec « Document exclusivement destiné à Agence Dupont » en travers de chaque page. Fait sur place par Gotenberg, déjà présent dans la box ([docs/dossier.md](docs/dossier.md)).
+- `hearthold dossier inventaire` ajoute les photos des objets, prises dans un album d'Immich que vous choisissez, à côté de leur facture. Facultatif, avec une clé à part que l'assistant IA n'a pas.
 
 ## [0.11.0-alpha.1] - 2026-12-24
 

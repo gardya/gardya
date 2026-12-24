@@ -42,11 +42,37 @@ export function itemOf(doc, text) {
 export const describeItem = ({ price, warranty, warranty_estimated }) => [price === null ? 'price not read' : `${price.toFixed(2)} (to check)`,
   warranty ? `warranty until ${warranty}${warranty_estimated ? ' (estimated)' : ''}` : null].filter(Boolean).join(', ');
 
+const LINK_WORDS = new Set(['les', 'des', 'une', 'pour', 'avec', 'the', 'and', 'serie', 'numero']);
+const significant = (s) => fold(s).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !LINK_WORDS.has(w));
+/**
+ * Each photo next to its invoice when its description, up to the first comma, names only one: « Vélo de Sacha, n° 123 » and
+ * « Facture vélo Sacha ». In doubt it stays alone: a photo beside the wrong invoice is worse than one without any.
+ */
+export function placePhotos(plan, photos) {
+  const invoices = plan.lines.flatMap(({ paper, found }) => found.map((d) => ({ paper, id: d.id, words: new Set(significant(`${d.title} ${d.correspondent ?? ''}`)) })));
+  return { ...plan, photos: photos.map((p) => {
+    const words = significant(p.text.split(/[,;\n(]/)[0]);
+    const match = words.length ? invoices.filter((d) => words.every((w) => d.words.has(w))) : [];
+    const one = match.length === 1 ? match[0] : null;
+    return { ...p, doc: one?.id ?? null, category: (one?.paper ?? plan.lines.find((l) => l.paper.title.some((re) => re.test(fold(p.text))))?.paper)?.name ?? 'Autres objets' };
+  }) };
+}
+
+/** The plan with the photos of the album. Immich that does not answer never costs the invoices: the reason is told instead. */
+export async function addPhotos(plan, album, sees = () => true) {
+  let found;
+  try { found = await album.list(); } catch (e) { return { ...plan, photos_failed: e.cause?.code ? `Immich does not answer (${e.cause.code})` : e.message }; }
+  if (!found) return { ...plan, photos_note: `no album « ${album.album} » in Immich: no photo` };
+  const notes = [found.videos && `${found.videos} video(s) left out`, found.more && `only the first ${found.photos.length} photos are taken`].filter(Boolean);
+  return { ...placePhotos(plan, found.photos.filter(sees)), ...(notes.length ? { photos_note: notes.join('; ') } : {}) };
+}
+
 /** The table, for a spreadsheet in French: « ; » between columns, comma in amounts. */
 export function inventoryCsv(plan, files = new Map()) {
   // A title comes from outside: starting with = + - @, a spreadsheet would run it as a formula.
   const cell = (v) => { const s = String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' '); return `"${(/^\s*[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
   const rows = plan.lines.flatMap(({ paper, found }) => found.map((d) => [paper.name, d.title, d.correspondent, d.item.bought, d.item.price?.toFixed(2).replace('.', ','),
-    d.item.warranty, d.item.warranty && (d.item.warranty_estimated ? 'estimée (2 ans après l\'achat)' : 'notée dans Paperless'), files.get(d.id), d.link]));
-  return '\ufeff' + [['Catégorie', 'Objet', 'Vendeur', 'Acheté le', 'Prix lu sur la facture (à vérifier)', 'Fin de garantie', 'Origine de cette date', 'Fichier', 'Facture dans Paperless'], ...rows].map((r) => r.map(cell).join(';') + '\r\n').join('');
+    d.item.warranty, d.item.warranty && (d.item.warranty_estimated ? 'estimée (2 ans après l\'achat)' : 'notée dans Paperless'), files.get(d.id), d.link, (plan.photos ?? []).filter((p) => p.doc === d.id).map((p) => files.get(p.id) ?? 'photo non récupérée').join(', ')]));
+  for (const p of plan.photos ?? []) if (p.doc === null) rows.push([p.category, p.text || 'Photo sans description', '', '', '', '', '', '', '', files.get(p.id) ?? 'photo non récupérée']);
+  return '\ufeff' + [['Catégorie', 'Objet', 'Vendeur', 'Acheté le', 'Prix lu sur la facture (à vérifier)', 'Fin de garantie', 'Origine de cette date', 'Fichier', 'Facture dans Paperless', 'Photo'], ...rows].map((r) => r.map(cell).join(';') + '\r\n').join('');
 }

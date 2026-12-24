@@ -16,6 +16,8 @@ import { Llm } from './llm.mjs';
 import { runNotify } from './notify.mjs';
 import { createScheduler } from './triage-schedule.mjs';
 import { runRecap } from './recap.mjs';
+import { addPhotos } from './inventory.mjs';
+import { ImmichAlbum } from './connectors/immich-album.mjs';
 import { Gotenberg, checkRecipient } from './pdf.mjs';
 import { planDossier, writeDossier, writeDossierPdf, formatDossier, privatePapers, addPrivate } from './dossier.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
@@ -161,6 +163,9 @@ async function main(argv) {
     if (recipient && !cfg.pdf && !demo) throw new Error('--recipient needs Gotenberg (pdf.url, see docs/dossier.en.md). Without it, the papers go in a ZIP file');
     const { audit, sources: { documents } } = buildApp(cfg, { log });
     let plan = await planDossier({ documents, policy: cfg.policy, dossier, person: values.for ?? null, year: values.year ?? null, ...(values.member ? { sees: (d) => visibleTo(cfg.household, values.member, 'document', d) } : {}) });
+    // Photos of the objects: only with a key made for that, and only those the household put in the album.
+    const album = dossier.inventory && !demo && cfg.immich?.inventory_key ? new ImmichAlbum(cfg.immich) : null;
+    if (album) plan = await addPhotos(plan, album, (p) => !values.member || visibleTo(cfg.household, values.member, 'photo', p));
     const listOnly = demo || values['dry-run'], extra = values['with-private'] ? privatePapers(plan) : [];
     if (extra.length) {
       log('--with-private adds these papers, kept out by the privacy rules:');
@@ -174,7 +179,7 @@ async function main(argv) {
       plan = addPrivate(plan);
     }
     const target = path.resolve(values.out || `dossier-${id}-${today()}.${recipient ? 'pdf' : 'zip'}`);
-    const result = listOnly ? null : recipient ? await writeDossierPdf({ documents, plan, file: target, pdf: new Gotenberg(cfg.pdf), recipient, audit }) : await writeDossier({ documents, plan, file: target, audit });
+    const result = listOnly ? null : recipient ? await writeDossierPdf({ documents, plan, file: target, pdf: new Gotenberg(cfg.pdf), recipient, audit }) : await writeDossier({ documents, album, plan, file: target, audit });
     const lines = plan.lines.map(({ paper, found, withheld, ...l }) => ({ paper: paper.name, asked: paper.count, found: found.map((d) => ({ id: d.id, title: d.title, created: d.created, link: d.link, private: !!d.private, ...d.item })),
       withheld: withheld.map(({ doc, ...w }) => w), ...l }));
     console.log(values.json ? JSON.stringify({ ...plan, lines, file: result?.file ?? null, ...(result?.skipped ? { recipient, skipped: result.skipped } : {}) }, null, 2) : formatDossier(plan, result));

@@ -130,9 +130,10 @@ export function addPrivate(plan) {
 }
 
 /** Write the ZIP file. An existing file is never replaced; a file that could not be completed is removed. */
-export async function writeDossier({ documents, plan, file, audit = null }) {
+export async function writeDossier({ documents, album = null, plan, file, audit = null }) {
   const found = plan.lines.flatMap((l) => l.found.map((doc) => ({ paper: l.paper, doc })));
-  if (!found.length) return { file: null, files: 0 };
+  const photos = plan.photos ?? [], lost = [];
+  if (!found.length && !photos.length) return { file: null, files: 0 };
   let zip;
   try { zip = new ZipWriter(file); } catch (e) {
     throw new Error(e.code === 'EEXIST' ? `${file} already exists: choose another name with --out` : `cannot write ${file} (${e.code || e.message}): choose another place with --out`);
@@ -149,14 +150,23 @@ export async function writeDossier({ documents, plan, file, audit = null }) {
       const name = entryName(++n, paper, doc, f.mime);
       zip.add(name, f.data); names.set(doc.id, name);
     }
+    for (const p of photos) {
+      let f;
+      try { f = await album.preview(p.id, MAX_FILE); } catch { lost.push(p); continue; } // told at the end; the rest is still worth having
+      if (zip.at + f.data.length > MAX_TOTAL) throw new Error('dossier: more than 300 MB, put fewer photos in the album');
+      const name = entryName(++n, { name: `${p.category} (photo)` }, { created: p.taken }, f.mime);
+      zip.add(name, f.data); names.set(p.id, name);
+    }
+    if (!n) { discard(); return { file: null, files: 0, photos_lost: lost }; }
     if (plan.inventory) zip.add(`${plan.dossier}.csv`, Buffer.from(inventoryCsv(plan, names)));
     zip.end();
   } catch (e) {
     discard();
     throw e;
   } finally { for (const sig of ['SIGINT', 'SIGTERM']) process.off(sig, cut); }
-  audit?.record({ tool: 'dossier', args: { dossier: plan.dossier, ...(plan.with_private ? { with_private: true, private: found.filter((x) => x.doc.private).map((x) => x.doc.id) } : {}) }, shown: found.map((x) => x.doc.id), withheld: plan.lines.flatMap((l) => l.withheld.map((w) => w.id)), client: 'command' });
-  return { file, files: found.length, private: found.filter((x) => x.doc.private).length };
+  const sent = photos.filter((p) => !lost.includes(p)).map((p) => p.id);
+  audit?.record({ tool: 'dossier', args: { dossier: plan.dossier, ...(sent.length ? { photo_count: sent.length, photos: sent } : {}), ...(plan.with_private ? { with_private: true, private: found.filter((x) => x.doc.private).map((x) => x.doc.id) } : {}) }, shown: found.map((x) => x.doc.id), withheld: plan.lines.flatMap((l) => l.withheld.map((w) => w.id)), client: 'command' });
+  return { file, files: found.length + sent.length, private: found.filter((x) => x.doc.private).length, photos_lost: lost };
 }
 
 /** The same papers in one PDF, each page stamped with the recipient. A paper that cannot go in it is told, never dropped in silence. */
@@ -195,11 +205,18 @@ export function formatDossier(plan, result) {
     if (other_names) L.push(`      ${other_names} match(es) without that name in the title, the correspondent or the tags`);
     if (more) L.push(`      ${more} other(s) also match, the newest are taken`);
   }
+  if (plan.photos) {
+    L.push(`[${plan.photos.length ? 'x' : '-'}] Photos`);
+    for (const p of plan.photos) L.push(`      ${p.taken || 'no date'}  ${p.text || 'no description'}  (${p.doc === null ? 'without its invoice' : `with invoice ${p.doc}`})`);
+  }
+  if (plan.photos_note) L.push(`      ${plan.photos_note}`);
   const asked = plan.lines.filter((l) => !l.none), ok = asked.filter((l) => !l.missing && !l.withheld.length).length;
   const items = plan.lines.flatMap((l) => l.found);
   L.push('', plan.inventory ? `${items.length} proof(s) of purchase, ${items.filter((d) => d.item.price === null).length} without a price read.` : `${ok} of ${asked.length} requests complete.`);
   for (const s of result?.skipped ?? []) L.push(`NOT IN THE PDF (protected by a password, damaged, or neither a PDF nor a photo), send it yourself: ${s.paper}, ${s.link}`);
   L.push(!result ? '(list only: no file written)' : result.file ? `${result.files} ${result.recipient ? `paper(s), each page marked for « ${result.recipient} »,` : 'file(s)'} in ${result.file}. Open it and check every paper before sending it.${plan.inventory ? ` ${plan.dossier}.csv in it is the table.` : ''}` : 'No file written: nothing to put in it.');
+  if (plan.photos_failed) L.push(`WARNING: NO PHOTO in this inventory. ${plan.photos_failed}. The invoices are complete; run it again once Immich works.`);
+  if (result?.photos_lost?.length) L.push(`WARNING: ${result.photos_lost.length} photo(s) could not be fetched from Immich and are not in the file:`, ...result.photos_lost.map((p) => `      ${p.text || 'no description'}, ${p.link}`));
   if (result?.private) L.push(`WARNING: ${result.private} private paper(s) in it, not encrypted: delete the file once it is sent.`);
   return L.join('\n');
 }
