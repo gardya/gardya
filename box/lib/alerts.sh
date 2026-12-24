@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# box check, box alerts: what is wrong with the box, and a message on the phone when something is.
+# box check, box alerts: what is wrong with the box, told on its home page and, if wanted, by a message on the phone.
 #   alerts.sh check | on [--to ADDRESS] | off | test | watch | timer       (called by « box », as root; « watch » by the timer)
 # Messages name applications and folders of the box only: never a paper, a person nor an amount. They are sent by the machine
 # itself, not by a container: Docker may be what is broken.
@@ -99,27 +99,38 @@ turn_on() {
 }
 timer() {
   [ -d /run/systemd/system ] || die "no systemd here: run « box check » yourself"
-  printf '[Unit]\nDescription=Check of the Hearthold box\nAfter=docker.service network-online.target\nWants=network-online.target\n[Service]\nType=oneshot\nEnvironment=BOX_DIR=%s\nExecStart=/usr/local/bin/box alerts watch\nTimeoutStartSec=5min\n' "$BOX_DIR" > "$UNIT.service"
-  printf '[Unit]\nDescription=Check of the Hearthold box, every 15 minutes\n[Timer]\nOnBootSec=15min\nOnUnitActiveSec=15min\n[Install]\nWantedBy=timers.target\n' > "$UNIT.timer"
+  printf '[Unit]\nDescription=Check of the Hearthold box\nAfter=docker.service network-online.target\nWants=network-online.target\nConditionPathExists=%s/lib/alerts.sh\n[Service]\nType=oneshot\nEnvironment=BOX_DIR=%s\nExecStart=/usr/local/bin/box alerts watch\nTimeoutStartSec=5min\n' "$BOX_DIR" "$BOX_DIR" > "$UNIT.service"
+  printf '[Unit]\nDescription=Check of the Hearthold box, every 15 minutes\n[Timer]\nOnBootSec=5min\nOnUnitActiveSec=15min\n[Install]\nWantedBy=timers.target\n' > "$UNIT.timer"
   chmod 644 "$UNIT.service" "$UNIT.timer"
   systemctl daemon-reload
   systemctl enable --now "${UNIT##*/}.timer" >/dev/null 2>&1 || die "could not start the timer (systemctl status ${UNIT##*/}.timer)"
 }
 turn_off() {
-  systemctl disable --now "${UNIT##*/}.timer" >/dev/null 2>&1 || true
-  rm -f -- "$UNIT.service" "$UNIT.timer" "$TARGET" "$STATE"
-  systemctl daemon-reload 2>/dev/null || true
-  say "Alerts are off."
+  rm -f -- "$TARGET" "$STATE"
+  say "Alerts are off. The home page of the box still tells what is wrong."
+}
+
+# What the home page of the box shows. Never on a box open to the Internet: it would tell anyone what is broken.
+publish() { # PROBLEMS
+  local text json="" out="$BOX_DIR/home/status.json"
+  if [ "$(setting BOX_PUBLIC)" != 0 ]; then rm -f -- "$out"; return 0; fi
+  while IFS='|' read -r _ text; do
+    [ -n "$text" ] || continue
+    text=$(printf '%s' "$text" | sed -e 's/[\\"]/\\&/g' -e 's/[[:cntrl:]]/ /g')
+    json="$json${json:+,}\"$text\""
+  done <<< "$1"
+  printf '{"checked":%s,"problems":[%s]}\n' "$(date +%s)" "$json" > "$out.new" && chmod 644 "$out.new" && mv -- "$out.new" "$out"
 }
 
 # Told once, when seen twice in a row (15 minutes): an application that restarts is not a problem. Then once more, when all is well.
 watch() {
   local now key text new="" lines="" was=""
-  [ -s "$TARGET" ] || die "alerts are off: sudo box alerts on"
   exec 9> /run/hearthold-box.lock
   flock -n 9 || { say "another command is working on the box: nothing checked"; exit 0; }
   flock -u 9; exec 9>&-    # an installation must not wait for this
   now=$(problems)
+  publish "$now" || say "the home page could not be updated" >&2    # a full disk must not stop the message
+  [ -s "$TARGET" ] || return 0
   touch "$STATE"
   : > "$STATE.new"
   while IFS='|' read -r key text; do
@@ -137,7 +148,7 @@ watch() {
 }
 
 case "${1:-}" in
-  check) p=$(problems); if [ -z "$p" ]; then say "All is well."; else printf '%s\n' "$p" | cut -d'|' -f2-; exit 1; fi ;;
+  check) p=$(problems); publish "$p" || true; if [ -z "$p" ]; then say "All is well."; else printf '%s\n' "$p" | cut -d'|' -f2-; exit 1; fi ;;
   on) shift; turn_on "$@" ;;
   off) turn_off ;;
   test) [ -s "$TARGET" ] || die "alerts are off: sudo box alerts on"; post "Test: alerts work."; say "Sent." ;;

@@ -12,6 +12,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : **blocage des pubs (AdGuard Home)**, seulement si demandé (`--apps …,adguard`). Réglé pour un foyer : réseau local seulement, un jour d'historique au lieu de 90, serveur DNS européen avec un secours. Rien ne change à la maison tant que la box internet ne l'utilise pas comme DNS.
 - Box : **mises à jour automatiques**, éteintes au départ (`sudo box update auto on`) : la nuit, seulement si une sauvegarde est réglée, 3 jours après la sortie d'une version ; une version annulée n'est pas retentée toute seule (docs/box.md).
 - Box : `sudo box alerts on` prévient sur le téléphone (ntfy ou Discord) quand une application ne marche plus, que le disque est presque plein ou que la sauvegarde est en retard ; `box check` fait le contrôle tout de suite (docs/box.md).
+- Box : la page d'accueil dit si tout va bien, ou ce qui ne va pas (contrôle toutes les 15 minutes).
 
 ### Corrigé
 - Box : après une mise à jour coupée, `box update` refuse de remettre en ordre une box dont le disque de données n'est pas monté (elle repartait vide).

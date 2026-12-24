@@ -151,10 +151,13 @@ ne peut pas toujours être relue par l'ancienne. L'état raté est mis de côté
 
 ## Être prévenu quand quelque chose ne va pas
 
+La box se contrôle toutes les 15 minutes, et sa page d'accueil dit si tout va bien ou ce qui ne va pas (sauf sur une box ouverte à
+Internet : n'importe qui le lirait). Pour recevoir aussi un message :
+
 `sudo box alerts on` demande où envoyer les messages : un sujet [ntfy](https://ntfy.sh) (`https://ntfy.sh/un-nom-long-et-imprevisible`,
 à ouvrir dans l'application ntfy du téléphone) ou un webhook Discord. Un message d'essai part aussitôt. C'est éteint au départ.
 
-La box se contrôle toutes les 15 minutes et prévient si une application ne marche plus, si le disque est presque plein ou absent,
+Elle prévient si une application ne marche plus, si le disque est presque plein ou absent,
 si la sauvegarde a plus de deux jours, si l'adresse de la machine a changé, ou si une mise à jour a échoué. **Un seul message** par
 problème, seulement s'il dure, puis un autre quand tout est rentré dans l'ordre. `sudo box check` fait le contrôle tout de suite.
 

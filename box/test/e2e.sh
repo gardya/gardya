@@ -145,6 +145,12 @@ codes=$(box pair </dev/null) || fail "box pair"
 echo "$codes" | grep -qF -- "$CALPW" && fail "box pair prints the calendar password in clear"
 ok "box pair: QR codes for the home page and the calendars"
 
+# The home page tells the state of the box. The timer is stopped here: its own checks would come between those of the test.
+systemctl is-active -q hearthold-box-alerts.timer || fail "the box does not check itself"
+systemctl stop hearthold-box-alerts.timer
+state() { curl -fsS "${CA[@]}" "https://$IP/status.json"; }
+state > "$OUT"; grep -q '"problems":\[\]' "$OUT" || { cat "$OUT"; fail "the home page does not say that all is well"; }
+
 # Alerts: told once, when it lasts, then once more when all is well.
 MSG=$(mktemp); python3 - "$MSG" <<'EOF' &
 import http.server, sys
@@ -165,10 +171,12 @@ box alerts on --to http://127.0.0.1:18998/topic >"$OUT" 2>&1 && fail "an address
 box alerts on --to http://127.0.0.1:18999/topic >"$OUT" 2>&1 || fail "box alerts on"
 [ "$(messages)" = 1 ] || fail "no test message"
 systemctl is-active -q hearthold-box-alerts.timer || fail "the timer of the alerts does not run"
+systemctl stop hearthold-box-alerts.timer
 [ "$(stat -c %a "$BOX/secrets/alert_url")" = 600 ] || fail "the address of the alerts can be read by others"
 docker stop "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=wallos)" >/dev/null
 box check >"$OUT" 2>&1 && fail "box check does not see a stopped application"
 grep -q 'wallos does not work' "$OUT" || fail "box check: unexpected message"
+state > "$OUT"; grep -q '"wallos does not work' "$OUT" || fail "the home page does not tell about the stopped application"
 box alerts watch; [ "$(messages)" = 1 ] || fail "told at once, before it lasts"
 box alerts watch; box alerts watch
 [ "$(messages)" = 2 ] || fail "a problem that lasts: $(messages) messages instead of 2"
@@ -182,7 +190,10 @@ tail -n 1 "$MSG" | grep -q 'All is well again' || fail "all is well again: not t
 mv "$BOX/compose.yaml" "$OUT.yaml"; echo '{' > "$BOX/compose.yaml"; box check >"$OUT" 2>&1 && fail "box check: all is well with settings that cannot be read"
 mv "$OUT.yaml" "$BOX/compose.yaml"; grep -q 'settings of the box cannot be read' "$OUT" || fail "unreadable settings: unexpected message"
 box alerts off >/dev/null
-[ ! -e /etc/systemd/system/hearthold-box-alerts.timer ] || fail "alerts off: the timer is still there"
+[ ! -e "$BOX/secrets/alert_url" ] || fail "alerts off: the address is still there"
+box alerts watch; [ "$(messages)" = 3 ] || fail "a message was sent with the alerts off"
+state > "$OUT"; grep -q '"problems":\[\]' "$OUT" || fail "the home page does not say that all is well again"
+systemctl start hearthold-box-alerts.timer
 kill "$LISTENER"
 ok "alerts: told once when it lasts, then when all is well"
 
