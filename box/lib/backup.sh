@@ -145,6 +145,29 @@ prepare_sftp() {
   install -m 600 /dev/null "$BOX_DIR/secrets/backup_ssh_hosts.new"
   docker run --rm --entrypoint ssh-keyscan "$(pin RESTIC)" -T 20 -p "$port" "$host" 2>/dev/null </dev/null > "$BOX_DIR/secrets/backup_ssh_hosts.new" || true
   [ -s "$BOX_DIR/secrets/backup_ssh_hosts.new" ] || die '%s does not answer by SFTP (port %s): is it on, and is SFTP allowed there? Nothing was changed' "$host" "$port"
+  known_machine "$host"
+}
+fingerprints() { # FILE of secrets/
+  docker run --rm --network none --entrypoint ssh-keygen -v "$BOX_DIR/secrets:/keys:ro" "$(pin RESTIC)" -lf "/keys/$1" </dev/null | awk '{print "  " $2 " " $NF}' | sort
+}
+# The identity just read, against the one kept: known keys stay as they are, others are accepted by a person only.
+known_machine() { # NAME
+  local a old="$BOX_DIR/secrets/backup_ssh_hosts" new="$BOX_DIR/secrets/backup_ssh_hosts.new" rc=0
+  # 0 the same machine, 1 another one, 2 an address never used. A kind of key never seen is not added: it proves nothing.
+  awk 'NR == FNR {if (/^[^#]/) {kept[$1 " " $2] = $3; seen[$1] = 1}; next}
+    /^[^#]/ {if ($1 in seen) was = 1; k = $1 " " $2; if (k in kept) {if (kept[k] == $3) same = 1; else other = 1}}
+    END {exit !was ? 2 : (other || !same) ? 1 : 0}' "$([ -s "$old" ] && echo "$old" || echo /dev/null)" "$new" || rc=$?
+  case "$rc" in
+    0) cat -- "$old" > "$new" ;;
+    2) say 'Identity of this machine, kept from now on (to compare with the one it shows, if you wish):'; fingerprints backup_ssh_hosts.new ;;
+    *)
+      warn '%s is NOT the machine of the first time. If you did not replace or reinstall it, stop here: another machine may be answering in its place.' "$1"
+      say 'Before:'; fingerprints backup_ssh_hosts
+      say 'Now:'; fingerprints backup_ssh_hosts.new
+      [ -t 0 ] || die 'to accept another machine, run this command in a terminal. Nothing was changed'
+      read -r -p "$(t 'Type « remplacer » to accept it: ')" a || a=""
+      [ "$a" = remplacer ] || die 'nothing was changed' ;;
+  esac
 }
 allow_key() { # shown until the storage accepts the key
   local rc=1 a

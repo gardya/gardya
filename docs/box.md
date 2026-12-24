@@ -224,7 +224,8 @@ Pour un stockage distant, donnez son adresse au format de [restic](https://resti
 
 Un NAS, ou une autre machine, marche aussi par SFTP, sans rien monter : `sudo box backup setup --repo sftp:COMPTE@NAS:/dossier`.
 La box crée sa propre clé et affiche une ligne à coller dans les clés SSH de ce compte. Donnez-lui un compte réservé aux
-sauvegardes. La box retient l'identité du NAS à la première connexion et s'arrête si une autre machine répond à sa place.
+sauvegardes. La box retient l'identité du NAS à la première connexion et s'arrête si une autre machine répond à sa place. Si vous avez remplacé
+ou réinstallé le NAS, relancez la même commande : elle montre l'ancienne et la nouvelle identité, et demande confirmation.
 
 **Notez le mot de passe affiché ailleurs que sur la box** (papier, téléphone). Les sauvegardes sont chiffrées : sans lui,
 personne ne peut les relire, vous non plus. `sudo box backup password` le montre de nouveau ; `sudo box status` vous le rappelle

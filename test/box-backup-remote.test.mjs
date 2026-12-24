@@ -14,8 +14,9 @@ const skip = process.platform !== 'linux' && 'needs Linux';
 const DOCKER = `#!/bin/bash
 printf '%s\\n' "$*" >> "$T/calls"
 case "$*" in
+  *'-lf /keys/'*) f="\${!#}"; f="$BOX_DIR/secrets/\${f##*/}"; awk '{print "256 SHA256:" $3 " " $1 " (" $2 ")"}' "$f" ;;
   *ssh-keygen*) echo PRIVATE > "$BOX_DIR/secrets/backup_ssh_key"; echo 'ssh-ed25519 AAAAPUBLIC hearthold-box' > "$BOX_DIR/secrets/backup_ssh_key.pub" ;;
-  *ssh-keyscan*) [ -e "$T/silent" ] || echo 'nas ssh-ed25519 AAAAHOST' ;;
+  *ssh-keyscan*) cat "$T/host" 2>/dev/null || echo 'nas ssh-ed25519 AAAAHOST' ;;
   *'cat config'*) cat "$T/says" >&2; exit "$(cat "$T/code")" ;;
   'info '*) echo "$T" ;;
   *'config --services'*) echo caddy ;;
@@ -74,13 +75,36 @@ test('SFTP: a key made by the box, shown until it is accepted, and the machine r
   assert.equal(r.code, 0, r.said);
   assert.match(x.calls(), /ssh-keyscan .*-p 2222 nas/);
   assert.match(x.calls(), /StrictHostKeyChecking=yes/);
-  assert.equal(x.calls().match(/ssh-keygen/g).length, 1, 'the same key');
+  assert.equal(x.calls().match(/-t ed25519/g).length, 1, 'the same key');
   assert.match(fs.readFileSync(path.join(x.B, 'secrets/backup_ssh_hosts'), 'utf8'), /AAAAHOST/);
   x.answer('@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@\nHost key verification failed.', 1);
   assert.match(x.run('backup.sh', 'list').said, /not the one of the first time/);
   for (const bad of ['sftp:nas/box', 'sftp:-oProxyCommand=x@nas:/box', 'sftp:nas@-oProxyCommand=x:/box', 'sftp:nas@nas:/a b']) assert.match(setup(bad).said, /for SFTP, write/, bad);
-  fs.writeFileSync(path.join(x.T, 'silent'), '');
+  fs.writeFileSync(path.join(x.T, 'host'), '');
   assert.match(setup('sftp:nas@nas:/box').said, /does not answer by SFTP/);
+  x.end();
+});
+
+test('SFTP: another machine at the same address is never accepted without a person', { skip }, () => {
+  const x = make(), kept = path.join(x.B, 'secrets/backup_ssh_hosts'), host = (s) => fs.writeFileSync(path.join(x.T, 'host'), s);
+  const setup = (where = 'nas') => x.run('backup.sh', 'setup', '--repo', `sftp:nas@${where}:/box`, '--yes');
+  host('# nas:22\nnas ssh-ed25519 AAAAHOST\nnas ssh-rsa AAAARSA\n');
+  let r = setup();
+  assert.equal(r.code, 0, r.said); assert.match(r.said, /Identity of this machine[\s\S]*SHA256:AAAAHOST \(ssh-ed25519\)/);
+  const before = fs.readFileSync(kept, 'utf8');
+  // The same one, its keys in another order, or with a kind of key never seen: nothing said, and nothing added.
+  host('nas ssh-rsa AAAARSA\nnas ecdsa-sha2-nistp256 AAAANEW\nnas ssh-ed25519 AAAAHOST\n');
+  r = setup(); assert.equal(r.code, 0, r.said); assert.doesNotMatch(r.said, /Identity|NOT the machine/); assert.equal(fs.readFileSync(kept, 'utf8'), before);
+  for (const other of ['nas ssh-ed25519 AAAAOTHER\n', 'nas ssh-ed25519 AAAAHOST\nnas ssh-rsa AAAAOTHER\n', 'nas ecdsa-sha2-nistp256 AAAAOTHER\n']) {
+    host(other); r = setup();
+    assert.equal(r.code, 1, other); assert.match(r.said, /Before:[\s\S]*SHA256:AAAAHOST[\s\S]*Now:[\s\S]*SHA256:AAAAOTHER/); assert.match(r.said, /NOT the machine of the first time[\s\S]*in a terminal\. Nothing was changed/);
+    assert.equal(fs.readFileSync(kept, 'utf8'), before); assert.ok(!fs.existsSync(kept + '.new'));
+  }
+  const typed = (word) => spawnSync('bash', ['-c', `{ sleep 2; echo ${word}; sleep 1; } | script -qec "bash '${x.B}/lib/backup.sh' setup --repo sftp:nas@nas:/box --yes" /dev/null`],
+    { encoding: 'utf8', env: { ...process.env, T: x.T, BOX_DIR: x.B, BOX_LOCK_HELD: '1', BOX_MESSAGES: 'en', PATH: `${x.T}/bin:${process.env.PATH}` } });
+  typed('oui'); assert.equal(fs.readFileSync(kept, 'utf8'), before);
+  typed('remplacer'); assert.match(fs.readFileSync(kept, 'utf8'), /AAAAOTHER/);
+  host('nas2 ssh-ed25519 AAAATWO\n'); r = setup('nas2'); assert.equal(r.code, 0, r.said); assert.match(r.said, /Identity of this machine/);
   x.end();
 });
 
