@@ -348,6 +348,9 @@ main() {
   recover || { trap - EXIT; exit 1; }
   for a in $old_images; do grep -qF -- "=$a" "$BOX_DIR/.env" || docker image rm "$a" >/dev/null 2>&1 || true; done
   say ""; say "The box is up to date: version $TO."
+  # The installation wrote to its log only: what it warned about must not stay there.
+  a=$(grep -aF 'WARNING: ' "$WORK/update.log" | sort -u | head -n 10) || true
+  [ -z "$a" ] || { say ""; say "The installation warned about this:"; say "$a"; }
 }
 
 while [ $# -gt 0 ]; do
