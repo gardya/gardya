@@ -1,0 +1,153 @@
+// Home screen of the household (/home/): the week and the deadlines on a phone, read-only, without any AI.
+// Same tools as the AI, hence the same privacy rules and the same narrowing by member. A phone never holds the token of the AI:
+// it exchanges a one-time code (hearthold home pair) for a cookie of its own, which opens nothing but /home/.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildTools, collectDeadlines } from './tools.mjs';
+import { addDays, today } from './dates.mjs';
+
+const CODE_MINUTES = 5, TRIES = 5, DAY = 864e5, KEEP_DAYS = 180;
+const COOKIE = '__Secure-hearthold_home';
+const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0 O 1 I L: the code may be typed
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+export function parseHome(raw = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('home: an object is expected');
+  const h = { enabled: false, state_dir: 'home-state', public_url: null, links: [], ...raw };
+  for (const k of Object.keys(h)) if (!['enabled', 'state_dir', 'public_url', 'links'].includes(k)) throw new Error(`home: unknown setting "${k}"`);
+  if (typeof h.enabled !== 'boolean') throw new Error('home.enabled: true or false');
+  if (typeof h.state_dir !== 'string' || !h.state_dir) throw new Error('home.state_dir: a folder is expected');
+  const web = (u, what) => { let x; try { x = new URL(u); } catch { throw new Error(`${what}: a web address is expected`); } if (!['http:', 'https:'].includes(x.protocol)) throw new Error(`${what}: http or https only`); return x; };
+  if (h.public_url !== null) { const u = web(h.public_url, 'home.public_url'); if (u.protocol !== 'https:') throw new Error('home.public_url: https is required (the phone keeps its key in a cookie)'); h.public_url = u.origin; }
+  if (!Array.isArray(h.links)) throw new Error('home.links: a list of { name, url }');
+  h.links = h.links.map((l) => { if (typeof l?.name !== 'string' || !l.name.trim()) throw new Error('home.links: a name is missing'); return { name: l.name.trim().slice(0, 60), url: web(l.url, `home.links "${l.name}"`).href }; });
+  return h;
+}
+
+/** Codes and devices, one file each: removing a device (another process) can never be undone by a write of the server. */
+export class Devices {
+  constructor(dir) { this.dir = path.join(dir, 'devices'); this.pairing = path.join(dir, 'pairing.json'); }
+
+  write(file, data) {
+    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    const tmp = `${file}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  }
+
+  static read(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }
+
+  /** A new code; it replaces the previous one. `member`: null for the whole household. */
+  newCode(member) {
+    const code = Array.from({ length: 10 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
+    this.write(this.pairing, { hash: sha(code), member, expires: Date.now() + CODE_MINUTES * 60e3, tries: 0 });
+    return `${code.slice(0, 5)}-${code.slice(5)}`;
+  }
+
+  /** Synchronous from the reading to the deletion: two requests at the same time cannot both use the code. */
+  exchange(code, name) {
+    const p = Devices.read(this.pairing);
+    if (!p) return null;
+    const drop = () => fs.rmSync(this.pairing, { force: true });
+    if (!(p.expires > Date.now())) { drop(); return null; }
+    if (!same(sha(String(code).toUpperCase().replace(/[^0-9A-Z]/g, '')), p.hash)) {
+      if (p.tries + 1 >= TRIES) drop(); else this.write(this.pairing, { ...p, tries: p.tries + 1 });
+      return null;
+    }
+    drop(); // before the device exists: if this fails, nothing is given
+    const id = crypto.randomBytes(4).toString('hex'), key = crypto.randomBytes(32).toString('base64url');
+    this.write(path.join(this.dir, `${id}.json`), { hash: sha(key), member: p.member, name, created: today() });
+    return { id, cookie: `${id}.${key}` };
+  }
+
+  /** The device of a cookie, or null. Its last use is the date of its file. */
+  find(cookie) {
+    const m = /^([0-9a-f]{8})\.([\w-]{43})$/.exec(cookie || '');
+    if (!m) return null;
+    const file = path.join(this.dir, `${m[1]}.json`), d = Devices.read(file);
+    if (!d || !same(sha(m[2]), d.hash)) return null;
+    try {
+      const used = fs.statSync(file).mtimeMs;
+      if (Date.now() - used > KEEP_DAYS * DAY) { this.remove(m[1]); return null; }
+      if (Date.now() - used > 3600e3) fs.utimesSync(file, new Date(), new Date()); // never creates the file again
+    } catch { return null; }
+    return { id: m[1], member: d.member, name: d.name };
+  }
+
+  remove(id) {
+    if (!/^[0-9a-f]{8}$/.test(id)) return false;
+    try { fs.unlinkSync(path.join(this.dir, `${id}.json`)); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
+  }
+
+  list() {
+    let names = [];
+    try { names = fs.readdirSync(this.dir); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    return names.filter((f) => /^[0-9a-f]{8}\.json$/.test(f)).flatMap((f) => {
+      const file = path.join(this.dir, f), d = Devices.read(file);
+      return d ? [{ id: f.slice(0, 8), name: d.name, member: d.member, paired: d.created, last_used: fs.statSync(file).mtime.toISOString().slice(0, 10) }] : [];
+    }).sort((a, b) => b.last_used.localeCompare(a.last_used) || a.id.localeCompare(b.id));
+  }
+}
+
+const FILES = { '': ['index.html', 'text/html; charset=utf-8'], 'app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'], 'sw.mjs': ['sw.mjs', 'text/javascript; charset=utf-8'],
+  'style.css': ['style.css', 'text/css; charset=utf-8'], 'manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], 'icon-180.png': ['icon-180.png', 'image/png'], 'icon-512.png': ['icon-512.png', 'image/png'] };
+const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" };
+const deviceName = (ua) => (/iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'other');
+
+/** `principals`: the household (id null) and each member of the configuration, with their own sources. */
+export function createHome({ home, principals, policy, audit, log = () => {} }) {
+  const devices = new Devices(home.state_dir);
+  const files = Object.fromEntries(Object.entries(FILES).map(([k, [f, type]]) => [k, { type, body: fs.readFileSync(new URL(`./home/${f}`, import.meta.url)) }]));
+  const cookie = (value, days) => `${COOKIE}=${value}; Path=/home/; Max-Age=${days * 86400}; Secure; HttpOnly; SameSite=Strict`;
+
+  async function data(who) {
+    const { sources } = who, seen = audit.forClient(`home:${who.id || 'household'}`);
+    const part = async (f) => { try { return await f(); } catch (e) { log(`home: ${e.message}`); return null; } }; // one source down: the rest still shows
+    const cal = buildTools({ calendar: sources.calendar, policy, audit: seen }).find((t) => t.name === 'upcoming_events');
+    const [week, due] = await Promise.all([
+      cal ? part(() => cal.run({ days: 7 })) : undefined,
+      sources.documents || sources.subscriptions ? part(() => collectDeadlines({ ...sources, policy }, addDays(today(), -7), addDays(today(), 30))) : undefined]);
+    if (due) seen.record({ tool: 'home_deadlines', args: {}, shown: due.filter((e) => e.document_id).map((e) => e.document_id) });
+    return { today: today(), events: week && week.events, tasks: week && week.tasks,
+      deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, link: e.link || undefined })), links: home.links };
+  }
+
+  return async function handle(req, res, url) {
+    const send = (code, body, extra = {}) => { res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...extra }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+    if (url.pathname === '/home') return send(308, '', { Location: '/home/' });
+    const name = url.pathname.slice('/home/'.length);
+
+    if (name === 'pair' || name === 'leave') {
+      if (req.method !== 'POST') return send(405, { error: 'POST only' }, { Allow: 'POST' }); // opening a link never uses the code
+      let origin = null;
+      try { origin = new URL(req.headers.origin).host; } catch { /* missing or « null » */ }
+      if (!origin || origin !== req.headers.host || !String(req.headers['content-type'] || '').startsWith('application/json')) return send(403, { error: 'refused' });
+    } else if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, { error: 'GET only' }, { Allow: 'GET' });
+
+    if (name === 'pair') {
+      let body = '';
+      try { for await (const c of req) { body += c; if (body.length > 1024) return send(413, { error: 'too large' }, { Connection: 'close' }); } } catch { return; }
+      let code;
+      try { code = JSON.parse(body).code; } catch { /* refused below */ }
+      const d = typeof code === 'string' ? devices.exchange(code, deviceName(String(req.headers['user-agent'] || ''))) : null;
+      if (!d) return send(401, { error: 'code refused' });
+      audit.record({ tool: 'home_pair', args: { device: d.id } });
+      return send(200, { ok: true }, { 'Set-Cookie': cookie(d.cookie, KEEP_DAYS) });
+    }
+    if (name === 'data' || name === 'leave') {
+      const given = String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
+      const d = devices.find(given);
+      // The member is looked up every time: once out of the configuration, their devices open nothing.
+      const who = d && principals.find((p) => p.id === d.member);
+      if (d && (!who || name === 'leave')) devices.remove(d.id);
+      if (name === 'leave') return send(200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
+      if (!who) return send(401, { error: 'not paired' }, given ? { 'Set-Cookie': cookie('', 0) } : {});
+      return send(200, await data(who), { 'Set-Cookie': cookie(given, KEEP_DAYS) });
+    }
+    const f = Object.hasOwn(files, name) ? files[name] : null;
+    return f ? send(200, req.method === 'HEAD' ? '' : f.body, { 'Content-Type': f.type }) : send(404, { error: 'not found' });
+  };
+}

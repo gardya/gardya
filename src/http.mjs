@@ -1,5 +1,5 @@
 // Streamable HTTP transport (POST /mcp, JSON responses), health check and the ICS calendar feed.
-// Bearer token on every route but /health; Origin checked against DNS rebinding; small bodies only.
+// Bearer token on every route but /health and /home/ (src/home.mjs, off by default: a cookie per device); Origin checked against DNS rebinding; small bodies only.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { addDays, today } from './dates.mjs';
@@ -18,7 +18,7 @@ const sameSecret = (given, expected) => {
  * `server`/`sources`/`token`/`calendarToken` are the household's. `members` adds one entry per member
  * ({ id, server, sources, token, calendarToken? }): same routes, narrowed to what that member may see.
  */
-export function createHttpServer({ server, token, calendarToken, sources, members = [], cfg, log = () => {} }) {
+export function createHttpServer({ server, token, calendarToken, sources, members = [], home = null, cfg, log = () => {} }) {
   if (!token || token.length < 32) throw new Error('an access token of 32 characters or more is required for HTTP');
   const origins = new Set(cfg.http.allowed_origins || []);
   for (const m of members) {
@@ -44,6 +44,10 @@ export function createHttpServer({ server, token, calendarToken, sources, member
     try { url = new URL(req.url, 'http://localhost'); } catch { return send(400, { error: 'bad url' }); }
 
     if (url.pathname === '/health') return send(200, { ok: true });
+
+    if (home && (url.pathname === '/home' || url.pathname.startsWith('/home/'))) {
+      try { return await home(req, res, url); } catch (e) { log(`home failed: ${e.message}`); return res.headersSent ? res.destroy() : send(500, { error: 'internal error' }); }
+    }
 
     if (url.pathname === '/calendar.ics') {
       const who = find(url.searchParams.get('key') || '', 'calendarToken');

@@ -14,6 +14,7 @@ import { Llm } from './llm.mjs';
 import { runNotify } from './notify.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
+import { Devices, createHome } from './home.mjs';
 import { runInit } from './init.mjs';
 import { boxWire } from './box-wire.mjs';
 import { qrTerminal } from './qr.mjs';
@@ -33,6 +34,8 @@ Usage:
   ${NAME} triage [--since DATE] [--json] --config FILE  AI triage of new Paperless documents: proposals only, nothing written
   ${NAME} triage --apply RUN | --undo RUN --config FILE  write the proposals of a run (empty fields only), or put back the originals
   ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once); --demo shows the message
+  ${NAME} home pair [--member ID | --household] --config FILE   one-time code to show the week and the deadlines on a phone
+  ${NAME} home devices | remove DEVICE --config FILE   phones connected, or disconnect one
   ${NAME} token                                    print a new random access token
 
 Secrets (environment, or NAME_FILE pointing to a file):
@@ -53,7 +56,7 @@ process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); thr
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, household: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -147,6 +150,31 @@ async function main(argv) {
     else console.log(`${r.text}\n\n${dryRun ? '(dry run: nothing sent, nothing remembered)' : `sent: ${r.sent}${r.pending ? `, ${r.pending} left for the next run` : ''}`}`);
     return;
   }
+  if (cmd === 'home') {
+    if (!cfg.home.enabled) throw new Error('the home screen is disabled: set home.enabled to true (see docs/accueil.md)');
+    const [, action, id] = positionals, devices = new Devices(cfg.home.state_dir), { members } = cfg.household;
+    if (action === 'devices') {
+      const list = devices.list().map((d) => ({ ...d, sees: d.member === null ? 'the whole household' : members.find((m) => m.id === d.member)?.name ?? 'nothing (no longer a member)' }));
+      if (values.json) console.log(JSON.stringify(list, null, 2));
+      else console.log(list.length ? list.map((d) => `${d.id}  ${d.name.padEnd(8)} sees: ${d.sees}  paired ${d.paired}, last used ${d.last_used}`).join('\n') : 'no device');
+      return;
+    }
+    if (action === 'remove') {
+      if (!devices.remove(id ?? '')) throw new Error('no such device: see « home devices »');
+      return console.log('device disconnected');
+    }
+    if (action !== 'pair') { console.error(HELP); process.exit(2); }
+    if (values.member && values.household) throw new Error('--member or --household, not both');
+    if (values.member && !members.some((m) => m.id === values.member)) throw new Error(`unknown member: ${values.member}`);
+    if (members.length && !values.member && !values.household) throw new Error(`whose phone? --member ${members.map((m) => m.id).join(' | --member ')}, or --household to show everything`);
+    const code = devices.newCode(values.member || null);
+    const link = cfg.home.public_url ? `${cfg.home.public_url}/home/#${code}` : null;
+    if (values.json) return console.log(JSON.stringify({ code, link }));
+    console.log(`This phone will see: ${values.member ? `what ${members.find((m) => m.id === values.member).name} may see` : 'the papers and calendars of the WHOLE household, within the privacy rules'}.`);
+    if (link && process.stdout.isTTY) process.stdout.write('\n' + qrTerminal(link));
+    console.log(`\n${link ? `Scan the code, or open ${cfg.home.public_url}/home/` : 'Open /home/ at the HTTPS address of Hearthold'} and type: ${code}\nIt works once, for 5 minutes.`);
+    return;
+  }
   if (cmd === 'audit') {
     const { audit } = buildApp(cfg, { log });
     if (!cfg.audit.file) return log('no audit file configured (audit.file)');
@@ -155,7 +183,7 @@ async function main(argv) {
   }
   if (cmd !== 'serve') { console.error(HELP); process.exit(2); }
 
-  const { server, sources, principals } = buildApp(cfg, { log });
+  const { server, sources, principals, audit } = buildApp(cfg, { log });
   if (values.stdio || !values.http) {
     const who = values.member ? principals.find((p) => p.id === values.member) : principals[0];
     if (!who) throw new Error(`unknown member: ${values.member}`);
@@ -175,7 +203,7 @@ async function main(argv) {
     if (!t) { log(`member ${p.id}: no ${ENV_PREFIX}TOKEN${envSuffix(p.id)}, not served over HTTP`); continue; }
     members.push({ id: p.id, server: p.server, sources: p.sources, token: t, calendarToken: secret('CALENDAR_TOKEN' + envSuffix(p.id)) || null });
   }
-  const srv = createHttpServer({ server, token, calendarToken, sources, members, cfg, log });
+  const srv = createHttpServer({ server, token, calendarToken, sources, members, home: cfg.home.enabled ? createHome({ home: cfg.home, principals, policy: cfg.policy, audit, log }) : null, cfg, log });
   srv.listen(cfg.http.port, cfg.http.host, () => log(`${VERSION} ready on http://${cfg.http.host}:${cfg.http.port}/mcp${demo ? ' (demo household)' : ''}`));
   const stop = () => srv.close(() => process.exit(0));
   process.on('SIGTERM', stop);
