@@ -16,6 +16,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - `hearthold notify` peut envoyer un récap une fois par mois, éteint par défaut (`notify.monthly_recap`) : dépensé et reçu, écart avec l'habitude, principales dépenses, budgets dépassés, abonnements et échéances des 30 jours. Mêmes règles de confidentialité que pour l'IA.
 - `hearthold dossier logement` (ou `pret`, `caf`, `impots`, ou vos propres listes) rassemble les papiers d'une démarche dans un fichier ZIP et dit ce qui manque. Sans IA, avec les mêmes règles de confidentialité ; `--with-private` ajoute les papiers qu'elles retiennent, après confirmation (docs/dossier.md).
 - `hearthold dossier inventaire` : les preuves d'achat des objets du foyer pour l'assurance, avec un tableau (date, prix lu sur la facture, fin de garantie). Sans IA (docs/dossier.md).
+- Box : une fiche à imprimer pour un baby-sitter ou un invité (numéros, allergies, consignes, Wi-Fi avec QR code), depuis la page d'accueil. Ce qu'on y écrit reste dans le navigateur.
 
 ### Sécurité
 - Box : chaque application n'atteint plus que ce dont elle a besoin. Les bases de données ne sont joignables que par leur application, et Vaultwarden seulement par la page web de la box. Avant, toutes les applications partageaient un même réseau.
