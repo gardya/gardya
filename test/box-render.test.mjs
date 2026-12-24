@@ -62,7 +62,7 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(read('radicale/rights'), /^\[hearthold\]\nuser: hearthold\ncollection: \.\*\npermissions: Rr$/m, 'Hearthold only reads');
   const home = read('home/index.html');
   assert.match(home, /guest-sheet.html\?lang=fr/); assert.match(read('home/guest-sheet.html'), /Content-Security-Policy/);
-  assert.match(home, /box secrets show agenda/);
+  assert.match(home, /sudo box secrets show agenda/);
   assert.match(home, /fetch\('status\.json'/, 'the state of the box');
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8444\/home\/"/);
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8443"/);
@@ -166,7 +166,7 @@ test('AdGuard: only when asked for', { skip }, () => {
   const { dir, read } = dryRun('--apps', 'radicale,adguard');
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless,radicale,adguard$/m);
   assert.match(read('caddy/Caddyfile'), /https:\/\/192\.168\.1\.10:8450 \{\n\timport local_only\n\ttls internal\n\treverse_proxy adguard:80/);
-  assert.match(read('home/index.html'), /box secrets show dns/);
+  assert.match(read('home/index.html'), /sudo box secrets show dns/);
   assert.ok(read('secrets/adguard_password').length >= 24);
   fs.rmSync(dir, { recursive: true, force: true });
 });

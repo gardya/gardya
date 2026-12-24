@@ -229,7 +229,9 @@ code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "$PURL"); [ "$code" = 4
 [ -z "$(find "$BOX" "$DATA_DIR" -name "*.mobileconfig")" ] || fail "the profile was written on the disk"
 ok "box pair --iphone: calendar profile offered for the time of the command only"
 # The passwords on a page of the box, for the time of the command: from the home network, never on the disk nor in the terminal.
-sleep 25 | box secrets share budget photos >"$OUT" 2>&1 & SHARE=$!
+mkfifo "$OUT.in"; box secrets share budget photos <"$OUT.in" >"$OUT" 2>&1 & SHARE=$!
+exec 9>"$OUT.in"   # held open: the page stays until Enter
+for _ in $(seq 40); do grep -q 'Enter to close' "$OUT" && break; sleep 1; done   # and must still be there by then
 P=""; for _ in $(seq 20); do P=$(docker exec "$CADDY" find /srv/pair -name index.html -size +0 | head -n 1); [ -n "$P" ] && break; sleep 1; done
 [ -n "$P" ] || { cat "$OUT"; fail "box secrets share makes no page"; }
 code=$(basename "$(dirname "$P")")
@@ -237,6 +239,7 @@ curl -fsS "${CA[@]}" -D "$OUT.h" -o "$OUT.p" "https://$IP/pair/$code/" || fail "
 grep -qF -- "$(cat "$BOX/secrets/actual_password")" "$OUT.p" || fail "the page of the passwords does not hold them"
 grep -qF -- "$(cat "$BOX/secrets/paperless_admin_password")" "$OUT.p" && fail "a password that was not asked for is on the page"
 grep -qi '^cache-control: no-store' "$OUT.h" || fail "the page of the passwords can be kept by the browser"
+echo >&9; exec 9>&-; rm -f "$OUT.in"
 wait "$SHARE" || fail "box secrets share"
 grep -qF "/pair/$code/" "$OUT" || fail "box secrets share does not give the address"
 grep -qF -- "$(cat "$BOX/secrets/actual_password")" "$OUT" && fail "box secrets share prints a password"
@@ -256,7 +259,8 @@ done
 ok "box report: the state of the box, nothing of the household"
 mkfifo "$OUT.in"; box report --share <"$OUT.in" >"$OUT" 2>&1 & SHARE=$!
 exec 9>"$OUT.in"   # held open: the page stays until Enter
-P=""; for _ in $(seq 90); do P=$(docker exec "$CADDY" find /srv/pair -name index.html -size +0 | head -n 1); [ -n "$P" ] && break; kill -0 "$SHARE" 2>/dev/null || break; sleep 1; done
+for _ in $(seq 90); do grep -q 'Enter to close' "$OUT" && break; kill -0 "$SHARE" 2>/dev/null || break; sleep 1; done
+P=""; for _ in 1 2 3; do P=$(docker exec "$CADDY" find /srv/pair -name index.html -size +0 | head -n 1); [ -n "$P" ] && break; sleep 1; done
 [ -n "$P" ] || { cat "$OUT"; fail "box report --share makes no page"; }
 curl -fsS "${CA[@]}" "https://$IP/pair/$(basename "$(dirname "$P")")/" | grep -Eq '^hearthold +running +healthy ' || fail "the page of the report does not hold it"
 echo >&9; exec 9>&-; rm -f "$OUT.in"

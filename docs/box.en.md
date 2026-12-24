@@ -101,13 +101,13 @@ Do not open port 443 if you did not choose `--public`: it would be useless.
 
 ```sh
 box status                    # state, address and version of each application
-box secrets show paperless    # user name and password of the administrator (the first one: you can change it in Paperless, a new installation leaves it alone)
-box secrets show hearthold    # token to give to the AI assistant
-box secrets show agenda       # account and password of the calendars (DAVx5 on Android, Settings → Calendar → Accounts on iPhone)
-box secrets show budget       # password of the Actual server
-box secrets show subscriptions  # account and password of Wallos
-box secrets show photos       # e-mail address and password of Immich
-box secrets show dns          # account and password of AdGuard
+sudo box secrets show paperless    # user name and password of the administrator (the first one: you can change it in Paperless, a new installation leaves it alone)
+sudo box secrets show hearthold    # token to give to the AI assistant
+sudo box secrets show agenda       # account and password of the calendars (DAVx5 on Android, Settings → Calendar → Accounts on iPhone)
+sudo box secrets show budget       # password of the Actual server
+sudo box secrets show subscriptions  # account and password of Wallos
+sudo box secrets show photos       # e-mail address and password of Immich
+sudo box secrets show dns          # account and password of AdGuard
 sudo box secrets share        # the passwords on a page of the box, for 5 minutes: to copy them to a phone or a computer
 box pair                      # QR codes to set up a phone (sudo box pair --iphone for an iPhone)
 box apps                      # applications installed (sudo box apps add immich, sudo box apps remove wallos)
@@ -245,11 +245,11 @@ and offers two solutions:
   trust** the certificate of the home page first. The profile is kept in memory for 5 minutes at most, never on the disk.
   If the address of the box changes, remove the former profile from the iPhone before installing the new one.
 - **Calendars**: without the QR code, on Android, DAVx5 → "Login with URL and user name"; on iPhone, Settings → Calendar →
-  Accounts → Other → Add CalDAV Account. Address, account and password: `box secrets show agenda`. Hearthold reads all the
+  Accounts → Other → Add CalDAV Account. Address, account and password: `sudo box secrets show agenda`. Hearthold reads all the
   calendars of the household and never writes to them.
 - **Budget**: open Actual, enter the server password, create a budget (or import one). Hearthold finds it by itself; until then,
   it answers that the source is not available. An end-to-end encrypted budget is not read.
-- **Subscriptions**: open Wallos with the household account (`box secrets show subscriptions`). The e-mail address of the account
+- **Subscriptions**: open Wallos with the household account (`sudo box secrets show subscriptions`). The e-mail address of the account
   is a placeholder: replace it in your profile if you want reminders by e-mail. If Wallos already had an account, the box
   leaves it alone.
 - **Passwords**: `sudo box invite ADDRESS` for each person, who then opens their account at the address displayed. Nothing is sent
@@ -258,7 +258,7 @@ and offers two solutions:
   written down in a safe place. Then use the Bitwarden application or extension, "self-hosted", with the address of the
   passwords. Hearthold and the AI assistant never have access to them.
 - **Photos**: install the Immich application on the phones, with the address of the photos, then the e-mail address and password
-  of `box secrets show photos` (the address is a placeholder, used only as a user name). This account administers Immich: create
+  of `sudo box secrets show photos` (the address is a placeholder, used only as a user name). This account administers Immich: create
   one account per person there. Hearthold searches the photos of the household account only. The first search takes a minute or
   more: Immich downloads its models (about 2 GB, from `huggingface.co` and `hf.co`), which then run at home. If it never ends, a
   DNS filter (Pi-hole, AdGuard Home…) is probably blocking `us.aws.cdn.hf.co` or `xethub.hf.co`: allow them.

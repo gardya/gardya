@@ -110,13 +110,13 @@ certificat de la box installé sur les téléphones ne sert plus, mais gardez-le
 
 ```sh
 box status                    # état, adresse et version de chaque application
-box secrets show paperless    # identifiant et mot de passe de l'administrateur (celui de départ : le changer dans Paperless est possible, la réinstallation n'y touche pas)
-box secrets show hearthold    # jeton à donner à l'assistant IA
-box secrets show agenda       # compte et mot de passe des agendas (DAVx5 sur Android, Réglages → Calendrier → Comptes sur iPhone)
-box secrets show budget       # mot de passe du serveur Actual
-box secrets show subscriptions  # compte et mot de passe de Wallos
-box secrets show photos       # adresse e-mail et mot de passe d'Immich
-box secrets show dns          # compte et mot de passe d'AdGuard
+sudo box secrets show paperless    # identifiant et mot de passe de l'administrateur (celui de départ : le changer dans Paperless est possible, la réinstallation n'y touche pas)
+sudo box secrets show hearthold    # jeton à donner à l'assistant IA
+sudo box secrets show agenda       # compte et mot de passe des agendas (DAVx5 sur Android, Réglages → Calendrier → Comptes sur iPhone)
+sudo box secrets show budget       # mot de passe du serveur Actual
+sudo box secrets show subscriptions  # compte et mot de passe de Wallos
+sudo box secrets show photos       # adresse e-mail et mot de passe d'Immich
+sudo box secrets show dns          # compte et mot de passe d'AdGuard
 box apps                      # applications installées (sudo box apps add immich, sudo box apps remove wallos)
 sudo box setup                # relancer l'installation : réparer, ou changer un réglage (--domain, --local…)
 sudo box remote               # accès depuis l'extérieur : connexion, puis ce qu'il reste à faire
@@ -254,11 +254,11 @@ signale et propose deux solutions :
   installez **et approuvez** d'abord le certificat de la page d'accueil. Le profil est gardé en mémoire 5 minutes au plus, jamais sur le disque.
   Si l'adresse de la box change, supprimez l'ancien profil de l'iPhone avant d'installer le nouveau.
 - **Agendas** : sans QR code, sur Android, DAVx5 → « Connexion avec une URL et un nom d'utilisateur » ; sur iPhone, Réglages →
-  Calendrier → Comptes → Autre → Compte CalDAV. Adresse, compte et mot de passe : `box secrets show agenda`. Hearthold
+  Calendrier → Comptes → Autre → Compte CalDAV. Adresse, compte et mot de passe : `sudo box secrets show agenda`. Hearthold
   lit tous les agendas du foyer et n'y écrit jamais.
 - **Budget** : ouvrez Actual, entrez le mot de passe du serveur, créez un budget (ou importez-en un). Hearthold le trouve
   tout seul ; jusque-là, il répond que la source n'est pas disponible. Un budget chiffré de bout en bout n'est pas lu.
-- **Abonnements** : ouvrez Wallos avec le compte du foyer (`box secrets show subscriptions`). L'adresse e-mail du compte est
+- **Abonnements** : ouvrez Wallos avec le compte du foyer (`sudo box secrets show subscriptions`). L'adresse e-mail du compte est
   factice : remplacez-la dans votre profil si vous voulez des rappels par e-mail. Si Wallos avait déjà un compte, la box
   n'y touche pas.
 - **Mots de passe** : `sudo box invite ADRESSE` pour chaque personne, qui ouvre ensuite son compte à l'adresse affichée. Rien
@@ -267,7 +267,7 @@ signale et propose deux solutions :
   lieu sûr. Ensuite, application ou extension Bitwarden, « auto-hébergé », avec l'adresse des mots de passe. Hearthold et
   l'assistant IA n'y ont jamais accès.
 - **Photos** : installez l'application Immich sur les téléphones, avec l'adresse des photos, puis l'adresse e-mail et le mot
-  de passe de `box secrets show photos` (l'adresse est factice, elle sert seulement d'identifiant). Ce compte administre
+  de passe de `sudo box secrets show photos` (l'adresse est factice, elle sert seulement d'identifiant). Ce compte administre
   Immich : créez-y un compte par personne. Hearthold cherche seulement dans les photos du compte du foyer. La première
   recherche prend une minute ou plus : Immich télécharge ses modèles (environ 2 Go, depuis `huggingface.co` et `hf.co`), qui
   tournent ensuite chez vous. Si elle ne finit jamais, un filtre DNS (Pi-hole, AdGuard Home…) bloque sans doute

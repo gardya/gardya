@@ -382,7 +382,7 @@ secrets() {
   for f in paperless_chat_ro paperless_deposit immich_api_key; do [ -e "$INSTALL_DIR/secrets/$f" ] || : > "$INSTALL_DIR/secrets/$f"; done  # filled by the wiring
   chmod 600 "$INSTALL_DIR/secrets/"*
   owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/paperless_deposit" "$INSTALL_DIR/secrets/radicale_hearthold_password" "$INSTALL_DIR/secrets/immich_api_key"
-  say "in $INSTALL_DIR/secrets (mode 600); « box secrets show APP » shows a password"
+  say "in $INSTALL_DIR/secrets (mode 600); « sudo box secrets show APP » shows a password"
 }
 
 owned_by_hearthold() { [ "$DRY" = 1 ] || chown "$HEARTHOLD_UID:$HEARTHOLD_UID" "$@"; }
@@ -675,12 +675,12 @@ a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}
 <h1>Hearthold box</h1>
 $state
 <a class="app" href="$URL_PAPERLESS"><b>Paperless</b><small>Household papers: scan, search, deadlines</small></a>
-$(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
-$(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: box secrets show budget</small></a>' "$URL_ACTUAL")
-$(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: box secrets show subscriptions</small></a>' "$URL_WALLOS")
+$(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: sudo box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
+$(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: sudo box secrets show budget</small></a>' "$URL_ACTUAL")
+$(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: sudo box secrets show subscriptions</small></a>' "$URL_WALLOS")
 $(enabled vaultwarden && printf '<a class="app" href="%s"><b>Passwords</b><small>Vaultwarden. On phones: the Bitwarden app, « self-hosted », with this address. To open an account: sudo box invite ADDRESS</small></a>' "$URL_VAULTWARDEN")
-$(enabled adguard && printf '<a class="app" href="%s"><b>Ad blocking</b><small>AdGuard Home. User and password: box secrets show dns</small></a>' "$URL_ADGUARD")
-$(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: box secrets show photos</small></a>' "$URL_IMMICH")
+$(enabled adguard && printf '<a class="app" href="%s"><b>Ad blocking</b><small>AdGuard Home. User and password: sudo box secrets show dns</small></a>' "$URL_ADGUARD")
+$(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: sudo box secrets show photos</small></a>' "$URL_IMMICH")
 <a class="app" href="guest-sheet.html?lang=$BOX_LANG"><b>Sheet for a babysitter or a guest</b><small>Fill in, print. What you type stays on your device</small></a>
 <a class="app" href="${URL_HEARTHOLD%/mcp}/home/"><b>The week, on your phone</b><small>Appointments and deadlines. To connect a phone: box devices add</small></a>
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
@@ -831,7 +831,7 @@ wire_others() {
 }
 
 # Household account of Wallos. An account already there is never touched; when the box did not make it, no password is
-# kept: « box secrets show subscriptions » would show one that does not work.
+# kept: « sudo box secrets show subscriptions » would show one that does not work.
 wire_wallos() {
   local pw="$INSTALL_DIR/secrets/wallos_password" fresh=0 answer
   [ -s "$pw" ] || fresh=1

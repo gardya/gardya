@@ -23,8 +23,8 @@ box alerts on | off | test     a message on your phone (ntfy, Discord) when some
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
 box report [--share]           what to join to a request for help: nothing about your household in it, nothing sent (--share: on a page, to copy it)
-box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
-box secrets share [APP…]       the same passwords on a page of the box, for 5 minutes: to copy them to a phone or a computer
+sudo box secrets show APP      show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
+sudo box secrets share [APP…]  the same passwords on a page of the box, for 5 minutes: to copy them to a phone or a computer
 box pair [--iphone]            QR codes to set up a phone: home page, then calendars (DAVx5, or --iphone), on this terminal only
 box devices [add | remove ID]   phones that show the week and the deadlines (add --member ID: what that person may see; add --deposit: may add papers to Paperless)
 box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
@@ -117,7 +117,8 @@ secret_of() {
 SECRETS_KNOWN="paperless hearthold agenda budget subscriptions photos dns backup"
 secrets_show() {
   local r
-  [ -n "${1:-}" ] || { echo "box secrets show APP (among: $SECRETS_KNOWN)" >&2; exit 2; }
+  [ -n "${1:-}" ] || { echo "sudo box secrets show APP (among: $SECRETS_KNOWN)" >&2; exit 2; }
+  [ -x "$BOX_DIR/secrets" ] || { echo "run it as root: sudo box secrets show $1" >&2; exit 1; }
   mapfile -t r < <(secret_of "$1")
   case " $SECRETS_KNOWN " in *" $1 "*) ;; *) exit 2 ;; esac
   [ "${#r[@]}" = 4 ] || { echo "the box keeps no password for « $1 »: not installed, or its account was not made by the box" >&2; exit 1; }
@@ -139,7 +140,7 @@ secrets_share() {
     page+=("$(printf '%s\n' "${r[0]}" "${r[1]}" "${r[2]}" "$(cat "${r[3]}")")"); kept=$((kept + 1))
   done
   [ "$kept" -gt 0 ] || { echo "no password to share" >&2; exit 1; }
-  printf '%s\n' "${page[@]}" | secrets_page | open_page
+  open_page < <(printf '%s\n' "${page[@]}" | secrets_page)
   printf '\nThis page shows the passwords to whoever has its address, for 5 minutes. Save them in your password manager.\nEnter to close it now: '
   read -r -t 290 _ || true
   printf '\nThe page is closed.\n'
@@ -150,12 +151,13 @@ report_share() {
   local text
   text=$(bash "$BOX_DIR/lib/report.sh" </dev/null) || exit 1
   printf '%s\n\n' "$text"
-  printf '%s\n' "$text" | report_page | open_page
+  open_page < <(printf '%s\n' "$text" | report_page)
   printf '\nNothing has been sent. Read the report, copy it, then paste it in your request for help.\nThe page closes in 5 minutes. Enter to close it now: '
   read -r -t 290 _ || true
   printf '\nThe page is closed.\n'
 }
-# A page from the standard input, at an address nobody can guess, shown on this terminal.
+# A page from the standard input, at an address nobody can guess, shown on this terminal. Never at the end of a pipe: the
+# page is taken away when the shell that made it ends.
 open_page() {
   local code
   code=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' < /dev/urandom 2>/dev/null | head -c 12 || true)   # typed by hand on a computer: no 0/o, 1/l/i
@@ -207,7 +209,7 @@ EOT
 brief_at() {
   dir=$1
   # shellcheck disable=SC2016  # for the shell of the container
-  compose exec -d caddy sh -c 'sleep 300; rm -rf -- "$1"' - "$dir"
+  compose exec -d caddy sh -c 'sleep 300; rm -rf -- "$1"' - "$dir" </dev/null
   trap 'compose exec -T caddy rm -rf -- "$dir" </dev/null 2>/dev/null || true' EXIT
   trap 'exit 130' INT TERM HUP
 }

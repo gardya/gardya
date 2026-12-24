@@ -17,15 +17,15 @@ Installez seulement celles dont vous vous servez. Les adresses sont sur la page 
 
 | Pour | Application | À saisir | Mot de passe |
 |---|---|---|---|
-| Photos | Immich | « URL du point d'accès au serveur » : adresse des photos (`https://<adresse>:8448`) | `box secrets show photos` |
+| Photos | Immich | « URL du point d'accès au serveur » : adresse des photos (`https://<adresse>:8448`) | `sudo box secrets show photos` |
 | Mots de passe | Bitwarden, sur l'écran de connexion : « Auto-hébergé » | « URL du serveur » : adresse des mots de passe (`https://<adresse>:8449`) | celui choisi par la personne, après `sudo box invite ADRESSE` |
 | Agendas, Android | DAVx5, puis l'agenda habituel du téléphone | rien : second QR code de `box pair` | dans le QR code |
 | Agendas, iPhone (le plus simple) | aucune : un profil à installer (Réglages → Profil téléchargé) | QR code de `sudo box pair --iphone`, valable 5 minutes | compris dans le profil |
-| Agendas, iPhone | Réglages → Apps → Calendrier → Comptes Calendrier → Ajouter un compte → Autre → Compte CalDAV | adresse des agendas (`https://<adresse>:8445`) | `box secrets show agenda` |
+| Agendas, iPhone | Réglages → Apps → Calendrier → Comptes Calendrier → Ajouter un compte → Autre → Compte CalDAV | adresse des agendas (`https://<adresse>:8445`) | `sudo box secrets show agenda` |
 | La semaine et les échéances, sans IA | aucune : le navigateur, puis « Ajouter à l'écran d'accueil » | QR code de `box devices add` ; avec `--deposit`, le téléphone peut aussi ajouter des papiers ([accueil.md](accueil.md)) | aucun : le code sert une fois |
-| Papiers, budget, abonnements | aucune : le navigateur | menu du navigateur → Ajouter à l'écran d'accueil | `box secrets show paperless`, `budget` ou `subscriptions` |
+| Papiers, budget, abonnements | aucune : le navigateur | menu du navigateur → Ajouter à l'écran d'accueil | `sudo box secrets show paperless`, `budget` ou `subscriptions` |
 
-- **Immich** : créez un compte par personne ; celui de `box secrets show photos` administre tout. Dans « Sauvegarde », choisissez les albums, puis activez la sauvegarde.
+- **Immich** : créez un compte par personne ; celui de `sudo box secrets show photos` administre tout. Dans « Sauvegarde », choisissez les albums, puis activez la sauvegarde.
 - **Bitwarden** : le mot de passe maître ne peut pas être retrouvé. Notez-le en lieu sûr.
 - **DAVx5** : cochez les agendas à synchroniser à la fin du réglage. L'application est gratuite sur F-Droid, payante sur Google Play.
 
