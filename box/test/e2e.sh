@@ -492,7 +492,7 @@ docker exec "$TSC" wget -q -T 5 -O /dev/null http://paperless:8000/ 2>/dev/null 
 ok "access from outside: sign-in link, reaches the box through Caddy only"
 # By the command of the box, with the installer it kept: the folder it was installed from is not needed.
 box apps add nonsense >/dev/null 2>&1 && fail "box apps accepts an unknown application"
-box apps remove wallos radicale adguard "${IMG_FLAG[@]}" >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
+box apps remove wallos radicale adguard tailscale "${IMG_FLAG[@]}" >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
 grep -qxF COMPOSE_PROFILES=paperless,actual "$BOX/.env" || fail "box apps remove: $(grep COMPOSE_PROFILES "$BOX/.env")"
 [ "$(box apps | awk '$2 == "installed" {print $1}' | xargs)" = "paperless actual" ] || fail "box apps: $(box apps)"
 grep -q 'AdGuard is taken out' "$OUT" || fail "no warning when AdGuard is taken out"
