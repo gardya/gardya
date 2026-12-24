@@ -11,6 +11,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : `sudo box backup setup` choisit un dossier (disque USB, NAS monté) ou un stockage distant, puis la box se sauvegarde chaque nuit, chiffrée, sans s'arrêter (restic). `sudo box restore` remet une sauvegarde en place, sur la même box ou sur une nouvelle ; ce que la box contenait est mis de côté (docs/box.md).
 
 ### Corrigé
+- Box : après une mise à jour coupée, `box update` refuse de remettre en ordre une box dont le disque de données n'est pas monté (elle repartait vide).
 - Box : une machine de 3 Go n'est plus signalée comme trop petite (elle annonce un peu moins de 3 Go utilisables).
 - Box : seuls les ports des applications choisies sont exigés et ouverts (80 et 443 seulement avec un domaine).
 - Box : si `install.sh` échoue avant d'avoir appliqué les nouveaux réglages, il dit que la box tourne encore avec les anciens.

@@ -171,6 +171,10 @@ finished() { rm -f -- "$WORK/phase" "$WORK/journal" "$WORK/kept" "$WORK"/data.* 
 recover() {
   local p; p=$(phase)
   unset BOX_BIND
+  # Going back moves folders: without its disk there is nothing to move, the box would start empty and the way back be forgotten.
+  if [ ! -e "$DATA_DIR/.hearthold-box" ]; then
+    warn "the data of the box is not in $DATA_DIR: is its disk mounted? Nothing was touched. Once it is: sudo box update"; return 1
+  fi
   case "$p" in
     copying) # nothing was changed yet
       step "Starting the box again, unchanged"
