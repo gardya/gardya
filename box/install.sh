@@ -167,6 +167,13 @@ check_immich() {
   elif [ "$1" -lt 5800 ]; then warn '%s MB of memory: Immich needs 6 GB, it may be slow or stop' "$1"; fi
 }
 
+# Pages Paperless reads at the same time: one per core if left alone, whatever the memory. Measured, 60 scanned pages: up to 290 MB
+# per page read at the same time; the rest of the box takes 1.8 GB (5 GB with photos being imported).
+ocr_tasks() { # CORES MEMORY-IN-MB
+  local reserve=2000 n; if enabled immich; then reserve=5000; fi
+  n=$((($2 - reserve) / 300)); [ "$n" -le "$1" ] || n=$1; [ "$n" -ge 1 ] || n=1; echo "$n"
+}
+
 # One command at a time on the box: installation, backup or update (which runs this script itself, lock held).
 take_lock() {
   [ "${BOX_LOCK_HELD:-}" != 1 ] || return 0
@@ -468,6 +475,7 @@ BOX_LISTEN=$([ -z "$NAME" ] || echo 0.0.0.0)
 BOX_PUBLIC=$PUBLIC
 PAPERLESS_URL=$URL_PAPERLESS
 PAPERLESS_ALLOWED_HOSTS=$(printf '%s' "$URL_PAPERLESS" | sed -E 's#^https?://([^:/]+).*#\1#')$([ -z "$NAME" ] || printf ',%s' "$BOX_IP"),paperless,localhost
+PAPERLESS_OCR_TASKS=$(ocr_tasks "$(nproc)" "$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)")
 PAPERLESS_OCR_LANGUAGE=$([ "$BOX_LANG" = fr ] && echo fra+eng || echo eng)
 IMG_CADDY=$IMG_CADDY
 IMG_POSTGRES=$IMG_POSTGRES

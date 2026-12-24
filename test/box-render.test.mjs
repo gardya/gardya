@@ -255,3 +255,11 @@ test('one address for all the applications: each receives its own session cookie
   }
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('pages read at the same time by Paperless: as many as the cores and the memory allow, at least one', { skip }, () => {
+  const f = fs.readFileSync(SCRIPT, 'utf8').match(/^enabled\(\).*$/m)[0] + '\n' + fs.readFileSync(SCRIPT, 'utf8').match(/^ocr_tasks\(\)[^]*?^}/m)[0];
+  const n = (apps, cores, mb) => Number(spawnSync('bash', ['-c', `set -eu; APPS='${apps}'; ${f}\nocr_tasks ${cores} ${mb}`], { encoding: 'utf8' }).stdout);
+  for (const [cores, mb, want] of [[2, 1900, 1], [2, 2979, 2], [4, 2979, 3], [16, 2979, 3], [16, 3900, 6], [4, 7800, 4], [1, 16000, 1]]) assert.equal(n('paperless', cores, mb), want, `${cores} cores, ${mb} MB`);
+  for (const [cores, mb, want] of [[4, 5800, 2], [4, 7800, 4], [16, 7800, 9], [16, 15955, 16]]) assert.equal(n('paperless immich', cores, mb), want, `photos, ${cores} cores, ${mb} MB`);
+  const { dir, read } = dryRun(); assert.match(read('.env'), /^PAPERLESS_OCR_TASKS=[1-9]\d*$/m); fs.rmSync(dir, { recursive: true, force: true });
+});
