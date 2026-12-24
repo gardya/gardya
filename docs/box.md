@@ -133,8 +133,13 @@ convertie par une nouvelle version ne peut pas toujours être relue par l'ancien
   protège d'un déplacement ou d'une suppression, pas d'une réécriture sur place. Seule une vraie sauvegarde couvre ce cas.
 - Une fois la mise à jour réussie, il n'y a pas de retour en arrière : il effacerait ce que vous avez ajouté depuis.
 - Une nouvelle version majeure de PostgreSQL est refusée tant que la box ne sait pas la convertir.
-- Votre box date d'avant cette commande (0.8 ou plus ancienne) ? Une dernière fois : `git pull` dans le dossier `hearthold`, puis
-  `sudo box/install.sh`.
+- Votre box date d'avant cette commande (0.8 ou plus ancienne) ? Une dernière fois, à la main, sans option : les données, les
+  réglages et les mots de passe sont gardés. Il n'y a pas de retour en arrière automatique dans ce cas : faites d'abord une copie
+  de `/opt/hearthold-box` et du dossier de données, box arrêtée (`box down`).
+  - Box installée avec `git clone` : `git pull` dans le dossier `hearthold`, puis `sudo box/install.sh`.
+  - Box installée depuis une archive : téléchargez `hearthold-box-<version>.tar.gz` depuis la
+    [page des versions](https://github.com/hearthold-app/hearthold/releases), puis `tar -xzf hearthold-box-<version>.tar.gz` et
+    `sudo ./hearthold-box-<version>/install.sh`.
 
 ## Sauvegarder et restaurer
 
