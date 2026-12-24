@@ -28,6 +28,10 @@ function make({ says = '', code = 0 } = {}) {
   const T = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-br-')), B = path.join(T, 'box'), D = path.join(T, 'data');
   for (const d of [path.join(T, 'bin'), path.join(B, 'secrets'), path.join(B, 'home'), D]) fs.mkdirSync(d, { recursive: true });
   fs.cpSync(path.join(box, 'lib'), path.join(B, 'lib'), { recursive: true });
+  // The nightly timer is written next to the test, never in the machine that runs it.
+  const lib = path.join(B, 'lib/backup.sh'), sh = fs.readFileSync(lib, 'utf8'), unit = 'UNIT=/etc/systemd/system/';
+  assert.ok(sh.includes(unit)); fs.writeFileSync(lib, sh.replace(unit, `UNIT=${T}/`));
+  fs.writeFileSync(path.join(T, 'bin/systemctl'), '#!/bin/bash\n', { mode: 0o755 });
   fs.writeFileSync(path.join(T, 'bin/docker'), DOCKER, { mode: 0o755 });
   fs.writeFileSync(path.join(T, 'bin/id'), '#!/bin/bash\necho 0\n', { mode: 0o755 });
   fs.writeFileSync(path.join(D, '.hearthold-box'), '');
