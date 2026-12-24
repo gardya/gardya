@@ -300,7 +300,7 @@ wait "$SHARE" || fail "box report --share"
 ok "box report --share: the report on a page, to copy it"
 
 # The papers of a file: a PDF made by the box's Gotenberg goes in Paperless, comes back stamped on a page of the box, then is gone.
-box dossier </dev/null | grep -q '^logement' || fail "box dossier does not list the known files"
+box dossier </dev/null | grep '^logement' >/dev/null || fail "box dossier does not list the known files"
 docker compose --project-directory "$BOX" exec -T hearthold node -e 'const f = new FormData(); f.append("files", new Blob(["<h1>Quittance e2e</h1>"]), "index.html");
   fetch("http://paperless-gotenberg:3000/forms/chromium/convert/html", { method: "POST", body: f }).then(async (r) => process.stdout.write(Buffer.from(await r.arrayBuffer())))' > /tmp/e2e-quittance.pdf </dev/null || fail "Hearthold does not reach Gotenberg"
 paper -H 'Content-Type:' -F document=@/tmp/e2e-quittance.pdf -F title=e2e-quittance -F "document_type=$TYPE" -o /dev/null "https://$IP:8443/api/documents/post_document/" || fail "upload of a PDF"
