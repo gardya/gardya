@@ -107,7 +107,7 @@ Report a vulnerability: [SECURITY.md](SECURITY.md).
 Nothing installed at home yet? The box puts Hearthold and the household apps on a Debian or Ubuntu machine, already connected to each other: papers, photos, calendars, budget, subscriptions, passwords. It answers the local network only, updates with one command, and backs itself up every night once you have chosen where.
 
 ```sh
-git clone https://github.com/hearthold-app/hearthold && cd hearthold && sudo box/install.sh
+curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh && sudo bash get.sh
 ```
 
 This is a preview: keep your data somewhere else too. Requirements and details: [docs/box.en.md](docs/box.en.md).

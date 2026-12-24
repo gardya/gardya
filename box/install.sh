@@ -399,6 +399,15 @@ root_only() {
 }
 
 # ---------------------------------------------------------------- 4. files
+# The installer stays with the box, for « box apps » and « box setup »: the archive or the clone it came from may be deleted.
+keep_installer() {
+  local new="$INSTALL_DIR/src.new"
+  [ ! "$HERE" -ef "$INSTALL_DIR/src" ] || return 0
+  rm -rf -- "${INSTALL_DIR:?}/src.new"; mkdir "$new"
+  cp -R "$HERE/install.sh" "$HERE/box" "$HERE/compose.yaml" "$HERE/versions.lock" "$HERE/lib" "$new/"
+  version > "$new/VERSION"; chmod 755 "$new/install.sh"
+  rm -rf -- "${INSTALL_DIR:?}/src"; mv -T -- "$new" "$INSTALL_DIR/src"
+}
 render() {
   step "Files"
   if [ "$DRY" = 0 ] && [ -f "$INSTALL_DIR/.env" ]; then PENDING=1; fi
@@ -413,6 +422,7 @@ render() {
   cp "$HERE/versions.lock" "$INSTALL_DIR/versions.lock"
   cp "$HERE/lib/"* "$INSTALL_DIR/lib/"
   cp "$HERE/box" "$INSTALL_DIR/box"; chmod 755 "$INSTALL_DIR/box"
+  keep_installer
 
   cat > "$INSTALL_DIR/.env" <<EOF
 # Written by install.sh: no secret here (they are in secrets/). Re-run install.sh rather than editing.

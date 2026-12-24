@@ -37,7 +37,7 @@ problems() {
   else
     if [ -d "$root" ] && [ "$(stat -c %d "$root")" != "$(timeout 20 stat -c %d "$DATA_DIR" 2>/dev/null)" ]; then low_disk system "$root"; fi
     # Not being able to look is a problem too, never « all is well ».
-    if ! services=$(compose config --services 2>/dev/null) || [ -z "$services" ]; then printf 'config|the settings of the box cannot be read: run install.sh again\n'
+    if ! services=$(compose config --services 2>/dev/null) || [ -z "$services" ]; then printf 'config|the settings of the box cannot be read: sudo box setup\n'
     elif ! all=$(compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}' 2>/dev/null); then printf 'docker|Docker does not answer: the applications cannot be checked\n'
     elif [ -z "$all" ] && [ -e "$BOX_DIR/stopped" ]; then :    # « box down »: wanted
     else

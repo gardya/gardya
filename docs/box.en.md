@@ -26,9 +26,12 @@ Starting from an old PC, or never used Linux? Begin with [Before you start](avan
 ## Install
 
 ```sh
-git clone https://github.com/hearthold-app/hearthold.git
-sudo hearthold/box/install.sh
+curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh
+sudo bash get.sh
 ```
+
+This small script installs the **latest published version**. A `git clone` of the repository would give the work in progress,
+not tested yet: for development only.
 
 The installer checks the machine before touching anything, then:
 
@@ -54,12 +57,12 @@ creates a `hearthold-box` subfolder in it and never mixes its files with yours. 
 itself, in a Linux format** (ext4, btrfs, xfs): on a network share (NAS) or a Windows disk (NTFS, exFAT), the databases would be
 damaged, and the installer refuses. A NAS or a USB disk is fine for `box backup`.
 
-Running `install.sh` again breaks nothing: the secrets, the data and the configuration of Hearthold already there are kept.
+`sudo box setup` runs the installation again, and breaks nothing: the secrets, the data and the configuration of Hearthold already there are kept.
 So are the settings (data folder, domain, language, applications, `--public`): give only the option you want to change.
 `--local` cancels `--public`, and `--domain none` removes the domain. To change the data folder, move it first: the installer
 refuses to start again on an empty folder.
-`--apps` replaces the list: to add an application, name the ones you keep as well (`--apps radicale,actual,wallos,immich`).
-An application left out of the list is stopped, but its data stays.
+`box apps` shows the applications installed; `sudo box apps add immich` adds one, `sudo box apps remove wallos` stops one (its data
+stays).
 The household account (`family` or `famille`) keeps its name if you change the language.
 
 ## Addresses
@@ -105,6 +108,8 @@ box secrets show subscriptions  # account and password of Wallos
 box secrets show photos       # e-mail address and password of Immich
 box secrets show dns          # account and password of AdGuard
 box pair                      # QR codes to set up a phone (sudo box pair --iphone for an iPhone)
+box apps                      # applications installed (sudo box apps add immich, sudo box apps remove wallos)
+sudo box setup                # run the installation again: repair, or change a setting (--domain, --local…)
 sudo box remote               # access from outside: connect, then what is left to do
 sudo box invite lea@example.org  # let someone open their account in Vaultwarden
 box logs paperless            # logs
@@ -226,7 +231,7 @@ Without a reserved address, the router may give the machine another one: nothing
 and offers two solutions:
 
 - **give the machine its former address back** (reservation on the router), then `sudo box up`: nothing to change on your devices;
-- **move the box to the new address**: run `sudo ./install.sh` again, without options. Data, settings, passwords and root
+- **move the box to the new address**: run `sudo box setup`. Data, settings, passwords and root
   certificate are kept; what remains is to correct the address on your devices, or the names of your domain.
 
 ## First steps
@@ -258,8 +263,7 @@ and offers two solutions:
 
 ## Block ads (AdGuard Home)
 
-To be asked for at installation, with the full list of the applications you want:
-`sudo ./install.sh --apps radicale,actual,wallos,vaultwarden,immich,adguard` (remove the ones you do not want).
+Added on request: `sudo box apps add adguard`.
 
 **Nothing changes at home until your router gives the address of the machine as DNS server** (DHCP settings). Know this before
 you do it: **if the machine stops, nobody has Internet** at home any more, including during an update or a restart. Write down the
@@ -279,7 +283,7 @@ does not come back to it. Hearthold and the AI assistant have no access to that 
 Without opening a port on your router, and without a domain name. Phones keep the **same addresses** as at home: nothing to set up
 twice.
 
-1. Add `tailscale` to the applications: `sudo ./install.sh --apps …,tailscale` (with the full list of the ones you want).
+1. `sudo box apps add tailscale`.
 2. `sudo box remote` displays a QR code: sign in to Tailscale, or open an account (there is a free plan).
 3. Run `sudo box remote` again: it says what to tick on the Tailscale site to open the way to the box.
 4. On each phone, install the Tailscale application with the same account.
@@ -291,7 +295,7 @@ Good to know: **this access depends on a third party and on an account there**, 
 changes its terms, you lose access from outside; at home, the box goes on without it. Exchanges are encrypted end to end: it does not
 see your papers, but it knows your devices and their Internet addresses. **Whoever gets into that account reaches your box**:
 protect it with two-factor authentication. The passwords of the applications are still asked for. The whole machine can be reached at
-that address, SSH included, but not the other devices of the home. To stop: run the installation again without `tailscale`, then
+that address, SSH included, but not the other devices of the home. To stop: `sudo box apps remove tailscale`, then
 remove "hearthold-box" on the site. This connection is not in the backup: after a restoration on another machine, run
 `sudo box remote` again.
 

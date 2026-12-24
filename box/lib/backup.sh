@@ -300,7 +300,7 @@ restore() {
   fi
   [ -z "$(find "$FROM/box" -type l | head -1)" ] || die "this backup holds links among the settings of the box, which never makes any: nothing was changed"
   for a in $APPS; do
-    case " $installed " in *" $a "*) ;; *) die "the backup holds « $a », which is not installed: run install.sh --apps $(printf '%s' "${APPS#paperless }" | tr ' ' ',') first. Nothing was changed" ;; esac
+    case " $installed " in *" $a "*) ;; *) die "the backup holds « $a », which is not installed: sudo box apps add $a first. Nothing was changed" ;; esac
   done
   stage_sqlite || die "the databases of this backup do not fit its folders: nothing was changed"
   if [ "$yes" = 0 ]; then
@@ -349,7 +349,7 @@ restore() {
   load_pg paperless-db paperless || die "the database of Paperless could not be loaded"
   if has immich; then load_pg immich-db immich || die "the database of Immich could not be loaded"; fi
   compose run --rm --no-deps -T --user 0:0 -v "$BOX_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
-    -e BOX_WRITTEN=/out/written.json hearthold box-wire config < /dev/null || warn "the links given by the assistant may lead to the former address: run install.sh again to correct them"
+    -e BOX_WRITTEN=/out/written.json hearthold box-wire config < /dev/null || warn "the links given by the assistant may lead to the former address: sudo box setup corrects them"
   say "Starting the box"
   compose up -d --wait || die "an application does not start: see box logs"
   STOPPED=0

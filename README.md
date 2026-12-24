@@ -121,7 +121,7 @@ Signaler une faille : [SECURITY.md](SECURITY.md).
 Rien d'installé chez vous ? La box met Hearthold et les applications du foyer sur une machine Debian ou Ubuntu, déjà reliés entre eux : papiers, photos, agendas, budget, abonnements, mots de passe. Elle ne répond qu'au réseau local, se met à jour en une commande, et se sauvegarde chaque nuit dès que vous avez choisi où.
 
 ```sh
-git clone https://github.com/hearthold-app/hearthold && cd hearthold && sudo box/install.sh
+curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh && sudo bash get.sh
 ```
 
 C'est une préversion : gardez vos données ailleurs aussi. Prérequis et explications : [docs/box.md](docs/box.md).

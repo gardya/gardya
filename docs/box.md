@@ -26,9 +26,12 @@ Vous partez d'un vieux PC, ou n'avez jamais utilisé Linux ? Commencez par [Avan
 ## Installer
 
 ```sh
-git clone https://github.com/hearthold-app/hearthold.git
-sudo hearthold/box/install.sh
+curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh
+sudo bash get.sh
 ```
+
+Ce petit script installe la **dernière version publiée**. Un `git clone` du dépôt donnerait le travail en cours, pas encore
+essayé : à réserver au développement.
 
 L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
 
@@ -55,12 +58,12 @@ crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers 
 elle-même, au format Linux** (ext4, btrfs, xfs) : sur un partage réseau (NAS) ou un disque Windows (NTFS, exFAT), les bases de
 données s'abîmeraient, et l'installation refuse. Un NAS ou un disque USB convient très bien pour `box backup`.
 
-Relancer `install.sh` ne casse rien : les secrets, les données et la configuration de Hearthold déjà présents sont gardés.
+`sudo box setup` relance l'installation, sans rien casser : les secrets, les données et la configuration de Hearthold déjà présents sont gardés.
 Les réglages aussi (dossier de données, domaine, langue, applications, `--public`) : redonnez seulement l'option à changer.
 `--local` annule `--public` et `--domain none` retire le domaine. Pour changer de dossier de données, déplacez-le d'abord :
 l'installation refuse de repartir sur un dossier vide.
-`--apps` remplace la liste : pour ajouter une application, redonnez aussi celles que vous gardez
-(`--apps radicale,actual,wallos,immich`). Une application absente de la liste est arrêtée, mais ses données restent.
+`box apps` montre les applications installées ; `sudo box apps add immich` en ajoute une, `sudo box apps remove wallos` en arrête
+une (ses données restent).
 Le compte du foyer (`famille` ou `family`) garde son nom si vous changez de langue.
 
 ## Adresses
@@ -112,6 +115,8 @@ box secrets show budget       # mot de passe du serveur Actual
 box secrets show subscriptions  # compte et mot de passe de Wallos
 box secrets show photos       # adresse e-mail et mot de passe d'Immich
 box secrets show dns          # compte et mot de passe d'AdGuard
+box apps                      # applications installées (sudo box apps add immich, sudo box apps remove wallos)
+sudo box setup                # relancer l'installation : réparer, ou changer un réglage (--domain, --local…)
 sudo box remote               # accès depuis l'extérieur : connexion, puis ce qu'il reste à faire
 box pair                      # QR codes pour régler un téléphone (sudo box pair --iphone pour un iPhone)
 sudo box invite lea@example.org  # laisser une personne ouvrir son compte dans Vaultwarden
@@ -233,7 +238,7 @@ signale et propose deux solutions :
 
 - **rendre l'ancienne adresse à la machine** (bail fixe sur la box internet), puis `sudo box up` : rien à changer sur vos
   appareils ;
-- **passer la box à la nouvelle adresse** : relancez `sudo ./install.sh`, sans option. Les données, les réglages,
+- **passer la box à la nouvelle adresse** : lancez `sudo box setup`. Les données, les réglages,
   les mots de passe et le certificat racine sont gardés ; il reste à corriger l'adresse sur vos appareils, ou les noms de votre domaine.
 
 ## Premiers pas
@@ -266,8 +271,7 @@ signale et propose deux solutions :
 
 ## Bloquer les pubs (AdGuard Home)
 
-À demander à l'installation, avec la liste complète des applications voulues :
-`sudo ./install.sh --apps radicale,actual,wallos,vaultwarden,immich,adguard` (retirez celles dont vous ne voulez pas).
+Il s'ajoute sur demande : `sudo box apps add adguard`.
 
 **Rien ne change chez vous tant que votre box internet ne donne pas l'adresse de la machine comme serveur DNS** (réglages
 DHCP). À savoir avant de le faire : **si la machine s'arrête, plus personne n'a Internet** à la maison, y compris pendant une
@@ -289,7 +293,7 @@ n'y revient pas. Hearthold et l'assistant IA n'ont pas accès à cet historique.
 Sans ouvrir de port sur votre box internet, et sans nom de domaine. Les téléphones gardent les **mêmes adresses** qu'à la
 maison : rien à régler deux fois.
 
-1. Ajoutez `tailscale` aux applications : `sudo ./install.sh --apps …,tailscale` (avec la liste complète de celles voulues).
+1. `sudo box apps add tailscale`.
 2. `sudo box remote` affiche un QR code : connectez-vous à Tailscale, ou créez un compte (une offre gratuite existe).
 3. Relancez `sudo box remote` : il dit quoi cocher sur le site de Tailscale pour ouvrir le chemin vers la box.
 4. Sur chaque téléphone, installez l'application Tailscale avec le même compte.
@@ -300,13 +304,12 @@ Si la box change d'adresse, relancez `sudo box remote` : la nouvelle est à acce
 ou change ses conditions, vous perdez l'accès depuis l'extérieur ; à la maison, la box continue sans elle. Les échanges sont chiffrés de bout en bout, elle ne voit pas vos papiers,
 mais elle connaît vos appareils et leurs adresses internet. **Qui entre dans ce compte atteint votre box** : protégez-le par
 une double authentification. Les mots de passe des applications restent demandés. Toute la machine est atteignable à cette
-adresse, SSH compris, mais pas les autres appareils de la maison. Pour arrêter : relancez l'installation sans `tailscale`, puis
+adresse, SSH compris, mais pas les autres appareils de la maison. Pour arrêter : `sudo box apps remove tailscale`, puis
 retirez « hearthold-box » sur le site. Cette connexion n'est pas dans la sauvegarde : après une restauration sur une autre
 machine, relancez `sudo box remote`.
 
 ## Ce qui manque encore
 
-- Les mises à jour ne se lancent pas toutes seules : `sudo box update`, quand vous le voulez.
 - Pas de connexion unique pour l'instant.
 
 ## Fiche pour un baby-sitter ou un invité

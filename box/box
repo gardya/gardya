@@ -28,6 +28,8 @@ box pair [--iphone]            QR codes to set up a phone: home page, then calen
 box devices [add | remove ID]   phones that show the week and the deadlines (add --member ID: what that person may see; add --deposit: may add papers to Paperless)
 box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
 box update auto on | off       install releases by itself, at night (needs a backup)
+box apps [add | remove APP…]   applications installed; add some, or stop some (their data is kept)
+box setup [OPTIONS]            run the installer again: repair, new address of the machine, or --domain, --local… (box setup --help)
 box remote                     access from outside (Tailscale): connect the box to your account, or see what is left to do
 box invite ADDRESS             let someone open an account in Vaultwarden (passwords)
 box backup [setup | list]      encrypted backup on another disk or remote storage (box backup --help)
@@ -58,8 +60,7 @@ check_address() {
     printf '\nWARNING: the box was installed on %s, which is no longer an address of this machine (now: %s).\n' "$ip" "${now:-unknown}"
     echo "Its applications cannot be reached. Either:"
     echo "  - give $ip back to this machine (fixed lease, or DHCP reservation, on your router), then: sudo box up"
-    echo "  - or move the box to the new address (data, settings and passwords are kept), from the folder of install.sh:"
-    echo "      sudo ./install.sh"
+    echo "  - or move the box to the new address (data, settings and passwords are kept): sudo box setup"
     if [ -n "$domain" ]; then echo "    then point the names under $domain to the new address."
     else echo "    then change the address on your devices (calendars, AI assistant, bookmarks); the certificate stays the same."; fi
   } >&2
@@ -108,7 +109,7 @@ secrets_show() {
     photos) printf 'Photos (Immich) %s\n  e-mail: %s@hearthold.invalid\n  password: %s\n' "${URL_IMMICH:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/immich_password")" ;;
     backup) printf 'Backups\n  password: %s\n' "$(cat "$BOX_DIR/secrets/backup_password")" ;;
     dns)
-      [ -s "$BOX_DIR/secrets/adguard_password" ] || { echo "AdGuard is not installed (install.sh --apps)" >&2; exit 1; }
+      [ -s "$BOX_DIR/secrets/adguard_password" ] || { echo "AdGuard is not installed: sudo box apps add adguard" >&2; exit 1; }
       printf 'Ad blocking (AdGuard Home) %s\n  user: %s\n  password: %s\n' "${URL_ADGUARD:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/adguard_password")" ;;
     *) echo "box secrets show paperless|hearthold|agenda|budget|subscriptions|photos|dns|backup" >&2; exit 2 ;;
   esac
@@ -118,18 +119,45 @@ secrets_show() {
 # browser: the box never sees it and cannot recover it.
 invite() {
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box invite ADDRESS" >&2; exit 1; }
-  [[ " $APPS " == *" vaultwarden "* ]] || { echo "Vaultwarden is not installed (install.sh --apps)" >&2; exit 1; }
+  [[ " $APPS " == *" vaultwarden "* ]] || { echo "Vaultwarden is not installed: sudo box apps add vaultwarden" >&2; exit 1; }
   [ -n "${1:-}" ] || { echo "box invite ADDRESS      (the e-mail address the person will sign in with; nothing is sent to it)" >&2; exit 2; }
   compose run --rm --no-deps -T --user 0:0 -e BOX_VAULT_EMAIL="$1" -e BOX_VAULT_TOKEN_FILE=/run/box/token \
     -v "$BOX_DIR/secrets/vaultwarden_admin_token:/run/box/token:ro" vault-invite || exit 1
   printf '%s can now open an account: %s/#/signup\nDo it now: until then, anyone on the home network who knows that address could open it instead.\nThe master password cannot be recovered: write it down somewhere safe.\n' "$1" "$URL_VAULTWARDEN"
 }
 
+# The installer kept with the box. It keeps the settings it is not told to change.
+setup() {
+  not_updating
+  [ -f "$BOX_DIR/src/install.sh" ] || { echo "the installer is not with this box: sudo box update, or run install.sh from its folder" >&2; exit 1; }
+  exec bash "$BOX_DIR/src/install.sh" --install-dir "$BOX_DIR" "$@"
+}
+APPS_KNOWN="radicale actual wallos vaultwarden immich adguard tailscale"
+apps() {
+  local what=${1:-} a list=" ${APPS#paperless} " extra=()
+  if [ -z "$what" ]; then
+    printf '%-14s %s\n' paperless "installed (always)"
+    for a in $APPS_KNOWN; do case "$list" in *" $a "*) printf '%-14s installed\n' "$a" ;; *) printf '%-14s not installed\n' "$a" ;; esac; done
+    return
+  fi
+  shift
+  case "$what" in add|remove) ;; *) usage >&2; exit 2 ;; esac
+  while [ $# -gt 0 ]; do
+    case "$1" in --*) extra=("$@"); break ;; esac    # options of the installer
+    case " $APPS_KNOWN " in *" $1 "*) ;; *) echo "unknown application « $1 » (among: $APPS_KNOWN)" >&2; exit 2 ;; esac
+    if [ "$what" = remove ]; then list=${list// $1 / }; else case "$list" in *" $1 "*) ;; *) list="$list$1 " ;; esac; fi
+    shift; a=changed
+  done
+  [ "${a:-}" = changed ] || { echo "which one? box apps $what APP (among: $APPS_KNOWN)" >&2; exit 2; }
+  read -ra a <<< "$list"; list=$(IFS=,; echo "${a[*]}")
+  setup --yes --apps "${list:-none}" "${extra[@]}"
+}
+
 # Access from outside: signing in is done on a phone or a computer, from a link of Tailscale. No key is copied to the box.
 remote() {
   local state
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box remote" >&2; exit 1; }
-  [[ " $APPS " == *" tailscale "* ]] || { echo "access from outside is not installed: add tailscale to the applications (install.sh --apps)" >&2; exit 1; }
+  [[ " $APPS " == *" tailscale "* ]] || { echo "access from outside is not installed: sudo box apps add tailscale" >&2; exit 1; }
   check_address
   state=$(compose exec -T tailscale tailscale status --json </dev/null 2>/dev/null) || { echo "Tailscale does not answer: see box logs tailscale" >&2; exit 1; }
   printf '%s' "$state" | compose run --rm --no-deps -T -e BOX_IP="$(env_of BOX_IP)" hearthold box-wire remote
@@ -265,7 +293,7 @@ uninstall() {
     rm -f /usr/local/bin/box; no_timer
     rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/tailscale" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
-    rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
+    rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/src" "${BOX_DIR:?}/src.new" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
     rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/alerts.state" "$BOX_DIR/stopped"
     rmdir -- "$BOX_DIR" 2>/dev/null || echo "kept $BOX_DIR: it holds other files"
     echo "box and data deleted"
@@ -289,6 +317,8 @@ case "${1:-}" in
   alerts) shift; exec bash "$BOX_DIR/lib/alerts.sh" "$@" ;;
   backup) shift; exec bash "$BOX_DIR/lib/backup.sh" "$@" ;;
   restore) shift; exec bash "$BOX_DIR/lib/backup.sh" restore "$@" ;;
+  apps) shift; apps "$@" ;;
+  setup) shift; setup "$@" ;;
   remote) remote ;;
   uninstall) shift; uninstall "$@" ;;
   ''|-h|--help|help) usage ;;

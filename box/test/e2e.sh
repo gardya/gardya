@@ -462,7 +462,11 @@ TSC=$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --fil
 docker exec "$TSC" wget -q --no-check-certificate -T 10 -O /dev/null "https://$IP/" || fail "Tailscale does not reach the box by its address"
 docker exec "$TSC" wget -q -T 5 -O /dev/null http://paperless:8000/ 2>/dev/null && fail "Tailscale reaches Paperless without going through Caddy"
 ok "access from outside: sign-in link, reaches the box through Caddy only"
-"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps actual >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
+# By the command of the box, with the installer it kept: the folder it was installed from is not needed.
+box apps add nonsense >/dev/null 2>&1 && fail "box apps accepts an unknown application"
+box apps remove wallos radicale adguard "${IMG_FLAG[@]}" >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
+grep -qxF COMPOSE_PROFILES=paperless,actual "$BOX/.env" || fail "box apps remove: $(grep COMPOSE_PROFILES "$BOX/.env")"
+[ "$(box apps | awk '$2 == "installed" {print $1}' | xargs)" = "paperless actual" ] || fail "box apps: $(box apps)"
 grep -q 'AdGuard is taken out' "$OUT" || fail "no warning when AdGuard is taken out"
 [ -z "$(ss -Hlnu "src $IP and sport = :53")" ] || fail "port 53 still open without AdGuard"
 ok "AdGuard: resolves, blocks advertising, protected by a password; a warning when it is taken out"
