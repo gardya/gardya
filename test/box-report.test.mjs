@@ -33,8 +33,9 @@ L
   ;;
 esac
 `, { mode: 0o755 });
-  const run = (...args) => spawnSync('bash', [SCRIPT, ...args], { encoding: 'utf8', cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, BOX_DIR: root, SUDO_UID: '' } });
-  return { dir, root, run };
+  let lang = 'en';
+  const run = (...args) => spawnSync('bash', [SCRIPT, ...args], { encoding: 'utf8', cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, BOX_DIR: root, SUDO_UID: '', BOX_MESSAGES: lang } });
+  return { dir, root, run, french: () => { lang = 'fr'; } };
 }
 const clean = (text) => { for (const p of [...PRIVATE, 'Camille', 'martin', 'consume']) assert.ok(!text.includes(p), `« ${p} » is in the report:\n${text}`); };
 
@@ -45,6 +46,18 @@ test('box report: useful, and nothing of the household in it', { skip }, () => {
     /^paperless +running +unhealthy +0 +4 +yes +3\.6\.2 +2, disk full: 1$/m, /^and 1 container\(s\) that the box did not make$/m, /^MemTotal +\d+ MB$/m, /^system disk +\d+ GB, \d+ GB free/m]) assert.match(r.stdout, re);
   assert.deepEqual(fs.readdirSync(dir).sort(), ['bin', 'box'], 'without a terminal, only shown');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('box report: in French for a French box, the English names kept, and still nothing private', { skip }, () => {
+  for (const hostile of [false, true]) {
+    const { dir, run, french } = box({ hostile }), en = run().stdout.trim().split('\n'); french();
+    const r = run(), fr = r.stdout.trim().split('\n'); assert.equal(r.status, 0, r.stderr); clean(r.stdout + r.stderr);
+    for (const l of en.slice(2).filter((x) => /^[A-Za-z][A-Za-z ]{0,24} {2,}/.test(x) && !/^(SERVICE|paperless) /.test(x))) assert.ok(fr.some((f) => f.includes(`[${l.slice(0, 26).trim()}]`)), `no French for: ${l}`);
+    if (hostile) continue;
+    for (const re of [/^version de la box \[version\] +0\.8\.0-alpha\.1$/m, /^ouverte à Internet \[open to the Internet\] +oui$/m, /^sauvegarde \[backup\] +la dernière il y a 3 jour\(s\)$/m, /^disque du système \[system disk\] +\d+ Go, \d+ Go libres, \d+ % occupés/m,
+      /^paperless +running +unhealthy +0 +4 +yes +3\.6\.2 +2, disk full: 1$/m, /^et 1 conteneur\(s\)/m, /Pour lire ce tableau/]) assert.match(r.stdout, re);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('box report: a private value where a version or a state was expected does not come out', { skip }, () => {

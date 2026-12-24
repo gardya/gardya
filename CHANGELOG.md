@@ -4,6 +4,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Amélioré
+
+- Certificat de la box : la page d'accueil reconnaît l'appareil et montre ses étapes en premier (Windows, Android, iPhone et iPad, Mac, Linux), avec les pièges de chacun. Tout se passe dans le navigateur : rien n'est envoyé.
+- `box report` parle français sur une box en français, avec une légende. Le nom anglais de chaque ligne reste entre crochets, pour les personnes qui aident.
+
 ## [0.12.1-alpha.1] - 2026-12-24
 
 **Une installation coupée reprend toute seule avec la même commande.** C'est une version d'essai : gardez une autre copie de ce qui compte.

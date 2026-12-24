@@ -74,8 +74,8 @@ stays).
 The household account (`family` or `famille`) keeps its name if you change the language.
 
 The installation, the `box` commands, the home page and the alerts speak the language of the system, English or French. To
-change it: `sudo box setup --lang en` or `--lang fr`. The report of `box report` stays in English: it is made to go with a
-request for help.
+change it: `sudo box setup --lang en` or `--lang fr`. The report of `box report`
+follows it too; the English name of each line stays there in brackets, for the people who help you.
 
 ## Addresses
 

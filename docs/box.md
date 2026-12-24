@@ -76,8 +76,8 @@ une (ses données restent).
 Le compte du foyer (`famille` ou `family`) garde son nom si vous changez de langue.
 
 L'installation, les commandes `box`, la page d'accueil et les alertes parlent la langue du système, français ou anglais. Pour
-en changer : `sudo box setup --lang fr` ou `--lang en`. Le rapport de `box report` reste en anglais : il est fait pour être
-joint à une demande d'aide.
+en changer : `sudo box setup --lang fr` ou `--lang en`. Le rapport de `box report` suit aussi cette langue ; le nom
+anglais de chaque ligne y reste entre crochets, pour les personnes qui vous aident.
 
 ## Adresses
 
@@ -101,7 +101,7 @@ l'administration d'AdGuard (avec un avertissement) : les mots de passe et les je
 vos papiers, de vos photos et du reste.
 
 Les certificats viennent d'une autorité propre à la box. La page d'accueil propose son certificat racine et explique
-comment l'installer une fois par appareil (Android, iPhone et iPad, Windows, macOS). Sans lui, les navigateurs préviennent
+comment l'installer une fois par appareil (Windows, Android, iPhone et iPad, Mac, Linux), celui que vous tenez en premier. Sans lui, les navigateurs préviennent
 que la connexion n'est pas privée.
 
 Avec un domaine (`--domain maison.example.org`), les adresses deviennent `https://maison.example.org`,

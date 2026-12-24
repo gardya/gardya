@@ -68,7 +68,20 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8444\/home\/"/);
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8443"/);
   assert.match(home, /hearthold-box-root\.crt/);
-  assert.match(home, /Android.*iPhone.*Windows.*macOS/s);
+  // The certificate: the device that reads the page comes first, open; the others stay there, closed.
+  const script = home.match(/<script>\n(\/\* The device[\s\S]*?)<\/script>/)[1];
+  assert.doesNotMatch(script, /fetch|XMLHttp|sendBeacon|src/, 'nothing is sent');
+  for (const [userAgent, maxTouchPoints, device] of [
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0', 0, 'windows'], ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0 Safari/537.36', 10, 'windows'],
+    ['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36', 5, 'android'], ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1', 5, 'ios'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.5 Safari/605.1.15', 5, 'ios'], ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.5 Safari/605.1.15', 0, 'mac'],
+    ['Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', 0, 'linux'], ['something else', 0, null]]) {
+    let first = null; const seen = {};
+    const document = { querySelector: (q) => (seen[q] = { parentNode: { prepend: (e) => { first = e; } } }) };
+    new Function('navigator', 'document', script)({ userAgent, maxTouchPoints }, document);
+    assert.deepEqual(Object.keys(seen), device ? [`[data-device=${device}]`] : [], userAgent);
+    if (device) { assert.equal(first.open, true); assert.ok(home.includes(`data-device="${device}"`)); }
+  }
   assert.match(home, /sudo box backup setup/);
   fs.rmSync(dir, { recursive: true, force: true });
 });

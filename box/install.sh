@@ -715,14 +715,45 @@ fetch('status.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)
 EOF
 )
   [ -z "$DOMAIN" ] && cert=$(cat <<EOF
-<li><details><summary>$(t 'Install the certificate of the box (once per device)')</summary>
-<p>$(t 'Without it, browsers warn that the connection is not private.') <a href="hearthold-box-root.crt" download>$(t 'Download the certificate')</a></p>
-<ul>
-<li><b>Android</b> $(t 'Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.')</li>
-<li><b>iPhone, iPad</b> $(t 'Open the file, Settings → Profile downloaded → Install; then Settings → General → About → Certificate trust settings → turn it on.')</li>
-<li><b>Windows</b> $(t 'Double-click → Install certificate → Local machine → Trusted Root Certification Authorities.')</li>
-<li><b>macOS</b> $(t 'Double-click (Keychain Access) → the certificate → Trust → Always trust.')</li>
-</ul></details></li>
+<li><details id="cert"><summary>$(t 'Install the certificate of the box (once per device)')</summary>
+<p>$(t 'Without it, browsers warn at each visit, and the phone applications refuse the box.')</p>
+<p><a class="get" href="hearthold-box-root.crt" download>$(t 'Download the certificate')</a><br><small>$(t 'In the lists, it is called « Caddy Local Authority ».')</small></p>
+<p>$(t 'Then, on this device:')</p>
+<div id="devices">
+<details data-device="windows"><summary>Windows</summary><ol>
+<li>$(t 'Open the downloaded file, then « Open » if Windows asks.')</li>
+<li>$(t '« Install certificate… », « Current user », « Next ».')</li>
+<li>$(t '<b>Do not keep the automatic choice</b>: « Place all certificates in the following store », « Browse… », « Trusted Root Certification Authorities », « OK ».')</li>
+<li>$(t '« Next », « Finish », then « Yes » to the security warning.')</li>
+</ol></details>
+<details data-device="android"><summary>Android</summary><ol>
+<li>$(t 'Open the settings of the phone, and search for « CA certificate » in them.')</li>
+<li>$(t 'Choose « CA certificate » (not « Wi-Fi », nor « VPN and app »), « Install anyway », then the downloaded file.')</li>
+</ol><p><small>$(t 'Not found? Security and privacy → More security settings → Encryption &amp; credentials → Install a certificate. The names change with the brand.') $(t 'Android then says that the network may be monitored: it says so for any certificate added by hand.')</small></p></details>
+<details data-device="ios"><summary>iPhone, iPad</summary><ol>
+<li>$(t 'Do this in Safari: press the button above, then « Allow ».')</li>
+<li>$(t 'Settings → « Profile Downloaded », at the top → « Install ».')</li>
+<li>$(t '<b>One step is left, often forgotten</b>: Settings → General → About → Certificate Trust Settings, at the bottom → turn it on.')</li>
+</ol></details>
+<details data-device="mac"><summary>Mac</summary><ol>
+<li>$(t 'Open the downloaded file: Keychain Access opens. Add it to « login ».')</li>
+<li>$(t 'Search for « Caddy » there, and double-click the certificate.')</li>
+<li>$(t 'Open « Trust », choose « Always Trust », close the window, and give your password.')</li>
+</ol></details>
+<details data-device="linux"><summary>Linux</summary><ul>
+<li>$(t 'Firefox: Settings → search for « certificates » → « View Certificates… » → « Authorities » → « Import… » → the file → tick « Trust this CA to identify websites ».')</li>
+<li>$(t 'Chrome and others: Settings → search for « certificates » → import the file among the authorities.')</li>
+</ul></details>
+</div>
+<p>$(t 'Close the browser completely, then open this page again: the warning is gone. It is the same for Firefox, which uses the certificates of Windows, macOS and Android.')</p>
+</details></li>
+<script>
+/* The device that reads this page comes first. Decided here, in the browser: nothing is sent. */
+{ const ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1;
+  const name = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch) ? 'ios' : /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) ? 'mac' : /Linux|X11/.test(ua) ? 'linux' : '';
+  const mine = name && document.querySelector('[data-device=' + name + ']');
+  if (mine) { mine.open = true; mine.parentNode.prepend(mine); } }
+</script>
 EOF
 )
   local keep=""; [ -n "$LOCAL_NAME" ] || keep="<li>$(t 'Keep this address: in the settings of your router, reserve %s for the box (« static lease » or « DHCP reservation »). Otherwise, one day, nothing answers any more.' "<code>$BOX_IP</code>")</li>"
@@ -755,7 +786,7 @@ EOF
 <style>body{font-family:system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#1d2b2a}
 a.app{display:block;padding:1rem;margin:.5rem 0;border:1px solid #cdd8d6;border-radius:.6rem;text-decoration:none;color:inherit}
 a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}
-#state{padding:.6rem 1rem;border-radius:.6rem;background:#e6f2ec}#state.bad{background:#fdecd8}#first{padding:.8rem 1rem;margin:1rem 0;border-radius:.6rem;background:#f3f1e7}summary{cursor:pointer}#first li{margin:.5rem 0}code{background:#0001;padding:.1rem .3rem;border-radius:.3rem;overflow-wrap:anywhere}button{font:inherit;padding:.4rem .9rem}#state ul{margin:.3rem 0;padding-left:1.2rem}</style></head>
+#state{padding:.6rem 1rem;border-radius:.6rem;background:#e6f2ec}#state.bad{background:#fdecd8}#first{padding:.8rem 1rem;margin:1rem 0;border-radius:.6rem;background:#f3f1e7}summary{cursor:pointer}#first li{margin:.5rem 0}code{background:#0001;padding:.1rem .3rem;border-radius:.3rem;overflow-wrap:anywhere}button{font:inherit;padding:.4rem .9rem}#state ul{margin:.3rem 0;padding-left:1.2rem}#devices details{margin:.4rem 0;padding:.5rem .8rem;border:1px solid #cdd8d6;border-radius:.5rem;background:#fff}a.get{display:inline-block;margin:.4rem 0;padding:.6rem 1.1rem;border-radius:.5rem;background:#1f5f4a;color:#fff;font-weight:600;text-decoration:none}</style></head>
 <body>
 <h1>Hearthold box</h1>
 $state
