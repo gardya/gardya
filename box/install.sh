@@ -988,6 +988,7 @@ announce() {
   step 'Announcing %s.local on the home network' "$LOCAL_NAME"
   command -v avahi-daemon >/dev/null || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends avahi-daemon >/dev/null; } || die 'avahi-daemon could not be installed'
   [ -f "$kept" ] || cp -- "$conf" "$kept"
+  local before; before=$(cat -- "$conf")
   # The box answers in IPv4 only: no IPv6 address under its name.
   sed -E '/^#?(host-name|publish-aaaa-on-ipv4|use-ipv6)=/d' "$kept" | sed -e "/^\[server\]/a host-name=$LOCAL_NAME\nuse-ipv6=no" -e '/^\[publish\]/a publish-aaaa-on-ipv4=no' > "$conf"
   { systemctl enable -q avahi-daemon && systemctl restart avahi-daemon; } || die 'avahi-daemon does not start: journalctl -u avahi-daemon'
@@ -999,9 +1000,15 @@ announce() {
     [ "$state" != "i 2" ] || break
     sleep 1
   done
-  [ "$state" = "i 2" ] || die '%s.local could not be announced on the home network: systemctl status avahi-daemon' "$LOCAL_NAME"
   got=$(busctl --system call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetHostName 2>/dev/null | cut -d'"' -f2) || got=""
-  [ "$got" = "$LOCAL_NAME" ] || die 'another device of the home already answers to %s.local: choose another name' "$LOCAL_NAME"
+  if [ "$state" != "i 2" ] || [ "$got" != "$LOCAL_NAME" ]; then
+    # A box that has this name already goes on: an update is not undone for it, and the address in figures still works.
+    if [ "$state" != "i 2" ]; then warn '%s.local could not be announced on the home network: systemctl status avahi-daemon' "$LOCAL_NAME"
+    else warn 'another device of the home already answers to %s.local: choose another name' "$LOCAL_NAME"; fi
+    ! grep -qxF "host-name=$LOCAL_NAME" <<< "$before" || return 0
+    printf '%s\n' "$before" > "$conf"; systemctl restart avahi-daemon || true
+    die 'the box did not take the name %s.local' "$LOCAL_NAME"
+  fi
   say '%s.local → %s' "$LOCAL_NAME" "$BOX_IP"
 }
 
@@ -1030,8 +1037,8 @@ main() {
   check_host
   secrets
   render
+  announce   # before anything stops: a name that is refused leaves a running box as it was
   start
-  announce
   wire
   answers
   if [ -s "$INSTALL_DIR/backup.env" ]; then BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/backup.sh" timer; fi

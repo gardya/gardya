@@ -354,6 +354,7 @@ FR['avahi-daemon could not be installed']='avahi-daemon n’a pas pu être insta
 FR['avahi-daemon does not start: journalctl -u avahi-daemon']='avahi-daemon ne démarre pas : journalctl -u avahi-daemon'
 FR['\n3. That address stays right even if your router moves the box. A device that does not find it can use:   https://%s']='\n3. Cette adresse reste bonne même si votre box internet déplace la box Hearthold. Un appareil qui ne la trouve pas peut utiliser :   https://%s'
 FR['%s.local could not be announced on the home network: systemctl status avahi-daemon']='%s.local n’a pas pu être annoncé sur le réseau de la maison : systemctl status avahi-daemon'
+FR['the box did not take the name %s.local']='la box n’a pas pris le nom %s.local'
 FR['another device of the home already answers to %s.local: choose another name']='un autre appareil de la maison répond déjà à %s.local : choisissez un autre nom'
 FR['the home page of the box does not answer: see the message above']='la page d’accueil de la box ne répond pas : voyez le message ci-dessus'
 FR['%s.local → %s']='%s.local → %s'
