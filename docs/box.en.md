@@ -19,8 +19,9 @@ Starting from an old PC, or never used Linux? Begin with [Before you start](avan
   if the machine does not have 8 GB, and the installer says so;
 - ports 80 and 443 free on the address of the machine and, without a domain, those of the chosen applications (8443 to 8450,
   see "Addresses"), plus port 53 for AdGuard;
-- an address that does not change: in the settings of your router, reserve the address of the machine ("static lease" or
-  "DHCP reservation") **before** installing. The applications answer on that address only;
+- an address that does not change, because the applications answer on that one only. The installer shows the address and the name
+  of the machine at the end: reserve it then in the settings of your router ("static lease" or "DHCP reservation");
+- time for the first download: 2.3 GB, or 3.5 GB with the photos: about 10 minutes with fibre, up to an hour with a slow line;
 - Docker: if it is missing, the installer offers to install it from Docker's official repository.
 
 ## Install
@@ -107,6 +108,7 @@ box secrets show budget       # password of the Actual server
 box secrets show subscriptions  # account and password of Wallos
 box secrets show photos       # e-mail address and password of Immich
 box secrets show dns          # account and password of AdGuard
+sudo box secrets share        # the passwords on a page of the box, for 5 minutes: to copy them to a phone or a computer
 box pair                      # QR codes to set up a phone (sudo box pair --iphone for an iPhone)
 box apps                      # applications installed (sudo box apps add immich, sudo box apps remove wallos)
 sudo box setup                # run the installation again: repair, or change a setting (--domain, --local…)

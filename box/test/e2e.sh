@@ -228,6 +228,22 @@ grep -qF -- "$(basename "$(dirname "$P")")" "$OUT" && fail "box pair --iphone pr
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "$PURL"); [ "$code" = 404 ] || fail "the profile is still offered afterwards ($code)"
 [ -z "$(find "$BOX" "$DATA_DIR" -name "*.mobileconfig")" ] || fail "the profile was written on the disk"
 ok "box pair --iphone: calendar profile offered for the time of the command only"
+# The passwords on a page of the box, for the time of the command: from the home network, never on the disk nor in the terminal.
+sleep 25 | box secrets share budget photos >"$OUT" 2>&1 & SHARE=$!
+P=""; for _ in $(seq 20); do P=$(docker exec "$CADDY" find /srv/pair -name index.html -size +0 | head -n 1); [ -n "$P" ] && break; sleep 1; done
+[ -n "$P" ] || { cat "$OUT"; fail "box secrets share makes no page"; }
+code=$(basename "$(dirname "$P")")
+curl -fsS "${CA[@]}" -D "$OUT.h" -o "$OUT.p" "https://$IP/pair/$code/" || fail "the page of the passwords is not served"
+grep -qF -- "$(cat "$BOX/secrets/actual_password")" "$OUT.p" || fail "the page of the passwords does not hold them"
+grep -qF -- "$(cat "$BOX/secrets/paperless_admin_password")" "$OUT.p" && fail "a password that was not asked for is on the page"
+grep -qi '^cache-control: no-store' "$OUT.h" || fail "the page of the passwords can be kept by the browser"
+wait "$SHARE" || fail "box secrets share"
+grep -qF "/pair/$code/" "$OUT" || fail "box secrets share does not give the address"
+grep -qF -- "$(cat "$BOX/secrets/actual_password")" "$OUT" && fail "box secrets share prints a password"
+[ "$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "https://$IP/pair/$code/")" = 404 ] || fail "the page of the passwords outlives the command"
+grep -rqF "$code" "$BOX" 2>/dev/null && fail "the page of the passwords was written on the disk"
+rm -f "$OUT.h" "$OUT.p"
+ok "box secrets share: the passwords asked for, on a page in memory, for the time of the command"
 
 # What to join to a request for help: useful, and nothing of this household in it.
 rep=$(box report </dev/null) || fail "box report"

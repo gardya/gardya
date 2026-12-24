@@ -482,10 +482,13 @@ $(local_only_snippet)
 $DOMAIN {
 $(local_only_import)
 	root * /srv/home
-	@profile path /pair/*
-	root @profile /srv
+	@pair path /pair/*
+	root @pair /srv
+	header @pair Cache-Control no-store
+	header @pair Referrer-Policy no-referrer
+	header @pair Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'"
+	@profile path /pair/*/*.mobileconfig
 	header @profile Content-Type application/x-apple-aspen-config
-	header @profile Cache-Control no-store
 	file_server
 }
 $(app_sites)
@@ -503,10 +506,13 @@ https://$BOX_IP:443, https://localhost:443 {
 $(local_only_import)
 	tls internal
 	root * /srv/home
-	@profile path /pair/*
-	root @profile /srv
+	@pair path /pair/*
+	root @pair /srv
+	header @pair Cache-Control no-store
+	header @pair Referrer-Policy no-referrer
+	header @pair Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'"
+	@profile path /pair/*/*.mobileconfig
 	header @profile Content-Type application/x-apple-aspen-config
-	header @profile Cache-Control no-store
 	file_server
 }
 $(app_sites)
@@ -688,7 +694,8 @@ EOF
 
 # ---------------------------------------------------------------- 5. start and wire
 start() {
-  step "Starting (the first time takes a few minutes: images to download)"
+  step "Starting"
+  say "The first time, $(enabled immich && echo 3.5 || echo 2.3) GB are downloaded: about 10 minutes with fibre, up to an hour with a slow line. Nothing moves on the screen meanwhile."
   # Closed to the other accounts of the machine when created, whatever the folder above hands down. One opened since on
   # purpose (a scanner that drops its files in paperless/consume) stays as it is.
   local d
@@ -840,24 +847,25 @@ wire_wallos() {
 }
 
 summary() {
+  local card mac=""
   install -m 755 "$INSTALL_DIR/box" /usr/local/bin/box
+  card=$( { ip -4 -o addr show 2>/dev/null || true; } | awk -v ip="$BOX_IP" '{a=$4; sub(/\/.*/, "", a); if (a == ip) {print $2; exit}}')
+  [ -z "$card" ] || mac=$(cat "/sys/class/net/$card/address" 2>/dev/null) || true
   cat <<EOF
 
 The box is ready.
-  Home page      $URL_HOME   (links to everything$([ -z "$DOMAIN" ] && echo ", and the certificate to install on your devices"))
-  Paperless      $URL_PAPERLESS   user « admin », password: box secrets show paperless
-  Hearthold (MCP)   $URL_HEARTHOLD   token: box secrets show hearthold
-$(enabled radicale && printf '  Calendars      %s   user « %s », password: box secrets show agenda\n' "$URL_RADICALE" "$CAL_USER")
-$(enabled actual && printf '  Budget         %s   server password: box secrets show budget\n' "$URL_ACTUAL")
-$(enabled wallos && printf '  Subscriptions  %s   user and password: box secrets show subscriptions\n' "$URL_WALLOS")
-$(enabled vaultwarden && printf '  Passwords      %s   open an account: sudo box invite you@example.org\n' "$URL_VAULTWARDEN")
-$(enabled adguard && printf '  Ad blocking    %s   user and password: box secrets show dns\n                 nothing changes at home until your router gives %s as DNS server\n' "$URL_ADGUARD" "$BOX_IP")
-$(enabled tailscale && printf '  From outside   sudo box remote   (connects the box to your Tailscale account, then says what is left to do)\n')
-$(enabled immich && printf '  Photos         %s   e-mail and password: box secrets show photos\n' "$URL_IMMICH")
-  State          box status
-  Phones         box pair   (QR codes)
-$([ -s "$INSTALL_DIR/backup.env" ] || printf '\nNothing is backed up yet. Plug in another disk, then: sudo box backup setup')
-To remove the box and keep the data: box uninstall
+
+1. Open the home page, from a phone or a computer on the home network:   $URL_HOME
+$([ -n "$DOMAIN" ] || printf '   The browser says that the connection is not private: expected the first time, the certificate is made by your box.\n   Choose « Advanced », then continue: that page explains how to install the certificate, once per device.\n')
+2. See the passwords there, without copying them by hand:   sudo box secrets share
+
+3. Keep this address: in the settings of your router, reserve $BOX_IP for this machine
+   (« static lease » or « DHCP reservation »; its name in the list: $(hostname 2>/dev/null || echo '?')${mac:+, or $mac}).
+$([ -s "$INSTALL_DIR/backup.env" ] || printf '\n4. Nothing is backed up yet. Plug in another disk, then:   sudo box backup setup\n')
+Phones: box pair      State: box status      Applications: box apps      Everything else: box help
+$(enabled vaultwarden && printf 'Passwords of the family (Vaultwarden): one account per person, sudo box invite you@example.org\n')
+$(enabled adguard && printf 'Ad blocking: nothing changes at home until your router gives %s as DNS server\n' "$BOX_IP")
+$(enabled tailscale && printf 'From outside: sudo box remote\n')
 EOF
 }
 

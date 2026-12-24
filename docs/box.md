@@ -19,8 +19,10 @@ Vous partez d'un vieux PC, ou n'avez jamais utilisé Linux ? Commencez par [Avan
   laissé de côté si la machine n'a pas 8 Go, et l'installation le dit ;
 - les ports 80 et 443 libres sur l'adresse de la machine, et sans domaine ceux des applications choisies (8443 à 8450, voir
   « Adresses »), plus le port 53 pour AdGuard ;
-- une adresse qui ne change pas : dans l'interface de votre box internet, réservez l'adresse de la machine (« bail fixe »,
-  « bail statique » ou « réservation DHCP ») **avant** d'installer. Les applications ne répondent qu'à cette adresse ;
+- une adresse qui ne change pas, car les applications ne répondent qu'à elle. L'installation affiche à la fin l'adresse et le nom
+  de la machine : réservez-la alors dans l'interface de votre box internet (« bail fixe », « bail statique » ou « réservation DHCP ») ;
+- le temps du premier téléchargement : 2,3 Go, ou 3,5 Go avec les photos, soit environ 10 minutes avec la fibre et jusqu'à une heure
+  avec une connexion lente ;
 - Docker : s'il manque, l'installation propose de l'installer depuis le dépôt officiel de Docker.
 
 ## Installer
@@ -118,6 +120,7 @@ box secrets show dns          # compte et mot de passe d'AdGuard
 box apps                      # applications installées (sudo box apps add immich, sudo box apps remove wallos)
 sudo box setup                # relancer l'installation : réparer, ou changer un réglage (--domain, --local…)
 sudo box remote               # accès depuis l'extérieur : connexion, puis ce qu'il reste à faire
+sudo box secrets share        # les mots de passe sur une page de la box, 5 minutes : à copier sur un téléphone ou un ordinateur
 box pair                      # QR codes pour régler un téléphone (sudo box pair --iphone pour un iPhone)
 sudo box invite lea@example.org  # laisser une personne ouvrir son compte dans Vaultwarden
 box logs paperless            # journaux

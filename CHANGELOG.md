@@ -10,6 +10,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Écran d'accueil du foyer (`/home/`, éteint par défaut) : la semaine et les échéances sur un téléphone, sans IA ; le budget du mois en option. Chaque téléphone est relié par un code à usage unique (`hearthold home pair`) et peut être coupé (docs/accueil.md). Prêt sur la box : `box devices add`.
 - Box : `sudo box report` prépare un texte à joindre à une demande d'aide, sans rien du foyer (ni nom, ni adresse, ni titre, ni ligne de journal). Rien n'est envoyé. Guide « tester la box » et modèle de demande d'aide.
 - Box : `box/get.sh` installe la dernière version publiée et vérifie sa signature. Avant, la documentation faisait installer le travail en cours.
+- Box : `sudo box secrets share` montre les mots de passe sur une page de la box, 5 minutes, pour les copier sur un téléphone ou un ordinateur. La fin de l'installation dit quoi faire, dans l'ordre.
 - Box : `box apps` montre les applications, en ajoute ou en arrête une ; `sudo box setup` relance l'installation. Le dossier de départ n'est plus nécessaire.
 - La documentation de la box existe en anglais ([docs/box.en.md](docs/box.en.md)).
 - Box : **mises à jour automatiques**, éteintes au départ (`sudo box update auto on`) : la nuit, seulement si une sauvegarde est réglée, 3 jours après la sortie d'une version ; une version annulée n'est pas retentée toute seule (docs/box.md).
