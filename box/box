@@ -84,6 +84,7 @@ auto_status() {
   [ -f /etc/systemd/system/hearthold-box-update.timer ] || return 0
   if ! read -r when rc 2>/dev/null < "$BOX_DIR/.update/auto.last"; then printf 'Automatic updates: on\n'; return 0; fi
   if [ "$rc" = 0 ]; then printf 'Automatic updates: on, last check %s\n' "$(date -d "@$when" '+%Y-%m-%d %H:%M')"
+  elif [ "$rc" = 75 ]; then printf '\nWARNING: for more than a week, the box could not look for a new version or download it: journalctl -u "hearthold-box-update*"\n' >&2
   else printf '\nWARNING: the automatic update of %s did not work: journalctl -u "hearthold-box-update*"\n' "$(date -d "@$when" '+%Y-%m-%d %H:%M')" >&2; fi
 }
 updating() { [ -s "$BOX_DIR/.update/phase" ]; }
