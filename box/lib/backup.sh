@@ -168,6 +168,8 @@ known_machine() { # NAME
       read -r -p "$(t 'Type « remplacer » to accept it: ')" a || a=""
       [ "$a" = remplacer ] || die 'nothing was changed' ;;
   esac
+  # The other machines stay known: going back to one of them is not a first time.
+  if [ "$rc" != 0 ] && [ -s "$old" ]; then a=$(awk 'NR == FNR {here[$1] = 1; next} /^[^#]/ && !($1 in here)' "$new" "$old"); [ -z "$a" ] || printf '%s\n' "$a" >> "$new"; fi
 }
 allow_key() { # shown until the storage accepts the key
   local rc=1 a

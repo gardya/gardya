@@ -105,6 +105,7 @@ test('SFTP: another machine at the same address is never accepted without a pers
   typed('oui'); assert.equal(fs.readFileSync(kept, 'utf8'), before);
   typed('remplacer'); assert.match(fs.readFileSync(kept, 'utf8'), /AAAAOTHER/);
   host('nas2 ssh-ed25519 AAAATWO\n'); r = setup('nas2'); assert.equal(r.code, 0, r.said); assert.match(r.said, /Identity of this machine/);
+  host('nas ssh-ed25519 AAAATHIRD\n'); r = setup(); assert.equal(r.code, 1, 'back to the first address: still known'); assert.match(r.said, /NOT the machine/);
   x.end();
 });
 
