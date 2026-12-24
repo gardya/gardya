@@ -1,0 +1,35 @@
+name: Box, other machines
+# The documentation promises arm64 and Ubuntu 22.04 too: the same real installation there, once a week (and when this file
+# changes, or by hand), because it is too slow for every pull request.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/box-weekly.yml']
+permissions:
+  contents: read
+concurrency:
+  group: box-weekly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: ${{ matrix.test }} (${{ matrix.machine }})
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ubuntu-24.04-arm, ubuntu-22.04]
+        test: [e2e, e2e-backup]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: uname -m && . /etc/os-release && echo "$PRETTY_NAME" && free -m && df -h /
+      - run: docker build -t hearthold:ci .
+      - name: free the ports the box needs
+        run: sudo systemctl stop apache2 nginx 2>/dev/null || true
+      - run: sudo box/test/${{ matrix.test }}.sh hearthold:ci
+      - name: logs on failure
+        if: failure()
+        run: cd /opt/hearthold-box && sudo docker compose logs --tail 200 || true
