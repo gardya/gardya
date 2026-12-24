@@ -114,6 +114,13 @@ sudo box uninstall --purge    # supprimer aussi les papiers, réglages et secret
 `--purge` n'efface que ce que la box a créé (les dossiers `paperless`, `caddy` et `hearthold` du dossier de données,
 marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). Elle refuse un dossier sans ce marqueur.
 
+### Demander de l'aide
+
+`sudo box report` prépare un texte à joindre à une demande d'aide : versions, mémoire, disque, état des applications et **nombre**
+d'erreurs dans leurs journaux. Il ne contient ni nom, ni adresse, ni domaine, ni mot de passe, ni titre de papier, ni ligne de
+journal. Il s'affiche d'abord, puis s'enregistre si vous le voulez ; rien n'est envoyé. Si l'installation a échoué avant la fin :
+`sudo hearthold/box/lib/report.sh`. Pour essayer la box et donner votre avis : [tester-la-box.md](tester-la-box.md).
+
 ## Mettre à jour
 
 `sudo box update` cherche la dernière version publiée, demande confirmation, puis :
