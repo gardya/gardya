@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ENV_PREFIX } from './meta.mjs';
 import { Policy } from './privacy.mjs';
 import { parseMembers } from './members.mjs';
+import { parseHome } from './home.mjs';
 import { parseTriage } from './triage.mjs';
 import { parseNotify, checkNotifyUrl } from './notify.mjs';
 import { parseDossiers } from './dossier.mjs';
@@ -87,6 +88,8 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
     if (!u) throw new Error(`notify.enabled needs ${ENV_PREFIX}NOTIFY_URL (the ntfy topic, Discord webhook or webhook URL)`);
     cfg.notify.url = checkNotifyUrl(u);
   }
+  cfg.home = parseHome(raw.home ?? (demo ? { enabled: true, budget: true } : {}));
+  cfg.home.state_dir = path.resolve(base, cfg.home.state_dir);
   cfg.household = parseMembers(cfg.members, cfg.shared, cfg.members_unassigned);
 
   if (!demo) {
@@ -95,6 +98,13 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
       cfg.paperless.public_url = cfg.paperless.public_url ? checkUrl(cfg.paperless.public_url, 'paperless.public_url') : cfg.paperless.url;
       cfg.paperless.token = secret('PAPERLESS_TOKEN', env);
       if (!cfg.paperless.token) throw new Error(`paperless is configured but ${ENV_PREFIX}PAPERLESS_TOKEN is empty`);
+    }
+    if (cfg.home.enabled && cfg.home.deposit) {
+      if (!cfg.paperless) throw new Error('home.deposit needs paperless');
+      const t = secret('PAPERLESS_DEPOSIT_TOKEN', env);
+      if (!t) throw new Error(`home.deposit needs ${ENV_PREFIX}PAPERLESS_DEPOSIT_TOKEN: the token of a Paperless account that can only add documents`);
+      if (t === cfg.paperless.token) throw new Error(`${ENV_PREFIX}PAPERLESS_DEPOSIT_TOKEN must not be the token used for reading: the AI would share an account that can write`);
+      if (t === secret('PAPERLESS_WRITE_TOKEN', env)) throw new Error(`${ENV_PREFIX}PAPERLESS_DEPOSIT_TOKEN must not be the token that applies the triage: it can change documents, not only add them`);
     }
     if (cfg.wallos) {
       if (!cfg.wallos.db) throw new Error('wallos.db: path to wallos.db is required');

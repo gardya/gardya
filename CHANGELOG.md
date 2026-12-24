@@ -5,7 +5,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ## [Unreleased]
 
 ### Ajouté
-- La documentation de la box existe en anglais ([docs/box.en.md](docs/box.en.md)).
+- Démo : `serve --http --demo` ouvre aussi l'écran du foyer dans le navigateur (`/home/`), avec une famille inventée : plus besoin d'un assistant IA pour voir à quoi sert Hearthold.
+- Box : **Claude Desktop en trois gestes** : télécharger `hearthold.mcpb` sur la page d'accueil, double-cliquer, coller le jeton. Ni Docker ni certificat à installer. Le fichier ne contient pas le jeton et ne parle qu'à cette box ([docs/clients.md](docs/clients.md)).
+- Guide « Avant de commencer », d'un vieux PC à une machine prête pour la box, sans rien savoir de Linux ([français](docs/avant-de-commencer.md), [anglais](docs/avant-de-commencer.en.md)).
+- Écran d'accueil : ajouter un papier dans Paperless depuis un téléphone (photo, fichier, « Partager » d'Android). Éteint par défaut, autorisé téléphone par téléphone, avec un compte Paperless à part ; l'IA reste en lecture seule (docs/accueil.md). Sur la box : `sudo box devices add --deposit`.
+- Écran d'accueil du foyer (`/home/`, éteint par défaut) : la semaine et les échéances sur un téléphone, sans IA ; le budget du mois en option. Chaque téléphone est relié par un code à usage unique (`hearthold home pair`) et peut être coupé (docs/accueil.md). Prêt sur la box : `box devices add`.
+- Box : `sudo box report` prépare un texte à joindre à une demande d'aide, sans rien du foyer (ni nom, ni adresse, ni titre, ni ligne de journal). Rien n'est envoyé ; `--share` le met sur une page, avec un bouton pour le copier. Guide « tester la box » et modèle de demande d'aide.
+- Box : `box/get.sh` installe la dernière version publiée et vérifie sa signature. Avant, la documentation faisait installer le travail en cours.
+- Box : `sudo box secrets share` montre les mots de passe sur une page de la box, 5 minutes, pour les copier sur un téléphone ou un ordinateur. La fin de l'installation dit quoi faire, dans l'ordre.
+- Box : `box apps` montre les applications, en ajoute ou en arrête une ; `sudo box setup` relance l'installation. Le dossier de départ n'est plus nécessaire.
+- La documentation de la box existe en anglais ([docs/box.en.md](docs/box.en.md)), avec l'essai, les téléphones, l'écran d'accueil, les assistants IA, les règles de confidentialité et l'installation guidée.
 - Box : **mises à jour automatiques**, éteintes au départ (`sudo box update auto on`) : la nuit, seulement si une sauvegarde est réglée, 3 jours après la sortie d'une version ; une version annulée n'est pas retentée toute seule (docs/box.md).
 - Box : `sudo box alerts on` prévient sur le téléphone (ntfy ou Discord) quand une application ne marche plus, que le disque est presque plein ou que la sauvegarde est en retard ; `box check` fait le contrôle tout de suite (docs/box.md).
 - Box : la page d'accueil dit si tout va bien, ou ce qui ne va pas (contrôle toutes les 15 minutes).

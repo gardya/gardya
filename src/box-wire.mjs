@@ -1,6 +1,7 @@
 // Internal command used by the box installer (box/install.sh), not by people: `hearthold box-wire <app>`.
 // It prepares an application the box has just installed, through its API, so that `hearthold init --yes` finds
 // something sensible. Secrets are read from files (never from arguments, which `ps` shows) and never printed.
+import { claudeDesktopExtension } from './claude-desktop.mjs';
 import { calendarProfile } from './apple.mjs';
 import fs from 'node:fs';
 import dns from 'node:dns/promises';
@@ -261,12 +262,34 @@ export function mergeMissing({ configFile, extraFile, writtenFile, log = () => {
   for (const k of added) cfg[k] = extra[k];
   for (const k of moved) cfg[k].public_url = extra[k].public_url;
   const save = (file, data) => { fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 2) + '\n', { mode: 0o644 }); fs.renameSync(file + '.tmp', file); };
+  // The links of the home screen follow too, one by one: those the box wrote, not those changed or added by hand.
+  const list = (o) => (Array.isArray(o?.home?.links) ? o.home.links : []);
+  if (!added.includes('home') && list(cfg).length && list(written).length && extra.home) {
+    const own = (l) => list(written).find((w) => w.name === l.name && w.url === l.url);
+    const links = [...list(cfg).flatMap((l) => (own(l) ? list(extra).filter((e) => e.name === l.name) : [l])),
+      ...list(extra).filter((e) => !list(written).some((w) => w.name === e.name) && !list(cfg).some((l) => l.name === e.name))];
+    if (JSON.stringify(links) !== JSON.stringify(cfg.home.links)) {
+      cfg.home.links = links;
+      if (!moved.includes('home')) moved.push('home');
+    }
+  }
   if (added.length || moved.length) save(configFile, cfg);
   if (writtenFile) save(writtenFile, extra);
   if (!added.length && !moved.length) log('hearthold: configuration already there, kept');
   if (added.length) log(`hearthold: configuration kept, added: ${added.join(', ')}`);
   if (moved.length) log(`hearthold: new address of the box for ${moved.join(', ')}`);
   return { added, moved };
+}
+
+/** « box devices add --deposit »: let phones add papers (or not any more), in a configuration already there. */
+export function setDeposit({ configFile, on, log = () => {} }) {
+  const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  if (on && !cfg.home?.enabled) throw new Error('the screen of the household (home) is off in hearthold.json');
+  if (!!cfg.home?.deposit === on) return { changed: false };
+  cfg.home.deposit = on;
+  fs.writeFileSync(configFile + '.tmp', JSON.stringify(cfg, null, 2) + '\n', { mode: 0o644 }); fs.renameSync(configFile + '.tmp', configFile);
+  log(`hearthold: papers added from a phone: ${on ? 'allowed, phone by phone' : 'off'}`);
+  return { changed: true };
 }
 
 export async function boxWire(app, { env = process.env, fetchImpl = fetch, log = (m) => process.stderr.write(m + '\n') } = {}) {
@@ -286,12 +309,16 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
       return wireAdguard({ url: env.BOX_ADGUARD_URL || 'http://adguard:80', user: env.BOX_ADGUARD_USER, passwordFile: env.BOX_ADGUARD_PASSWORD_FILE, fetchImpl, log });
     case 'iphone-calendars': // the password comes on standard input
       return process.stdout.write(calendarProfile({ url: env.BOX_CALENDARS_URL, user: env.BOX_CALENDARS_USER, password: fs.readFileSync(0, 'utf8').trim() }));
+    case 'claude-desktop': // the certificate comes on standard input, empty with a domain
+      return process.stdout.write(claudeDesktopExtension({ url: env.BOX_HEARTHOLD_URL, certificate: fs.readFileSync(0, 'utf8').trim(), lang: env.BOX_LANG }));
     case 'remote':
       return process.stdout.write(remoteSteps(JSON.parse(fs.readFileSync(0, 'utf8')), env.BOX_IP));
     case 'vault-invite':
       return inviteToVault({ url: env.BOX_VAULTWARDEN_URL || 'http://vaultwarden:80', email: env.BOX_VAULT_EMAIL, tokenFile: env.BOX_VAULT_TOKEN_FILE, fetchImpl, log });
     case 'config':
       return mergeMissing({ configFile: env.BOX_CONFIG, extraFile: env.BOX_EXTRA, writtenFile: env.BOX_WRITTEN, log });
+    case 'deposit':
+      return setDeposit({ configFile: env.BOX_CONFIG, on: env.BOX_DEPOSIT === 'on', log });
     default:
       throw new Error(`box-wire: unknown application "${app}"`);
   }

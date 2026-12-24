@@ -9,6 +9,7 @@ if [ "${1:-}" = update ]; then
   [ -f "$updater" ] || { echo "no box in $BOX_DIR (install it with install.sh)" >&2; exit 1; }
   export BOX_DIR; exec bash "$updater" "$@"
 fi
+if [ "${1:-}" = report ] && [ "${2:-}" != --share ]; then shift; export BOX_DIR; exec bash "$BOX_DIR/lib/report.sh" "$@"; fi   # even when the box is broken
 [ -f "$BOX_DIR/state.env" ] || { echo "no box in $BOX_DIR (install it with install.sh)" >&2; exit 1; }
 # shellcheck disable=SC1091
 . "$BOX_DIR/state.env"
@@ -21,10 +22,15 @@ box check                      what is wrong now, if anything (exit code 1)
 box alerts on | off | test     a message on your phone (ntfy, Discord) when something goes wrong
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
-box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
+box report [--share]           what to join to a request for help: nothing about your household in it, nothing sent (--share: on a page, to copy it)
+sudo box secrets show APP      show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
+sudo box secrets share [APP…]  the same passwords on a page of the box, for 5 minutes: to copy them to a phone or a computer
 box pair [--iphone]            QR codes to set up a phone: home page, then calendars (DAVx5, or --iphone), on this terminal only
+box devices [add | remove ID]   phones that show the week and the deadlines (add --member ID: what that person may see; add --deposit: may add papers to Paperless)
 box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
 box update auto on | off       install releases by itself, at night (needs a backup)
+box apps [add | remove APP…]   applications installed; add some, or stop some (their data is kept)
+box setup [OPTIONS]            run the installer again: repair, new address of the machine, or --domain, --local… (box setup --help)
 box remote                     access from outside (Tailscale): connect the box to your account, or see what is left to do
 box invite ADDRESS             let someone open an account in Vaultwarden (passwords)
 box backup [setup | list]      encrypted backup on another disk or remote storage (box backup --help)
@@ -55,8 +61,7 @@ check_address() {
     printf '\nWARNING: the box was installed on %s, which is no longer an address of this machine (now: %s).\n' "$ip" "${now:-unknown}"
     echo "Its applications cannot be reached. Either:"
     echo "  - give $ip back to this machine (fixed lease, or DHCP reservation, on your router), then: sudo box up"
-    echo "  - or move the box to the new address (data, settings and passwords are kept), from the folder of install.sh:"
-    echo "      sudo ./install.sh"
+    echo "  - or move the box to the new address (data, settings and passwords are kept): sudo box setup"
     if [ -n "$domain" ]; then echo "    then point the names under $domain to the new address."
     else echo "    then change the address on your devices (calendars, AI assistant, bookmarks); the certificate stays the same."; fi
   } >&2
@@ -93,40 +98,167 @@ auto_status() {
 updating() { [ -s "$BOX_DIR/.update/phase" ]; }
 not_updating() { ! updating || { echo "an update is under way, or was interrupted. If none is running: sudo box update" >&2; exit 1; }; }
 
-secrets_show() {
-  case "${1:-}" in
-    paperless) printf 'Paperless %s\n  user: admin\n  password: %s\n' "$URL_PAPERLESS" "$(cat "$BOX_DIR/secrets/paperless_admin_password")" ;;
-    hearthold) printf 'Hearthold %s\n  token (Authorization: Bearer …): %s\n' "$URL_HEARTHOLD" "$(cat "$BOX_DIR/secrets/hearthold_token")" ;;
-    agenda) printf 'Calendars %s (DAVx5 on Android: « Login with URL and user name »)\n  user: %s\n  password: %s\n' "${URL_RADICALE:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/radicale_family_password")" ;;
-    budget) printf 'Budget (Actual) %s\n  server password: %s\n' "${URL_ACTUAL:-}" "$(cat "$BOX_DIR/secrets/actual_password")" ;;
-    subscriptions)
-      [ -s "$BOX_DIR/secrets/wallos_password" ] || { echo "no Wallos password kept by the box: Wallos is not installed, or its account was not made by the box" >&2; exit 1; }
-      printf 'Subscriptions (Wallos) %s\n  user: %s\n  password: %s\n' "${URL_WALLOS:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/wallos_password")" ;;
-    photos) printf 'Photos (Immich) %s\n  e-mail: %s@hearthold.invalid\n  password: %s\n' "${URL_IMMICH:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/immich_password")" ;;
-    backup) printf 'Backups\n  password: %s\n' "$(cat "$BOX_DIR/secrets/backup_password")" ;;
-    dns)
-      [ -s "$BOX_DIR/secrets/adguard_password" ] || { echo "AdGuard is not installed (install.sh --apps)" >&2; exit 1; }
-      printf 'Ad blocking (AdGuard Home) %s\n  user: %s\n  password: %s\n' "${URL_ADGUARD:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/adguard_password")" ;;
-    *) echo "box secrets show paperless|hearthold|agenda|budget|subscriptions|photos|dns|backup" >&2; exit 2 ;;
+# Title, address, user and password file of an application, one per line; nothing when the box has no password for it.
+secret_of() {
+  local f="$BOX_DIR/secrets" row
+  case "$1" in
+    paperless) row=("Paperless" "$URL_PAPERLESS" admin "$f/paperless_admin_password") ;;
+    hearthold) row=("Hearthold" "$URL_HEARTHOLD" "" "$f/hearthold_token") ;;
+    agenda) row=("Calendars" "${URL_RADICALE:-}" "${CAL_USER:-}" "$f/radicale_family_password") ;;
+    budget) row=("Budget (Actual)" "${URL_ACTUAL:-}" "" "$f/actual_password") ;;
+    subscriptions) row=("Subscriptions (Wallos)" "${URL_WALLOS:-}" "${CAL_USER:-}" "$f/wallos_password") ;;
+    photos) row=("Photos (Immich)" "${URL_IMMICH:-}" "${CAL_USER:-}@hearthold.invalid" "$f/immich_password") ;;
+    dns) row=("Ad blocking (AdGuard Home)" "${URL_ADGUARD:-}" "${CAL_USER:-}" "$f/adguard_password") ;;
+    backup) row=("Backups" "" "" "$f/backup_password") ;;
+    *) echo "unknown name « $1 » (among: $SECRETS_KNOWN)" >&2; exit 2 ;;
   esac
+  [ ! -s "${row[3]}" ] || printf '%s\n' "${row[@]}"
 }
+SECRETS_KNOWN="paperless hearthold agenda budget subscriptions photos dns backup"
+secrets_show() {
+  local r
+  [ -n "${1:-}" ] || { echo "sudo box secrets show APP (among: $SECRETS_KNOWN)" >&2; exit 2; }
+  [ -x "$BOX_DIR/secrets" ] || { echo "run it as root: sudo box secrets show $1" >&2; exit 1; }
+  mapfile -t r < <(secret_of "$1")
+  case " $SECRETS_KNOWN " in *" $1 "*) ;; *) exit 2 ;; esac
+  [ "${#r[@]}" = 4 ] || { echo "the box keeps no password for « $1 »: not installed, or its account was not made by the box" >&2; exit 1; }
+  printf '%s %s\n' "${r[0]}" "${r[1]}"
+  [ -z "${r[2]}" ] || printf '  user: %s\n' "${r[2]}"
+  printf '  %s: %s\n' "$([ "$1" = hearthold ] && echo "token (Authorization: Bearer …)" || echo password)" "$(cat "${r[3]}")"
+}
+
+# To another device without copying by hand: a page of the box, in memory, for 5 minutes, at an address nobody can guess.
+secrets_share() {
+  local a r names=("$@") page=() kept=0
+  [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box secrets share" >&2; exit 1; }
+  [ $# -gt 0 ] || names=(paperless agenda budget subscriptions photos dns)   # neither the token of the AI nor the backups, unless named
+  for a in "${names[@]}"; do case " $SECRETS_KNOWN " in *" $a "*) ;; *) echo "unknown name « $a » (among: $SECRETS_KNOWN)" >&2; exit 2 ;; esac; done
+  check_address
+  for a in "${names[@]}"; do
+    mapfile -t r < <(secret_of "$a")
+    [ "${#r[@]}" = 4 ] || continue
+    page+=("$(printf '%s\n' "${r[0]}" "${r[1]}" "${r[2]}" "$(cat "${r[3]}")")"); kept=$((kept + 1))
+  done
+  [ "$kept" -gt 0 ] || { echo "no password to share" >&2; exit 1; }
+  open_page < <(printf '%s\n' "${page[@]}" | secrets_page)
+  printf '\nThis page shows the passwords to whoever has its address, for 5 minutes. Save them in your password manager.\nEnter to close it now: '
+  read -r -t 290 _ || true
+  printf '\nThe page is closed.\n'
+}
+# The report, on a page with a button to copy it: no file to fetch from this machine. Shown here first.
+report_share() {
+  [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box report --share" >&2; exit 1; }
+  local text
+  text=$(bash "$BOX_DIR/lib/report.sh" </dev/null) || exit 1
+  printf '%s\n\n' "$text"
+  open_page < <(printf '%s\n' "$text" | report_page)
+  printf '\nNothing has been sent. Read the report, copy it, then paste it in your request for help.\nThe page closes in 5 minutes. Enter to close it now: '
+  read -r -t 290 _ || true
+  printf '\nThe page is closed.\n'
+}
+# A page from the standard input, at an address nobody can guess, shown on this terminal. Never at the end of a pipe: the
+# page is taken away when the shell that made it ends.
+open_page() {
+  local code
+  code=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' < /dev/urandom 2>/dev/null | head -c 12 || true)   # typed by hand on a computer: no 0/o, 1/l/i
+  [ "${#code}" = 12 ] || { echo "no random numbers on this machine" >&2; exit 1; }
+  brief_at "/srv/pair/$code"
+  brief index.html || exit 1
+  printf 'On the home network, scan this code or open this address:\n\n  %s/pair/%s/\n\n' "${URL_HOME%/}" "$code"
+  printf '%s/pair/%s/' "${URL_HOME%/}" "$code" | qr
+}
+tr_() { if [ "$(env_of BOX_LANG)" = fr ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+html() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
+page_head() { # TITLE
+  cat <<EOT
+<!doctype html><html lang="$(tr_ fr en)"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hearthold</title>
+<style>body{font:1.05rem/1.5 system-ui,sans-serif;max-width:34rem;margin:1.5rem auto;padding:0 1rem;color-scheme:light dark}h2{margin:1.6rem 0 .2rem;font-size:1.15rem}
+p{margin:.3rem 0}code{font-size:1rem;overflow-wrap:anywhere;user-select:all}button{font:inherit;padding:.35rem .9rem;margin-left:.5rem}pre{overflow-x:auto;font-size:.8rem;border:1px solid;padding:.6rem}</style>
+<h1>$(html "$1")</h1>
+EOT
+}
+page_copy() { # the buttons copy what is just before them
+  cat <<EOT
+<script>for (const b of document.querySelectorAll('button')) b.onclick = async () => {
+  const c = b.previousElementSibling;
+  try { await navigator.clipboard.writeText(c.textContent); b.textContent = '$(tr_ "Copié" "Copied")'; } catch { getSelection().selectAllChildren(c); }
+};</script></html>
+EOT
+}
+report_page() { # the report, from the standard input
+  page_head "$(tr_ "Rapport de la box" "Report of the box")"
+  printf '<p>%s</p>\n<pre>%s</pre><button>%s</button>\n' \
+    "$(tr_ "Rien n'a été envoyé. Relisez ce texte, copiez-le, puis collez-le dans votre demande d'aide." "Nothing has been sent. Read this text, copy it, then paste it in your request for help.")" \
+    "$(html "$(cat)")" "$(tr_ Copier Copy)"
+  page_copy
+}
+secrets_page() { # lines of secret_of, with the password itself, four by four
+  local t u n p w
+  page_head "$(tr_ "Mots de passe de la box" "Passwords of the box")"
+  cat <<EOT
+<p>$(tr_ "Cette page se ferme d'elle-même en 5 minutes. Enregistrez-les dans votre gestionnaire de mots de passe." "This page closes by itself in 5 minutes. Save them in your password manager.")</p>
+EOT
+  while IFS= read -r t && IFS= read -r u && IFS= read -r n && IFS= read -r p; do
+    printf '<h2>%s</h2>\n' "$(html "$t")"
+    [ -z "$u" ] || printf '<p><a href="%s" target="_blank" rel="noreferrer">%s</a></p>\n' "$(html "$u")" "$(html "$u")"
+    for w in "$n" "$p"; do [ -z "$w" ] || printf '<p><code>%s</code><button>%s</button></p>\n' "$(html "$w")" "$(tr_ Copier Copy)"; done
+  done
+  page_copy
+}
+# A folder in the memory of Caddy, taken away after 5 minutes whatever happens here, and as soon as this command ends.
+brief_at() {
+  dir=$1
+  # shellcheck disable=SC2016  # for the shell of the container
+  compose exec -d caddy sh -c 'sleep 300; rm -rf -- "$1"' - "$dir" </dev/null
+  trap 'compose exec -T caddy rm -rf -- "$dir" </dev/null 2>/dev/null || true' EXIT
+  trap 'exit 130' INT TERM HUP
+}
+# shellcheck disable=SC2016
+brief() { compose exec -T caddy sh -c 'mkdir "$1" && cat > "$1/$2"' - "$dir" "$1"; }   # FILE, from the standard input
 
 # Passwords: sign-up is closed, except for the addresses invited here. The master password is chosen by the person, in their
 # browser: the box never sees it and cannot recover it.
 invite() {
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box invite ADDRESS" >&2; exit 1; }
-  [[ " $APPS " == *" vaultwarden "* ]] || { echo "Vaultwarden is not installed (install.sh --apps)" >&2; exit 1; }
+  [[ " $APPS " == *" vaultwarden "* ]] || { echo "Vaultwarden is not installed: sudo box apps add vaultwarden" >&2; exit 1; }
   [ -n "${1:-}" ] || { echo "box invite ADDRESS      (the e-mail address the person will sign in with; nothing is sent to it)" >&2; exit 2; }
   compose run --rm --no-deps -T --user 0:0 -e BOX_VAULT_EMAIL="$1" -e BOX_VAULT_TOKEN_FILE=/run/box/token \
     -v "$BOX_DIR/secrets/vaultwarden_admin_token:/run/box/token:ro" vault-invite || exit 1
   printf '%s can now open an account: %s/#/signup\nDo it now: until then, anyone on the home network who knows that address could open it instead.\nThe master password cannot be recovered: write it down somewhere safe.\n' "$1" "$URL_VAULTWARDEN"
 }
 
+# The installer kept with the box. It keeps the settings it is not told to change.
+setup() {
+  not_updating
+  [ -f "$BOX_DIR/src/install.sh" ] || { echo "the installer is not with this box: sudo box update, or run install.sh from its folder" >&2; exit 1; }
+  exec bash "$BOX_DIR/src/install.sh" --install-dir "$BOX_DIR" "$@"
+}
+APPS_KNOWN="radicale actual wallos vaultwarden immich adguard tailscale"
+apps() {
+  local what=${1:-} a list=" ${APPS#paperless} " extra=()
+  if [ -z "$what" ]; then
+    printf '%-14s %s\n' paperless "installed (always)"
+    for a in $APPS_KNOWN; do case "$list" in *" $a "*) printf '%-14s installed\n' "$a" ;; *) printf '%-14s not installed\n' "$a" ;; esac; done
+    return
+  fi
+  shift
+  case "$what" in add|remove) ;; *) usage >&2; exit 2 ;; esac
+  while [ $# -gt 0 ]; do
+    case "$1" in --*) extra=("$@"); break ;; esac    # options of the installer
+    case " $APPS_KNOWN " in *" $1 "*) ;; *) echo "unknown application « $1 » (among: $APPS_KNOWN)" >&2; exit 2 ;; esac
+    if [ "$what" = remove ]; then list=${list// $1 / }; else case "$list" in *" $1 "*) ;; *) list="$list$1 " ;; esac; fi
+    shift; a=changed
+  done
+  [ "${a:-}" = changed ] || { echo "which one? box apps $what APP (among: $APPS_KNOWN)" >&2; exit 2; }
+  read -ra a <<< "$list"; list=$(IFS=,; echo "${a[*]}")
+  setup --yes --apps "${list:-none}" "${extra[@]}"
+}
+
 # Access from outside: signing in is done on a phone or a computer, from a link of Tailscale. No key is copied to the box.
 remote() {
   local state
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box remote" >&2; exit 1; }
-  [[ " $APPS " == *" tailscale "* ]] || { echo "access from outside is not installed: add tailscale to the applications (install.sh --apps)" >&2; exit 1; }
+  [[ " $APPS " == *" tailscale "* ]] || { echo "access from outside is not installed: sudo box apps add tailscale" >&2; exit 1; }
   check_address
   state=$(compose exec -T tailscale tailscale status --json </dev/null 2>/dev/null) || { echo "Tailscale does not answer: see box logs tailscale" >&2; exit 1; }
   printf '%s' "$state" | compose run --rm --no-deps -T -e BOX_IP="$(env_of BOX_IP)" hearthold box-wire remote
@@ -145,10 +277,8 @@ iphone_calendars() {
   dir="/srv/pair/$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
   profile=$(compose run --rm --no-deps -T -e BOX_CALENDARS_URL="$URL_RADICALE" -e BOX_CALENDARS_USER="$CAL_USER" hearthold box-wire iphone-calendars \
     < "$BOX_DIR/secrets/radicale_family_password") || exit 1
-  compose exec -d caddy sh -c 'sleep 300; rm -rf -- "$1"' - "$dir"
-  trap 'compose exec -T caddy rm -rf -- "$dir" </dev/null 2>/dev/null || true' EXIT
-  trap 'exit 130' INT TERM HUP
-  printf '%s\n' "$profile" | compose exec -T caddy sh -c 'mkdir "$1" && cat > "$1/calendars.mobileconfig"' - "$dir" || exit 1
+  brief_at "$dir"
+  printf '%s\n' "$profile" | brief calendars.mobileconfig || exit 1
   printf '\n2. Calendars, on iPhone and iPad: scan this code with the camera, open the page in Safari and allow the download.\n'
   printf '   Then Settings → Profile downloaded → Install. « Not signed » is expected: the profile comes from your box.\n'
   if [ -f "$BOX_DIR/home/hearthold-box-root.crt" ]; then printf '   The certificate of step 1 must be installed AND trusted first, or the account is refused.\n'; fi
@@ -173,6 +303,60 @@ pair() {
   printf '\n2. Calendars, on Android: install DAVx5, then scan this code with the camera: address, user and password are filled in.\n'
   printf '   On iPhone and iPad: sudo box pair --iphone\n\n'
   printf 'davx5://%s:%s@%s/%s/' "$CAL_USER" "$pw" "${URL_RADICALE#https://}" "$CAL_USER" | qr
+}
+
+set_deposit() { # on | off
+  # As the owner of that folder: the container has no capability to write in the folder of another.
+  compose run --rm --no-deps -T --user "$(stat -c %u:%g "$BOX_DIR/hearthold/config")" -v "$BOX_DIR/hearthold:/out" \
+    -e BOX_CONFIG=/out/config/hearthold.json -e BOX_DEPOSIT="$1" hearthold box-wire deposit < /dev/null
+}
+restart_hearthold() { compose up -d --wait --no-deps --force-recreate hearthold; }
+
+# Papers added from a phone: a Paperless account that can only add, made the first time it is asked for. Everything is
+# looked at again each time: a backup older than it, or a workflow disabled by hand, would lose papers from sight.
+prepare_deposit() { # 1: also from the Internet
+  [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box devices add --deposit" >&2; exit 1; }
+  not_updating
+  if [ "$(env_of BOX_PUBLIC)" = 1 ] && [ "$1" != 1 ]; then
+    echo "this box is open to the Internet (--public): a phone could add papers from anywhere. If you want that: --deposit --from-internet" >&2; exit 1
+  fi
+  local out state new="$BOX_DIR/secrets/.deposit.tmp" kept="$BOX_DIR/secrets/paperless_deposit" on
+  out=$(compose exec -T paperless bash -c "$(cat "$BOX_DIR/lib/paperless-shell.sh")" < "$BOX_DIR/lib/paperless-deposit.py" 2>&1) || true
+  state=$(sed -n 's/^HEARTHOLD_BOX_DEPOSIT_WORKFLOW //p' <<< "$out")
+  case "$state" in
+    ok) ;;
+    off) echo "In Paperless, the workflow « Hearthold: papers added from a phone have no owner » is disabled or was changed: the papers added would not be seen by Hearthold. Enable it, or delete it and run this again (it is made anew)." >&2; exit 1 ;;
+    account) echo "Paperless already has an account « depot » that the box did not make: rename it, then run this again." >&2; exit 1 ;;
+    *) grep -v HEARTHOLD_BOX_TOKEN <<< "$out" | tail -20 >&2; echo "could not prepare the Paperless account that adds papers" >&2; exit 1 ;;
+  esac
+  install -m 600 /dev/null "$new"; sed -n 's/^HEARTHOLD_BOX_TOKEN //p' <<< "$out" | tr -d '\n' > "$new"
+  [ -s "$new" ] || { rm -f "$new"; echo "Paperless gave no token" >&2; exit 1; }
+  on=$(sed -n 's/^  *"deposit": \(true\|false\).*/\1/p' "$BOX_DIR/hearthold/config/hearthold.json" | head -1)
+  if [ "$on" = true ] && cmp -s "$new" "$kept"; then rm -f "$new"; return 0; fi
+  chown --reference="$BOX_DIR/secrets/paperless_chat_ro" "$new"; mv "$new" "$kept"
+  if ! { set_deposit on && restart_hearthold; }; then
+    set_deposit off || true; restart_hearthold || true
+    echo "Hearthold did not start with this setting: it was put back" >&2; exit 1
+  fi
+}
+
+# Phones on the household's screen (/home/ of Hearthold). Run in the container that serves it, on the same files.
+devices() {
+  local action=${1:-devices}; [ $# = 0 ] || shift
+  local cmd=(exec); if [ ! -t 0 ] || [ ! -t 1 ]; then cmd+=(-T); fi
+  cmd+=(hearthold node /app/src/cli.mjs home)
+  case "$action" in
+    devices|list) compose "${cmd[@]}" devices --config /config/hearthold.json "$@" ;;
+    remove) compose "${cmd[@]}" remove "${1:-}" --config /config/hearthold.json ;;
+    add)
+      check_address   # the code would lead to the old address
+      local a deposit=0 internet=0 args=()
+      for a in "$@"; do case "$a" in --deposit) deposit=1; args+=("$a") ;; --from-internet) internet=1 ;; *) args+=("$a") ;; esac; done
+      [ "$deposit" = 0 ] || prepare_deposit "$internet"
+      compose "${cmd[@]}" pair --config /config/hearthold.json "${args[@]}" || return
+      if [ -f "$BOX_DIR/home/hearthold-box-root.crt" ]; then printf 'The certificate of the box must be on the phone first: %s\n' "$URL_HOME" >&2; fi ;;
+    *) echo "box devices [add [--member ID | --household] [--deposit] | remove ID]" >&2; exit 2 ;;
+  esac
 }
 
 no_timer() { # nightly backup, automatic updates and alerts; the backups themselves stay where they are
@@ -208,7 +392,7 @@ uninstall() {
     rm -f /usr/local/bin/box; no_timer
     rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/tailscale" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || echo "kept $DATA_DIR: it holds other files"
-    rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
+    rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/src" "${BOX_DIR:?}/src.new" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
     rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/alerts.state" "$BOX_DIR/stopped"
     rmdir -- "$BOX_DIR" 2>/dev/null || echo "kept $BOX_DIR: it holds other files"
     echo "box and data deleted"
@@ -224,13 +408,17 @@ case "${1:-}" in
   up) not_updating; check_address; rm -f -- "$BOX_DIR/stopped"; compose up -d --wait ;;
   down) not_updating; warn_dns; compose down; touch "$BOX_DIR/stopped" ;;    # wanted: nothing to tell about
   logs) shift; compose logs --tail 100 "$@" ;;
-  secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
+  secrets) case "${2:-}" in show) secrets_show "${3:-}" ;; share) shift 2; secrets_share "$@" ;; *) usage >&2; exit 2 ;; esac ;;
+  report) report_share ;;
   pair) shift; pair "$@" ;;
+  devices) shift; devices "$@" ;;
   invite) shift; invite "$@" ;;
   check) BOX_COMMAND=check exec bash "$BOX_DIR/lib/alerts.sh" check ;;
   alerts) shift; exec bash "$BOX_DIR/lib/alerts.sh" "$@" ;;
   backup) shift; exec bash "$BOX_DIR/lib/backup.sh" "$@" ;;
   restore) shift; exec bash "$BOX_DIR/lib/backup.sh" restore "$@" ;;
+  apps) shift; apps "$@" ;;
+  setup) shift; setup "$@" ;;
   remote) remote ;;
   uninstall) shift; uninstall "$@" ;;
   ''|-h|--help|help) usage ;;

@@ -1,5 +1,7 @@
 # Règles de confidentialité
 
+[English version](confidentialite.en.md)
+
 Le fichier de règles (par exemple `config/privacy.fr.json`) décide de ce que l'IA peut voir. Il est lu au démarrage. `hearthold check --config …` l'affiche en clair et refuse une configuration invalide : un réglage inconnu ou une valeur hors bornes empêche le démarrage.
 
 ## Documents
@@ -101,7 +103,7 @@ Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes insc
 
 ## Ce que les règles ne font pas
 
-- Elles ne protègent pas ce qui n'est pas classé correctement. Une fiche de paie rangée en « Courrier » sera montrée comme un courrier. Le classement compte.
+- Elles ne protègent pas ce qui n'est pas classé correctement. Le filet des [papiers mal classés](#papiers-mal-classés) rattrape les erreurs les plus courantes, pas toutes. Le classement compte.
 - Le masquage repose sur des motifs : un numéro écrit de façon inhabituelle peut passer. C'est un filet, pas une garantie.
 - Ce qui est montré au modèle part chez votre fournisseur d'IA. Pour que rien ne sorte, utilisez un modèle local.
 

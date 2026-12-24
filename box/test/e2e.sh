@@ -28,6 +28,19 @@ curl -fsS "${CA[@]}" "https://$IP/" | grep -q 'Paperless' || fail "home page"
 curl -fsS "${CA[@]}" -o /dev/null "https://$IP/hearthold-box-root.crt" || fail "root certificate on the home page"
 ok "home page and certificate"
 
+if [ "$IMAGE" != release ]; then  # the image pinned until the next release does not do it yet
+  # The extension for Claude Desktop, as downloaded: its bridge reaches this box with the box's certificate and the token.
+  EXT=$(mktemp -d); curl -fsS "${CA[@]}" -o "$EXT/h.mcpb" "https://$IP/hearthold.mcpb" || fail "Claude Desktop extension on the home page"
+  python3 -m zipfile -e "$EXT/h.mcpb" "$EXT/x"
+  grep -rqF -- "$(cat "$BOX/secrets/hearthold_token")" "$EXT/x" && fail "the Claude Desktop extension holds the token"
+  chmod -R a+rX "$EXT"
+  printf '%s' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | docker run --rm -i --network host -v "$EXT/x:/x:ro" --entrypoint node \
+    -e HEARTHOLD_TOKEN="$(cat "$BOX/secrets/hearthold_token")" "$IMAGE" /x/server/index.js \
+    | grep -q search_documents || fail "Claude Desktop extension: no answer from the box"
+  rm -rf -- "$EXT"
+  ok "Claude Desktop extension: reaches the box, without the token inside"
+fi
+
 # Paperless: the read-only account reads, and cannot write.
 RO=$(cat "$BOX/secrets/paperless_chat_ro")
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "Authorization: Token $RO" "https://$IP:8443/api/documents/")
@@ -228,6 +241,100 @@ grep -qF -- "$(basename "$(dirname "$P")")" "$OUT" && fail "box pair --iphone pr
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "$PURL"); [ "$code" = 404 ] || fail "the profile is still offered afterwards ($code)"
 [ -z "$(find "$BOX" "$DATA_DIR" -name "*.mobileconfig")" ] || fail "the profile was written on the disk"
 ok "box pair --iphone: calendar profile offered for the time of the command only"
+# The passwords on a page of the box, for the time of the command: from the home network, never on the disk nor in the terminal.
+mkfifo "$OUT.in"; box secrets share budget photos <"$OUT.in" >"$OUT" 2>&1 & SHARE=$!
+exec 9>"$OUT.in"   # held open: the page stays until Enter
+for _ in $(seq 40); do grep -q 'Enter to close' "$OUT" && break; sleep 1; done   # and must still be there by then
+P=""; for _ in $(seq 20); do P=$(docker exec "$CADDY" find /srv/pair -name index.html -size +0 | head -n 1); [ -n "$P" ] && break; sleep 1; done
+[ -n "$P" ] || { cat "$OUT"; fail "box secrets share makes no page"; }
+code=$(basename "$(dirname "$P")")
+curl -fsS "${CA[@]}" -D "$OUT.h" -o "$OUT.p" "https://$IP/pair/$code/" || fail "the page of the passwords is not served"
+grep -qF -- "$(cat "$BOX/secrets/actual_password")" "$OUT.p" || fail "the page of the passwords does not hold them"
+grep -qF -- "$(cat "$BOX/secrets/paperless_admin_password")" "$OUT.p" && fail "a password that was not asked for is on the page"
+grep -qi '^cache-control: no-store' "$OUT.h" || fail "the page of the passwords can be kept by the browser"
+echo >&9; exec 9>&-; rm -f "$OUT.in"
+wait "$SHARE" || fail "box secrets share"
+grep -qF "/pair/$code/" "$OUT" || fail "box secrets share does not give the address"
+grep -qF -- "$(cat "$BOX/secrets/actual_password")" "$OUT" && fail "box secrets share prints a password"
+[ "$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "https://$IP/pair/$code/")" = 404 ] || fail "the page of the passwords outlives the command"
+grep -rqF "$code" "$BOX" 2>/dev/null && fail "the page of the passwords was written on the disk"
+rm -f "$OUT.h" "$OUT.p"
+ok "box secrets share: the passwords asked for, on a page in memory, for the time of the command"
+
+# What to join to a request for help: useful, and nothing of this household in it.
+rep=$(box report </dev/null) || fail "box report"
+printf '%s\n' "$rep"
+grep -Eq '^hearthold +running +healthy ' <<< "$rep" || fail "box report does not show the applications"
+grep -Eq '^paperless-db +running +healthy +0 +0 +no +17 +[0-9]' <<< "$rep" || fail "box report does not show a version, or the errors in the logs"
+for w in "$IP" e2e-facture Rendez-vous famille "$DATA_DIR" "$ADMIN" "$TOKEN" "$RO" "$CALPW"; do
+  if grep -qiF -- "$w" <<< "$rep"; then fail "box report holds something private (word of ${#w} letters)"; fi
+done
+ok "box report: the state of the box, nothing of the household"
+mkfifo "$OUT.in"; box report --share <"$OUT.in" >"$OUT" 2>&1 & SHARE=$!
+exec 9>"$OUT.in"   # held open: the page stays until Enter
+for _ in $(seq 90); do grep -q 'Enter to close' "$OUT" && break; kill -0 "$SHARE" 2>/dev/null || break; sleep 1; done
+P=""; for _ in 1 2 3; do P=$(docker exec "$CADDY" find /srv/pair -name index.html -size +0 | head -n 1); [ -n "$P" ] && break; sleep 1; done
+[ -n "$P" ] || { cat "$OUT"; fail "box report --share makes no page"; }
+curl -fsS "${CA[@]}" "https://$IP/pair/$(basename "$(dirname "$P")")/" | grep -Eq '^hearthold +running +healthy ' || fail "the page of the report does not hold it"
+echo >&9; exec 9>&-; rm -f "$OUT.in"
+wait "$SHARE" || fail "box report --share"
+ok "box report --share: the report on a page, to copy it"
+
+# The household's screen: a phone is connected with a one-time code, then cut off.
+HOME_URL="https://$IP:8444/home"; JAR=$(mktemp); OUT=$(mktemp)
+json_post() { curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -H "Origin: https://$IP:8444" -H 'Content-Type: application/json' -d "$2" "$HOME_URL/$1"; }
+home_code() { curl -s "${CA[@]}" -o "$OUT.home" -w '%{http_code}' -b "$JAR" "$HOME_URL/data"; }
+curl -fsS "${CA[@]}" "$HOME_URL/" | grep -q 'app.mjs' || fail "the household's screen is not served"
+[ "$(home_code)" = 401 ] || fail "the household's screen shows its data to anyone"
+CODE=$(box devices add --json 2>/dev/null </dev/null | sed -n 's/.*"code":"\([^"]*\)".*/\1/p'); [ -n "$CODE" ] || fail "box devices add gives no code"
+[ "$(json_post pair "{\"code\":\"$CODE\"}")" = 200 ] || fail "the code of a phone is refused"
+[ "$(json_post pair "{\"code\":\"$CODE\"}")" = 401 ] || fail "the code of a phone works twice"
+[ "$(home_code)" = 200 ] || fail "a connected phone sees nothing"
+grep -q '"events":\[' "$OUT.home" || fail "the household's screen has no appointments: $(cut -c1-300 "$OUT.home")"
+grep -q '"deadlines":\[' "$OUT.home" || fail "the household's screen has no deadlines: $(cut -c1-300 "$OUT.home")"
+DEV=$(box devices </dev/null | awk 'NR == 1 {print $1}'); box devices remove "$DEV" </dev/null >/dev/null || fail "box devices remove"
+[ "$(home_code)" = 401 ] || fail "a phone removed still sees the data"
+ok "box devices: a phone connected once, then cut off"
+
+# Papers added from a phone: seen by Hearthold's account, never readable with the token that adds them.
+paperless_py() { docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" exec -T paperless bash -c "$(cat "$BOX/lib/paperless-shell.sh")"; }
+deposit_code() { box devices add --deposit --json 2>"$OUT.err" </dev/null | sed -n 's/.*"code":"\([^"]*\)".*/\1/p' || true; }
+[ ! -s "$BOX/secrets/paperless_deposit" ] || fail "an account that writes in Paperless exists before anyone asked"
+CODE=$(deposit_code); [ -n "$CODE" ] || fail "box devices add --deposit: $(cat "$OUT.err")"
+[ "$(json_post pair "{\"code\":\"$CODE\"}")" = 200 ] || fail "the code of a phone that adds papers is refused"
+docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" exec -T hearthold node -e '
+  const text = "BT /F1 24 Tf 60 700 Td (Facture e2e depot 34,00 EUR) Tj ET";
+  const o = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  let s = "%PDF-1.4\n"; const at = o.map((b, i) => { const n = s.length; s += `${i + 1} 0 obj\n${b}\nendobj\n`; return n; }), x = s.length;
+  process.stdout.write(`${s}xref\n0 6\n0000000000 65535 f \n${at.map((n) => String(n).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);' > "$OUT.pdf" </dev/null
+curl -s "${CA[@]}" -o "$OUT.home" -b "$JAR" -H "Origin: https://$IP:8444" -H 'Content-Type: application/octet-stream' -H 'X-File-Name: e2e-depot.pdf' --data-binary "@$OUT.pdf" "$HOME_URL/deposit"
+TASK=$(sed -n 's/.*"task":"\([^"]*\)".*/\1/p' "$OUT.home"); [ -n "$TASK" ] || fail "a phone cannot add a paper: $(cat "$OUT.home")"
+for _ in $(seq 1 90); do
+  state=$(curl -s "${CA[@]}" -b "$JAR" "$HOME_URL/deposit?task=$TASK"); case "$state" in *pending*) sleep 2 ;; *) break ;; esac
+done
+[ "$state" = '{"state":"added"}' ] || fail "a paper added from a phone: $state"
+count() { curl -s "${CA[@]}" -H "Authorization: Token $1" "https://$IP:8443/api/documents/?title__icontains=$2"; }
+count "$RO" e2e-depot | grep -q '"count":1' || fail "Hearthold's account does not see a paper added from a phone"
+DEP=$(cat "$BOX/secrets/paperless_deposit"); ID=$(count "$RO" e2e-depot | sed -n 's/.*"results":\[{"id":\([0-9]*\).*/\1/p'); [ -n "$ID" ] || fail "no number for the paper added from a phone"
+for p in "" "$ID/" "$ID/download/" "$ID/preview/" "$ID/thumb/" "$ID/metadata/"; do
+  code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "Authorization: Token $DEP" "https://$IP:8443/api/documents/$p")
+  [ "$code" = 403 ] || fail "the token that adds papers reads documents/$p ($code)"
+done
+owner=$(printf 'from documents.models import Document\nprint("OWNER", Document.objects.get(title="e2e-facture").owner)\n' | paperless_py 2>/dev/null | sed -n 's/^OWNER //p')
+[ "$owner" = admin ] || fail "the paper of another account lost its owner ($owner)"
+[ -n "$(deposit_code)" ] || fail "box devices add --deposit a second time: $(cat "$OUT.err")"
+flows=$(printf 'from documents.models import Workflow\nw = Workflow.objects.filter(name__contains="added from a phone")\nprint("FLOWS", w.count())\nw.update(enabled=False)\n' | paperless_py 2>/dev/null | sed -n 's/^FLOWS //p')
+[ "$flows" = 1 ] || fail "workflows for the papers added from a phone: $flows"
+[ -z "$(deposit_code)" ] || fail "a disabled workflow is not noticed"
+grep -q 'disabled or was changed' "$OUT.err" || fail "a disabled workflow is not explained: $(cat "$OUT.err")"
+printf 'from documents.models import Workflow\nfrom django.contrib.auth.models import User\nWorkflow.objects.filter(name__contains="added from a phone").delete()\nUser.objects.filter(username="depot").delete()\n' | paperless_py >/dev/null 2>&1
+[ -n "$(deposit_code)" ] || fail "not repaired after a restoration without the account: $(cat "$OUT.err")"
+[ "$DEP" != "$(cat "$BOX/secrets/paperless_deposit")" ] || fail "the token of the deleted account was kept"
+box devices </dev/null | awk '{print $1}' | while read -r d; do box devices remove "$d" </dev/null >/dev/null || true; done
+rm -f "$JAR" "$OUT.home" "$OUT.pdf" "$OUT.err"
+ok "papers added from a phone: seen by Hearthold, unreadable with the token that adds them, one workflow, a disabled one noticed"
 
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
@@ -396,7 +503,11 @@ TSC=$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --fil
 docker exec "$TSC" wget -q --no-check-certificate -T 10 -O /dev/null "https://$IP/" || fail "Tailscale does not reach the box by its address"
 docker exec "$TSC" wget -q -T 5 -O /dev/null http://paperless:8000/ 2>/dev/null && fail "Tailscale reaches Paperless without going through Caddy"
 ok "access from outside: sign-in link, reaches the box through Caddy only"
-"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps actual >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
+# By the command of the box, with the installer it kept: the folder it was installed from is not needed.
+box apps add nonsense >/dev/null 2>&1 && fail "box apps accepts an unknown application"
+box apps remove wallos radicale adguard tailscale "${IMG_FLAG[@]}" >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
+grep -qxF COMPOSE_PROFILES=paperless,actual "$BOX/.env" || fail "box apps remove: $(grep COMPOSE_PROFILES "$BOX/.env")"
+[ "$(box apps | awk '$2 == "installed" {print $1}' | xargs)" = "paperless actual" ] || fail "box apps: $(box apps)"
 grep -q 'AdGuard is taken out' "$OUT" || fail "no warning when AdGuard is taken out"
 [ -z "$(ss -Hlnu "src $IP and sport = :53")" ] || fail "port 53 still open without AdGuard"
 ok "AdGuard: resolves, blocks advertising, protected by a password; a warning when it is taken out"

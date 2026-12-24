@@ -30,7 +30,7 @@ export function classifyType(name) {
 }
 
 const DEADLINE = /(echeance|deadline|due|expir|limite|renouvel|renewal)/;
-const DOCS_PERMISSIONS = `${HOMEPAGE}/blob/main/docs/installation.md#jeton-paperless`;
+const DOCS_PERMISSIONS = `${HOMEPAGE}/blob/main/docs/installation.en.md#paperless-token`;
 
 /** What Paperless tells about itself and about the token. Never calls /documents/. */
 /**

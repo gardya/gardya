@@ -10,6 +10,8 @@ des pubs (`adguard`) et l'accès depuis l'extérieur (`tailscale`) ne sont insta
 
 ## Ce qu'il faut
 
+Vous partez d'un vieux PC, ou n'avez jamais utilisé Linux ? Commencez par [Avant de commencer](avant-de-commencer.md).
+
 - Debian 12 ou plus récent, ou Ubuntu 22.04 ou plus récent, en amd64 ou arm64 ;
 - 3 Go de mémoire (2 Go au minimum, mais ce sera lent) et 20 Go libres pour les données ;
 - **avec les photos (Immich) : 8 Go de mémoire** (6 Go au minimum), un processeur d'après 2012 environ (x86-64-v2, ou
@@ -17,16 +19,21 @@ des pubs (`adguard`) et l'accès depuis l'extérieur (`tailscale`) ne sont insta
   laissé de côté si la machine n'a pas 8 Go, et l'installation le dit ;
 - les ports 80 et 443 libres sur l'adresse de la machine, et sans domaine ceux des applications choisies (8443 à 8450, voir
   « Adresses »), plus le port 53 pour AdGuard ;
-- une adresse qui ne change pas : dans l'interface de votre box internet, réservez l'adresse de la machine (« bail fixe »,
-  « bail statique » ou « réservation DHCP ») **avant** d'installer. Les applications ne répondent qu'à cette adresse ;
+- une adresse qui ne change pas, car les applications ne répondent qu'à elle. L'installation affiche à la fin l'adresse et le nom
+  de la machine : réservez-la alors dans l'interface de votre box internet (« bail fixe », « bail statique » ou « réservation DHCP ») ;
+- le temps du premier téléchargement : 2,3 Go, ou 3,5 Go avec les photos, soit environ 10 minutes avec la fibre et jusqu'à une heure
+  avec une connexion lente ;
 - Docker : s'il manque, l'installation propose de l'installer depuis le dépôt officiel de Docker.
 
 ## Installer
 
 ```sh
-git clone https://github.com/hearthold-app/hearthold.git
-sudo hearthold/box/install.sh
+curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh
+sudo bash get.sh
 ```
+
+Ce petit script installe la **dernière version publiée**. Un `git clone` du dépôt donnerait le travail en cours, pas encore
+essayé : à réserver au développement.
 
 L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
 
@@ -53,12 +60,12 @@ crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers 
 elle-même, au format Linux** (ext4, btrfs, xfs) : sur un partage réseau (NAS) ou un disque Windows (NTFS, exFAT), les bases de
 données s'abîmeraient, et l'installation refuse. Un NAS ou un disque USB convient très bien pour `box backup`.
 
-Relancer `install.sh` ne casse rien : les secrets, les données et la configuration de Hearthold déjà présents sont gardés.
+`sudo box setup` relance l'installation, sans rien casser : les secrets, les données et la configuration de Hearthold déjà présents sont gardés.
 Les réglages aussi (dossier de données, domaine, langue, applications, `--public`) : redonnez seulement l'option à changer.
 `--local` annule `--public` et `--domain none` retire le domaine. Pour changer de dossier de données, déplacez-le d'abord :
 l'installation refuse de repartir sur un dossier vide.
-`--apps` remplace la liste : pour ajouter une application, redonnez aussi celles que vous gardez
-(`--apps radicale,actual,wallos,immich`). Une application absente de la liste est arrêtée, mais ses données restent.
+`box apps` montre les applications installées ; `sudo box apps add immich` en ajoute une, `sudo box apps remove wallos` en arrête
+une (ses données restent).
 Le compte du foyer (`famille` ou `family`) garde son nom si vous changez de langue.
 
 ## Adresses
@@ -69,7 +76,7 @@ Sans domaine, tout passe par l'adresse de la machine sur le réseau local :
 |---|---|
 | Page d'accueil (liens vers tout) | `https://<adresse>` |
 | Paperless | `https://<adresse>:8443` |
-| Hearthold (MCP, pour l'assistant IA) | `https://<adresse>:8444/mcp` |
+| Hearthold (MCP, pour l'assistant IA : [le brancher](clients.md)) | `https://<adresse>:8444/mcp` |
 | Agendas (Radicale) | `https://<adresse>:8445` |
 | Budget (Actual) | `https://<adresse>:8446` |
 | Abonnements (Wallos) | `https://<adresse>:8447` |
@@ -93,18 +100,27 @@ Ces noms doivent pointer vers la box, et le port 80 doit être joignable depuis 
 certificats** (et à rediriger vers HTTPS). Les applications restent limitées au réseau local, sauf avec `--public`.
 N'ouvrez pas le port 443 si vous n'avez pas choisi `--public` : il ne servirait à rien.
 
+Une box déjà installée peut passer à un domaine : `sudo box setup --domain maison.example.org`. Les données, les comptes, les
+mots de passe et les liens donnés par l'assistant suivent. Restent à changer, sur chaque appareil, les adresses déjà
+enregistrées (applications, agendas : `box pair` redonne les QR codes) et celle de Hearthold dans votre assistant IA. Le
+certificat de la box installé sur les téléphones ne sert plus, mais gardez-le si vous pensez revenir en arrière
+(`--domain none`) : c'est le même qui resservira.
+
 ## Au quotidien
 
 ```sh
 box status                    # état, adresse et version de chaque application
-box secrets show paperless    # identifiant et mot de passe de l'administrateur (celui de départ : le changer dans Paperless est possible, la réinstallation n'y touche pas)
-box secrets show hearthold    # jeton à donner à l'assistant IA
-box secrets show agenda       # compte et mot de passe des agendas (DAVx5 sur Android, Réglages → Calendrier → Comptes sur iPhone)
-box secrets show budget       # mot de passe du serveur Actual
-box secrets show subscriptions  # compte et mot de passe de Wallos
-box secrets show photos       # adresse e-mail et mot de passe d'Immich
-box secrets show dns          # compte et mot de passe d'AdGuard
+sudo box secrets show paperless    # identifiant et mot de passe de l'administrateur (celui de départ : le changer dans Paperless est possible, la réinstallation n'y touche pas)
+sudo box secrets show hearthold    # jeton à donner à l'assistant IA (docs/clients.md)
+sudo box secrets show agenda       # compte et mot de passe des agendas (DAVx5 sur Android, Réglages → Calendrier → Comptes sur iPhone)
+sudo box secrets show budget       # mot de passe du serveur Actual
+sudo box secrets show subscriptions  # compte et mot de passe de Wallos
+sudo box secrets show photos       # adresse e-mail et mot de passe d'Immich
+sudo box secrets show dns          # compte et mot de passe d'AdGuard
+box apps                      # applications installées (sudo box apps add immich, sudo box apps remove wallos)
+sudo box setup                # relancer l'installation : réparer, ou changer un réglage (--domain, --local…)
 sudo box remote               # accès depuis l'extérieur : connexion, puis ce qu'il reste à faire
+sudo box secrets share        # les mots de passe sur une page de la box, 5 minutes : à copier sur un téléphone ou un ordinateur
 box pair                      # QR codes pour régler un téléphone (sudo box pair --iphone pour un iPhone)
 sudo box invite lea@example.org  # laisser une personne ouvrir son compte dans Vaultwarden
 box logs paperless            # journaux
@@ -119,6 +135,25 @@ sudo box uninstall --purge    # supprimer aussi les papiers, réglages et secret
 
 `--purge` n'efface que ce que la box a créé (les dossiers `paperless`, `caddy` et `hearthold` du dossier de données,
 marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). Elle refuse un dossier sans ce marqueur.
+
+### Demander de l'aide
+
+`sudo box report` prépare un texte à joindre à une demande d'aide : versions, mémoire, disque, état des applications et **nombre**
+d'erreurs dans leurs journaux. Il ne contient ni nom, ni adresse, ni domaine, ni mot de passe, ni titre de papier, ni ligne de
+journal. Il s'affiche d'abord, puis s'enregistre si vous le voulez ; rien n'est envoyé. `sudo box report --share`
+le met sur une page de la box, pendant 5 minutes, avec un bouton pour le copier. Si l'installation échoue, `get.sh` affiche ce
+rapport tout seul. Pour essayer la box et donner votre avis : [tester-la-box.md](tester-la-box.md).
+### La semaine sur le téléphone
+
+`box devices add` affiche un QR code : le téléphone qui le scanne voit les rendez-vous des 7 jours et les échéances des 30 jours, sans
+IA et sans pouvoir rien modifier ([docs/accueil.md](accueil.md)). Installez d'abord le certificat de la box. `box devices` liste les
+téléphones reliés, `box devices remove ID` en coupe un. Ces accès ne sont pas sauvegardés : après `box restore`, reliez les téléphones de nouveau.
+
+`sudo box devices add --deposit` relie un téléphone qui peut aussi **ajouter des papiers** dans Paperless (photo, fichier, « Partager » d'Android).
+La première fois, la box crée dans Paperless le compte `depot`, qui peut seulement ajouter, et un workflow qui retire ce compte des papiers
+ajoutés, sinon Hearthold ne les verrait pas. Un papier sans propriétaire est visible de tous les comptes Paperless qui ont le droit de voir les
+documents, jusqu'à ce que vous lui en donniez un. L'IA reste en lecture seule. Avec `--public`, la box refuse, sauf si vous ajoutez
+`--from-internet` ; ouvrir la box à Internet plus tard éteint l'ajout de papiers.
 
 ## Mettre à jour
 
@@ -207,23 +242,23 @@ signale et propose deux solutions :
 
 - **rendre l'ancienne adresse à la machine** (bail fixe sur la box internet), puis `sudo box up` : rien à changer sur vos
   appareils ;
-- **passer la box à la nouvelle adresse** : relancez `sudo ./install.sh`, sans option. Les données, les réglages,
+- **passer la box à la nouvelle adresse** : lancez `sudo box setup`. Les données, les réglages,
   les mots de passe et le certificat racine sont gardés ; il reste à corriger l'adresse sur vos appareils, ou les noms de votre domaine.
 
 ## Premiers pas
 
-- **Téléphones** : `box pair` affiche deux QR codes à scanner avec l'appareil photo, téléphone sur le Wi-Fi de la maison. Le
+- **Téléphones** : pas à pas, application par application, dans [docs/telephones.md](telephones.md). `box pair` affiche deux QR codes à scanner avec l'appareil photo, téléphone sur le Wi-Fi de la maison. Le
   premier ouvre la page d'accueil (certificat à installer, liens vers tout). Le second, pour Android, ouvre DAVx5 avec
   l'adresse, le compte et le mot de passe des agendas déjà remplis : il contient ce mot de passe, ne le montrez qu'au foyer.
   Sur iPhone et iPad, `sudo box pair --iphone` propose à la place un profil à installer (Réglages → Profil téléchargé) :
   installez **et approuvez** d'abord le certificat de la page d'accueil. Le profil est gardé en mémoire 5 minutes au plus, jamais sur le disque.
   Si l'adresse de la box change, supprimez l'ancien profil de l'iPhone avant d'installer le nouveau.
 - **Agendas** : sans QR code, sur Android, DAVx5 → « Connexion avec une URL et un nom d'utilisateur » ; sur iPhone, Réglages →
-  Calendrier → Comptes → Autre → Compte CalDAV. Adresse, compte et mot de passe : `box secrets show agenda`. Hearthold
+  Calendrier → Comptes → Autre → Compte CalDAV. Adresse, compte et mot de passe : `sudo box secrets show agenda`. Hearthold
   lit tous les agendas du foyer et n'y écrit jamais.
 - **Budget** : ouvrez Actual, entrez le mot de passe du serveur, créez un budget (ou importez-en un). Hearthold le trouve
   tout seul ; jusque-là, il répond que la source n'est pas disponible. Un budget chiffré de bout en bout n'est pas lu.
-- **Abonnements** : ouvrez Wallos avec le compte du foyer (`box secrets show subscriptions`). L'adresse e-mail du compte est
+- **Abonnements** : ouvrez Wallos avec le compte du foyer (`sudo box secrets show subscriptions`). L'adresse e-mail du compte est
   factice : remplacez-la dans votre profil si vous voulez des rappels par e-mail. Si Wallos avait déjà un compte, la box
   n'y touche pas.
 - **Mots de passe** : `sudo box invite ADRESSE` pour chaque personne, qui ouvre ensuite son compte à l'adresse affichée. Rien
@@ -232,7 +267,7 @@ signale et propose deux solutions :
   lieu sûr. Ensuite, application ou extension Bitwarden, « auto-hébergé », avec l'adresse des mots de passe. Hearthold et
   l'assistant IA n'y ont jamais accès.
 - **Photos** : installez l'application Immich sur les téléphones, avec l'adresse des photos, puis l'adresse e-mail et le mot
-  de passe de `box secrets show photos` (l'adresse est factice, elle sert seulement d'identifiant). Ce compte administre
+  de passe de `sudo box secrets show photos` (l'adresse est factice, elle sert seulement d'identifiant). Ce compte administre
   Immich : créez-y un compte par personne. Hearthold cherche seulement dans les photos du compte du foyer. La première
   recherche prend une minute ou plus : Immich télécharge ses modèles (environ 2 Go, depuis `huggingface.co` et `hf.co`), qui
   tournent ensuite chez vous. Si elle ne finit jamais, un filtre DNS (Pi-hole, AdGuard Home…) bloque sans doute
@@ -240,8 +275,7 @@ signale et propose deux solutions :
 
 ## Bloquer les pubs (AdGuard Home)
 
-À demander à l'installation, avec la liste complète des applications voulues :
-`sudo ./install.sh --apps radicale,actual,wallos,vaultwarden,immich,adguard` (retirez celles dont vous ne voulez pas).
+Il s'ajoute sur demande : `sudo box apps add adguard`.
 
 **Rien ne change chez vous tant que votre box internet ne donne pas l'adresse de la machine comme serveur DNS** (réglages
 DHCP). À savoir avant de le faire : **si la machine s'arrête, plus personne n'a Internet** à la maison, y compris pendant une
@@ -263,7 +297,7 @@ n'y revient pas. Hearthold et l'assistant IA n'ont pas accès à cet historique.
 Sans ouvrir de port sur votre box internet, et sans nom de domaine. Les téléphones gardent les **mêmes adresses** qu'à la
 maison : rien à régler deux fois.
 
-1. Ajoutez `tailscale` aux applications : `sudo ./install.sh --apps …,tailscale` (avec la liste complète de celles voulues).
+1. `sudo box apps add tailscale`.
 2. `sudo box remote` affiche un QR code : connectez-vous à Tailscale, ou créez un compte (une offre gratuite existe).
 3. Relancez `sudo box remote` : il dit quoi cocher sur le site de Tailscale pour ouvrir le chemin vers la box.
 4. Sur chaque téléphone, installez l'application Tailscale avec le même compte.
@@ -274,13 +308,12 @@ Si la box change d'adresse, relancez `sudo box remote` : la nouvelle est à acce
 ou change ses conditions, vous perdez l'accès depuis l'extérieur ; à la maison, la box continue sans elle. Les échanges sont chiffrés de bout en bout, elle ne voit pas vos papiers,
 mais elle connaît vos appareils et leurs adresses internet. **Qui entre dans ce compte atteint votre box** : protégez-le par
 une double authentification. Les mots de passe des applications restent demandés. Toute la machine est atteignable à cette
-adresse, SSH compris, mais pas les autres appareils de la maison. Pour arrêter : relancez l'installation sans `tailscale`, puis
+adresse, SSH compris, mais pas les autres appareils de la maison. Pour arrêter : `sudo box apps remove tailscale`, puis
 retirez « hearthold-box » sur le site. Cette connexion n'est pas dans la sauvegarde : après une restauration sur une autre
 machine, relancez `sudo box remote`.
 
 ## Ce qui manque encore
 
-- Les mises à jour ne se lancent pas toutes seules : `sudo box update`, quand vous le voulez.
 - Pas de connexion unique pour l'instant.
 
 ## Fiche pour un baby-sitter ou un invité

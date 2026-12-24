@@ -10,6 +10,8 @@ only if you ask for it, see "Block ads".
 
 ## What you need
 
+Starting from an old PC, or never used Linux? Begin with [Before you start](avant-de-commencer.en.md).
+
 - Debian 12 or later, or Ubuntu 22.04 or later, on amd64 or arm64;
 - 3 GB of memory (2 GB at the very least, but it will be slow) and 20 GB free for the data;
 - **with photos (Immich): 8 GB of memory** (6 GB at the very least), a processor from about 2012 or later (x86-64-v2, or
@@ -17,16 +19,20 @@ only if you ask for it, see "Block ads".
   if the machine does not have 8 GB, and the installer says so;
 - ports 80 and 443 free on the address of the machine and, without a domain, those of the chosen applications (8443 to 8450,
   see "Addresses"), plus port 53 for AdGuard;
-- an address that does not change: in the settings of your router, reserve the address of the machine ("static lease" or
-  "DHCP reservation") **before** installing. The applications answer on that address only;
+- an address that does not change, because the applications answer on that one only. The installer shows the address and the name
+  of the machine at the end: reserve it then in the settings of your router ("static lease" or "DHCP reservation");
+- time for the first download: 2.3 GB, or 3.5 GB with the photos: about 10 minutes with fibre, up to an hour with a slow line;
 - Docker: if it is missing, the installer offers to install it from Docker's official repository.
 
 ## Install
 
 ```sh
-git clone https://github.com/hearthold-app/hearthold.git
-sudo hearthold/box/install.sh
+curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh
+sudo bash get.sh
 ```
+
+This small script installs the **latest published version**. A `git clone` of the repository would give the work in progress,
+not tested yet: for development only.
 
 The installer checks the machine before touching anything, then:
 
@@ -52,12 +58,12 @@ creates a `hearthold-box` subfolder in it and never mixes its files with yours. 
 itself, in a Linux format** (ext4, btrfs, xfs): on a network share (NAS) or a Windows disk (NTFS, exFAT), the databases would be
 damaged, and the installer refuses. A NAS or a USB disk is fine for `box backup`.
 
-Running `install.sh` again breaks nothing: the secrets, the data and the configuration of Hearthold already there are kept.
+`sudo box setup` runs the installation again, and breaks nothing: the secrets, the data and the configuration of Hearthold already there are kept.
 So are the settings (data folder, domain, language, applications, `--public`): give only the option you want to change.
 `--local` cancels `--public`, and `--domain none` removes the domain. To change the data folder, move it first: the installer
 refuses to start again on an empty folder.
-`--apps` replaces the list: to add an application, name the ones you keep as well (`--apps radicale,actual,wallos,immich`).
-An application left out of the list is stopped, but its data stays.
+`box apps` shows the applications installed; `sudo box apps add immich` adds one, `sudo box apps remove wallos` stops one (its data
+stays).
 The household account (`family` or `famille`) keeps its name if you change the language.
 
 ## Addresses
@@ -68,7 +74,7 @@ Without a domain, everything goes through the address of the machine on the loca
 |---|---|
 | Home page (links to everything) | `https://<address>` |
 | Paperless | `https://<address>:8443` |
-| Hearthold (MCP, for the AI assistant) | `https://<address>:8444/mcp` |
+| Hearthold (MCP, for the AI assistant: [connect it](clients.en.md)) | `https://<address>:8444/mcp` |
 | Calendars (Radicale) | `https://<address>:8445` |
 | Budget (Actual) | `https://<address>:8446` |
 | Subscriptions (Wallos) | `https://<address>:8447` |
@@ -95,14 +101,17 @@ Do not open port 443 if you did not choose `--public`: it would be useless.
 
 ```sh
 box status                    # state, address and version of each application
-box secrets show paperless    # user name and password of the administrator (the first one: you can change it in Paperless, a new installation leaves it alone)
-box secrets show hearthold    # token to give to the AI assistant
-box secrets show agenda       # account and password of the calendars (DAVx5 on Android, Settings → Calendar → Accounts on iPhone)
-box secrets show budget       # password of the Actual server
-box secrets show subscriptions  # account and password of Wallos
-box secrets show photos       # e-mail address and password of Immich
-box secrets show dns          # account and password of AdGuard
+sudo box secrets show paperless    # user name and password of the administrator (the first one: you can change it in Paperless, a new installation leaves it alone)
+sudo box secrets show hearthold    # token to give to the AI assistant
+sudo box secrets show agenda       # account and password of the calendars (DAVx5 on Android, Settings → Calendar → Accounts on iPhone)
+sudo box secrets show budget       # password of the Actual server
+sudo box secrets show subscriptions  # account and password of Wallos
+sudo box secrets show photos       # e-mail address and password of Immich
+sudo box secrets show dns          # account and password of AdGuard
+sudo box secrets share        # the passwords on a page of the box, for 5 minutes: to copy them to a phone or a computer
 box pair                      # QR codes to set up a phone (sudo box pair --iphone for an iPhone)
+box apps                      # applications installed (sudo box apps add immich, sudo box apps remove wallos)
+sudo box setup                # run the installation again: repair, or change a setting (--domain, --local…)
 sudo box remote               # access from outside: connect, then what is left to do
 sudo box invite lea@example.org  # let someone open their account in Vaultwarden
 box logs paperless            # logs
@@ -117,6 +126,26 @@ sudo box uninstall --purge    # also delete the papers, settings and secrets of 
 
 `--purge` deletes only what the box created: its own folders in the data folder, which is marked by a `.hearthold-box` file, and
 `/opt/hearthold-box`. It refuses a folder without that mark.
+
+### The week on your phone
+
+`box devices add` shows a QR code: the phone that scans it sees the appointments of the next 7 days and the deadlines of the next 30 days,
+without AI and without being able to change anything ([home screen](accueil.en.md)). Install the certificate of the box first.
+`box devices` lists the connected phones, `box devices remove ID` cuts one off. These connections are not backed up: after
+`box restore`, connect the phones again.
+
+`sudo box devices add --deposit` connects a phone that can also **add papers** to Paperless (photo, file, « Share » on Android).
+The first time, the box makes the Paperless account `depot`, which can only add, and a workflow that takes that account off the papers added:
+otherwise Hearthold would not see them. A paper without an owner is visible to every Paperless account allowed to view documents, until you
+give it one. The AI stays read-only. With `--public` the box refuses, unless you add `--from-internet`; opening the box to the Internet later
+turns this off.
+
+### Ask for help
+
+`sudo box report` prepares a text to join to a request for help: versions, memory, disk, state of the applications and the **number** of
+errors in their logs. It holds no name, address, domain, password, paper title or line of a log. It is shown first, then saved if you
+say so; nothing is sent. `sudo box report --share` puts it on a page of the box, for 5 minutes, with a button to copy it. If the installation
+fails, `get.sh` shows this report by itself. To try the box and tell us what you think: [testing the box](tester-la-box.en.md).
 
 ## Update
 
@@ -204,23 +233,23 @@ Without a reserved address, the router may give the machine another one: nothing
 and offers two solutions:
 
 - **give the machine its former address back** (reservation on the router), then `sudo box up`: nothing to change on your devices;
-- **move the box to the new address**: run `sudo ./install.sh` again, without options. Data, settings, passwords and root
+- **move the box to the new address**: run `sudo box setup`. Data, settings, passwords and root
   certificate are kept; what remains is to correct the address on your devices, or the names of your domain.
 
 ## First steps
 
-- **Phones**: `box pair` displays two QR codes to scan with the camera, with the phone on the home Wi-Fi. The first one opens the
+- **Phones**: step by step, app by app, in [setting up phones](telephones.en.md). `box pair` displays two QR codes to scan with the camera, with the phone on the home Wi-Fi. The first one opens the
   home page (certificate to install, links to everything). The second one, for Android, opens DAVx5 with the address, account and
   password of the calendars already filled in: it contains that password, show it only to the household.
   On iPhone and iPad, `sudo box pair --iphone` offers a profile to install instead (Settings → Profile Downloaded): install **and
   trust** the certificate of the home page first. The profile is kept in memory for 5 minutes at most, never on the disk.
   If the address of the box changes, remove the former profile from the iPhone before installing the new one.
 - **Calendars**: without the QR code, on Android, DAVx5 → "Login with URL and user name"; on iPhone, Settings → Calendar →
-  Accounts → Other → Add CalDAV Account. Address, account and password: `box secrets show agenda`. Hearthold reads all the
+  Accounts → Other → Add CalDAV Account. Address, account and password: `sudo box secrets show agenda`. Hearthold reads all the
   calendars of the household and never writes to them.
 - **Budget**: open Actual, enter the server password, create a budget (or import one). Hearthold finds it by itself; until then,
   it answers that the source is not available. An end-to-end encrypted budget is not read.
-- **Subscriptions**: open Wallos with the household account (`box secrets show subscriptions`). The e-mail address of the account
+- **Subscriptions**: open Wallos with the household account (`sudo box secrets show subscriptions`). The e-mail address of the account
   is a placeholder: replace it in your profile if you want reminders by e-mail. If Wallos already had an account, the box
   leaves it alone.
 - **Passwords**: `sudo box invite ADDRESS` for each person, who then opens their account at the address displayed. Nothing is sent
@@ -229,15 +258,14 @@ and offers two solutions:
   written down in a safe place. Then use the Bitwarden application or extension, "self-hosted", with the address of the
   passwords. Hearthold and the AI assistant never have access to them.
 - **Photos**: install the Immich application on the phones, with the address of the photos, then the e-mail address and password
-  of `box secrets show photos` (the address is a placeholder, used only as a user name). This account administers Immich: create
+  of `sudo box secrets show photos` (the address is a placeholder, used only as a user name). This account administers Immich: create
   one account per person there. Hearthold searches the photos of the household account only. The first search takes a minute or
   more: Immich downloads its models (about 2 GB, from `huggingface.co` and `hf.co`), which then run at home. If it never ends, a
   DNS filter (Pi-hole, AdGuard Home…) is probably blocking `us.aws.cdn.hf.co` or `xethub.hf.co`: allow them.
 
 ## Block ads (AdGuard Home)
 
-To be asked for at installation, with the full list of the applications you want:
-`sudo ./install.sh --apps radicale,actual,wallos,vaultwarden,immich,adguard` (remove the ones you do not want).
+Added on request: `sudo box apps add adguard`.
 
 **Nothing changes at home until your router gives the address of the machine as DNS server** (DHCP settings). Know this before
 you do it: **if the machine stops, nobody has Internet** at home any more, including during an update or a restart. Write down the
@@ -257,7 +285,7 @@ does not come back to it. Hearthold and the AI assistant have no access to that 
 Without opening a port on your router, and without a domain name. Phones keep the **same addresses** as at home: nothing to set up
 twice.
 
-1. Add `tailscale` to the applications: `sudo ./install.sh --apps …,tailscale` (with the full list of the ones you want).
+1. `sudo box apps add tailscale`.
 2. `sudo box remote` displays a QR code: sign in to Tailscale, or open an account (there is a free plan).
 3. Run `sudo box remote` again: it says what to tick on the Tailscale site to open the way to the box.
 4. On each phone, install the Tailscale application with the same account.
@@ -269,13 +297,19 @@ Good to know: **this access depends on a third party and on an account there**, 
 changes its terms, you lose access from outside; at home, the box goes on without it. Exchanges are encrypted end to end: it does not
 see your papers, but it knows your devices and their Internet addresses. **Whoever gets into that account reaches your box**:
 protect it with two-factor authentication. The passwords of the applications are still asked for. The whole machine can be reached at
-that address, SSH included, but not the other devices of the home. To stop: run the installation again without `tailscale`, then
+that address, SSH included, but not the other devices of the home. To stop: `sudo box apps remove tailscale`, then
 remove "hearthold-box" on the site. This connection is not in the backup: after a restoration on another machine, run
 `sudo box remote` again.
 
 ## What is still missing
 
 - No single sign-on for now.
+
+## Sheet for a babysitter or a guest
+
+On the home page of the box, "Sheet for a babysitter or a guest" opens a page to fill in and print: phone numbers, the address for the
+emergency services, allergies, instructions, Wi-Fi with its QR code. **Nothing is sent, not even to the box**: the text stays in the
+browser, and is kept there only if you tick the box for it (never the Wi-Fi password).
 
 ## What is in the box
 

@@ -9,7 +9,7 @@ const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => ([
 
 for (const f of walk(root)) {
   const rel = path.relative(root, f);
-  if (f.endsWith('.mjs')) {
+  if (/\.[mc]js$/.test(f)) {
     try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); } catch (e) { bad++; console.error(`${rel}: ${e.stderr}`); }
     const src = fs.readFileSync(f, 'utf8');
     if (rel.startsWith('src') && /\beval\(|new Function\(|child_process/.test(src)) { bad++; console.error(`${rel}: eval, Function or child_process in src/`); }

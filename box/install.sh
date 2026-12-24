@@ -13,6 +13,7 @@ INSTALL_DIR=/opt/hearthold-box
 DATA_DIR=""
 DOMAIN=""
 PUBLIC=""
+WAS_PUBLIC=""
 MARKER=.hearthold-box     # marks a data folder made by the box: uninstall --purge deletes nothing elsewhere
 BOX_LANG=""
 BOX_IP=""
@@ -192,6 +193,7 @@ remember() {
     [ -n "$DOMAIN" ] || DOMAIN=$(setting BOX_DOMAIN)
     [ -n "$BOX_LANG" ] || BOX_LANG=$(setting BOX_LANG)
     [ -n "${APPS_OPT:-}" ] || APPS_OPT=$(setting COMPOSE_PROFILES)
+    WAS_PUBLIC=$(setting BOX_PUBLIC)
     if [ -z "$PUBLIC" ]; then
       PUBLIC=$(setting BOX_PUBLIC)
       # Installed by a version that did not write it: the Caddyfile tells.
@@ -377,10 +379,10 @@ secrets() {
   gen_secret immich_db_password
   gen_secret immich_password 18
   local f
-  for f in paperless_chat_ro immich_api_key; do [ -e "$INSTALL_DIR/secrets/$f" ] || : > "$INSTALL_DIR/secrets/$f"; done  # filled by the wiring
+  for f in paperless_chat_ro paperless_deposit immich_api_key; do [ -e "$INSTALL_DIR/secrets/$f" ] || : > "$INSTALL_DIR/secrets/$f"; done  # filled by the wiring
   chmod 600 "$INSTALL_DIR/secrets/"*
-  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/radicale_hearthold_password" "$INSTALL_DIR/secrets/immich_api_key"
-  say "in $INSTALL_DIR/secrets (mode 600); « box secrets show APP » shows a password"
+  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/paperless_deposit" "$INSTALL_DIR/secrets/radicale_hearthold_password" "$INSTALL_DIR/secrets/immich_api_key"
+  say "in $INSTALL_DIR/secrets (mode 600); « sudo box secrets show APP » shows a password"
 }
 
 owned_by_hearthold() { [ "$DRY" = 1 ] || chown "$HEARTHOLD_UID:$HEARTHOLD_UID" "$@"; }
@@ -397,6 +399,16 @@ root_only() {
 }
 
 # ---------------------------------------------------------------- 4. files
+# The installer stays with the box, for « box apps » and « box setup »: the archive or the clone it came from may be deleted.
+keep_installer() {
+  local new="$INSTALL_DIR/src.new"
+  [ ! "$HERE" -ef "$INSTALL_DIR/src" ] || return 0
+  rm -rf -- "${INSTALL_DIR:?}/src.new"; mkdir -m 700 "$new"   # closed while it fills: root runs what is in it
+  cp -R "$HERE/install.sh" "$HERE/box" "$HERE/compose.yaml" "$HERE/versions.lock" "$HERE/lib" "$new/"
+  version > "$new/VERSION"
+  chmod -R u=rwX,go=rX "$new"; chmod 755 "$new/install.sh"   # whatever the folder above hands down (default ACL)
+  rm -rf -- "${INSTALL_DIR:?}/src"; mv -T -- "$new" "$INSTALL_DIR/src"
+}
 render() {
   step "Files"
   if [ "$DRY" = 0 ] && [ -f "$INSTALL_DIR/.env" ]; then PENDING=1; fi
@@ -411,6 +423,7 @@ render() {
   cp "$HERE/versions.lock" "$INSTALL_DIR/versions.lock"
   cp "$HERE/lib/"* "$INSTALL_DIR/lib/"
   cp "$HERE/box" "$INSTALL_DIR/box"; chmod 755 "$INSTALL_DIR/box"
+  keep_installer
 
   cat > "$INSTALL_DIR/.env" <<EOF
 # Written by install.sh: no secret here (they are in secrets/). Re-run install.sh rather than editing.
@@ -465,14 +478,18 @@ EOF
     cat > "$INSTALL_DIR/caddy/Caddyfile" <<EOF
 # Written by install.sh. Certificates from Let's Encrypt: the names must point to this box and port 80 be reachable
 # (it only serves the certificate challenge and the redirect to HTTPS).
+$(test_authority)
 $(local_only_snippet)
 $DOMAIN {
 $(local_only_import)
 	root * /srv/home
-	@profile path /pair/*
-	root @profile /srv
+	@pair path /pair/*
+	root @pair /srv
+	header @pair Cache-Control no-store
+	header @pair Referrer-Policy no-referrer
+	header @pair Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'"
+	@profile path /pair/*/*.mobileconfig
 	header @profile Content-Type application/x-apple-aspen-config
-	header @profile Cache-Control no-store
 	file_server
 }
 $(app_sites)
@@ -490,10 +507,13 @@ https://$BOX_IP:443, https://localhost:443 {
 $(local_only_import)
 	tls internal
 	root * /srv/home
-	@profile path /pair/*
-	root @profile /srv
+	@pair path /pair/*
+	root @pair /srv
+	header @pair Cache-Control no-store
+	header @pair Referrer-Policy no-referrer
+	header @pair Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'"
+	@profile path /pair/*/*.mobileconfig
 	header @profile Content-Type application/x-apple-aspen-config
-	header @profile Cache-Control no-store
 	file_server
 }
 $(app_sites)
@@ -512,6 +532,9 @@ EOF
   say "in $INSTALL_DIR"
 }
 
+# Tests only (box/test/e2e-domain.sh): certificates from a test server instead of Let's Encrypt.
+test_authority() { [ -z "${BOX_ACME_CA:-}" ] || printf '{\n\tacme_ca %s\n\tacme_ca_root /data/acme-root.pem\n}\n' "$BOX_ACME_CA"; }
+
 # One Caddy site per application installed.
 app_sites() {
   local name port sub upstream
@@ -528,6 +551,18 @@ app_sites() {
 
 # Blocks of the Hearthold configuration that only the box knows (merged by « hearthold init --extra », and added to an
 # existing configuration when an application is installed later). No secret: those come from files.
+# Links of the household's screen on phones (box devices), named in the language of the box.
+home_links() {
+  local a fr en url sep=""
+  while read -r a fr en url; do
+    [ "$a" = paperless ] || enabled "$a" || continue
+    printf '%s{ "name": "%s", "url": "%s" }' "$sep" "$([ "$BOX_LANG" = fr ] && echo "$fr" || echo "$en")" "$url"; sep=", "
+  done <<< "paperless Papiers Papers $URL_PAPERLESS
+actual Budget Budget $URL_ACTUAL
+wallos Abonnements Subscriptions $URL_WALLOS
+immich Photos Photos $URL_IMMICH
+vaultwarden Coffre Vault $URL_VAULTWARDEN"
+}
 render_extra() {
   printf '{\n  "paperless": { "public_url": "%s" }' "$URL_PAPERLESS"
   enabled radicale && printf ',\n  "caldav": { "url": "http://radicale:5232/%s/", "username": "hearthold", "calendars": [], "timezone": "%s", "write": false, "public_url": "%s" }' "$CAL_USER" "$TZ_NAME" "$URL_RADICALE"
@@ -535,6 +570,7 @@ render_extra() {
   enabled wallos && printf ',\n  "wallos": { "db": "/wallos/wallos.db", "public_url": "%s" }' "$URL_WALLOS"
   # Only once the wiring got a key: Hearthold does not start with an Immich block and no key.
   if enabled immich && { [ "$DRY" = 1 ] || [ -s "$INSTALL_DIR/secrets/immich_api_key" ]; }; then printf ',\n  "immich": { "url": "http://immich:2283", "public_url": "%s" }' "$URL_IMMICH"; fi
+  printf ',\n  "home": { "enabled": true, "state_dir": "/data/home", "public_url": "%s", "links": [%s] }' "${URL_HEARTHOLD%/mcp}" "$(home_links)"
   printf '\n}\n'
 }
 
@@ -640,13 +676,15 @@ a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}
 <h1>Hearthold box</h1>
 $state
 <a class="app" href="$URL_PAPERLESS"><b>Paperless</b><small>Household papers: scan, search, deadlines</small></a>
-$(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
-$(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: box secrets show budget</small></a>' "$URL_ACTUAL")
-$(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: box secrets show subscriptions</small></a>' "$URL_WALLOS")
+$(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: sudo box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
+$(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: sudo box secrets show budget</small></a>' "$URL_ACTUAL")
+$(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: sudo box secrets show subscriptions</small></a>' "$URL_WALLOS")
 $(enabled vaultwarden && printf '<a class="app" href="%s"><b>Passwords</b><small>Vaultwarden. On phones: the Bitwarden app, « self-hosted », with this address. To open an account: sudo box invite ADDRESS</small></a>' "$URL_VAULTWARDEN")
-$(enabled adguard && printf '<a class="app" href="%s"><b>Ad blocking</b><small>AdGuard Home. User and password: box secrets show dns</small></a>' "$URL_ADGUARD")
-$(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: box secrets show photos</small></a>' "$URL_IMMICH")
+$(enabled adguard && printf '<a class="app" href="%s"><b>Ad blocking</b><small>AdGuard Home. User and password: sudo box secrets show dns</small></a>' "$URL_ADGUARD")
+$(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: sudo box secrets show photos</small></a>' "$URL_IMMICH")
 <a class="app" href="guest-sheet.html?lang=$BOX_LANG"><b>Sheet for a babysitter or a guest</b><small>Fill in, print. What you type stays on your device</small></a>
+<a class="app" href="${URL_HEARTHOLD%/mcp}/home/"><b>The week, on your phone</b><small>Appointments and deadlines. To connect a phone: box devices add</small></a>
+$([ -s "$INSTALL_DIR/home/hearthold.mcpb" ] && printf '<a class="app" href="hearthold.mcpb" download><b>Claude Desktop</b><small>Windows and macOS: download, double-click, then paste the token: sudo box secrets share hearthold. If the address of the box changes, download it again here</small></a>')
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
 $cert
 <p><small>Backups: sudo box backup setup, then box status shows the last one.</small></p>
@@ -656,9 +694,22 @@ EOF
   chmod 644 "$INSTALL_DIR/home/index.html" "$INSTALL_DIR/home/guest-sheet.html"
 }
 
+# The extension for Claude Desktop, on the home page: address and public certificate of this box, never the token.
+claude_desktop() {
+  local out="$INSTALL_DIR/home/hearthold.mcpb" crt="$INSTALL_DIR/home/hearthold-box-root.crt"
+  [ -z "$DOMAIN" ] || crt=/dev/null
+  if [ -r "$crt" ] && compose run --rm --no-deps -T -e BOX_HEARTHOLD_URL="$URL_HEARTHOLD" -e BOX_LANG="$BOX_LANG" hearthold box-wire claude-desktop < "$crt" > "$out.new" && [ -s "$out.new" ]; then
+    chmod 644 "$out.new"; mv -- "$out.new" "$out"
+  else
+    rm -f -- "$out.new" "$out"; warn "the extension for Claude Desktop could not be prepared: docs/clients.md tells how to do without it"
+  fi
+  render_home
+}
+
 # ---------------------------------------------------------------- 5. start and wire
 start() {
-  step "Starting (the first time takes a few minutes: images to download)"
+  step "Starting"
+  say "The first time, $(enabled immich && echo 3.5 || echo 2.3) GB are downloaded: about 10 minutes with fibre, up to an hour with a slow line. Nothing moves on the screen meanwhile."
   # Closed to the other accounts of the machine when created, whatever the folder above hands down. One opened since on
   # purpose (a scanner that drops its files in paperless/consume) stays as it is.
   local d
@@ -715,8 +766,7 @@ wire() {
   local errlog="$INSTALL_DIR/wire-paperless.log"
   # « docker exec » skips the image's entrypoint, which turns the *_FILE variables into values: do it here, in the container,
   # as root (the secret files are root's, mode 600), then run Django as the « paperless » user so no file becomes root's.
-  # shellcheck disable=SC2016
-  local PAPERLESS_SHELL='export PAPERLESS_SECRET_KEY="$(cat "$PAPERLESS_SECRET_KEY_FILE")" PAPERLESS_DBPASS="$(cat "$PAPERLESS_DBPASS_FILE")" BOX_ADMIN_PASSWORD="$(cat /run/secrets/paperless_admin_password)"; if command -v s6-setuidgid >/dev/null; then exec s6-setuidgid paperless python3 manage.py shell; else exec setpriv --reuid=paperless --regid=paperless --init-groups python3 manage.py shell; fi'
+  local PAPERLESS_SHELL; PAPERLESS_SHELL=$(cat "$INSTALL_DIR/lib/paperless-shell.sh")
   # Two marked lines come back: the read-only token (kept) and an administrator token (used just below, then deleted).
   install -m 600 /dev/null "$errlog"
   compose exec -T paperless bash -c "$PAPERLESS_SHELL" < "$INSTALL_DIR/lib/paperless-chat-ro.py" > "$tmp" 2> "$errlog" || true
@@ -746,6 +796,11 @@ wire() {
     # Kept as it is; only the blocks of applications installed since are added, and the addresses of the box follow it.
     compose run --rm --no-deps -T --user 0:0 -v "$INSTALL_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
       -e BOX_WRITTEN=/out/written.json hearthold box-wire config
+    # Opened to the Internet now: adding papers from a phone stops, until « box devices add --deposit » is asked for again.
+    if [ "$PUBLIC" = 1 ] && [ "$WAS_PUBLIC" != 1 ]; then
+      compose run --rm --no-deps -T --user "$(stat -c %u:%g "$INSTALL_DIR/hearthold/config")" -v "$INSTALL_DIR/hearthold:/out" \
+        -e BOX_CONFIG=/out/config/hearthold.json -e BOX_DEPOSIT=off hearthold box-wire deposit
+    fi
   else
     local ro="$INSTALL_DIR/secrets/.chat_ro_for_init"
     cat "$INSTALL_DIR/secrets/paperless_chat_ro" > "$ro"
@@ -762,6 +817,7 @@ wire() {
     for _ in $(seq 1 30); do [ -s "$crt" ] && break; sleep 1; done
     if [ -s "$crt" ]; then install -m 644 "$crt" "$INSTALL_DIR/home/hearthold-box-root.crt"; else warn "Caddy's root certificate not found yet: re-run install.sh"; fi
   fi
+  claude_desktop
   compose run --rm --no-deps -T hearthold check --config /config/hearthold.json | sed -n '1,3p;/WARNING/p'
 }
 
@@ -790,7 +846,7 @@ wire_others() {
 }
 
 # Household account of Wallos. An account already there is never touched; when the box did not make it, no password is
-# kept: « box secrets show subscriptions » would show one that does not work.
+# kept: « sudo box secrets show subscriptions » would show one that does not work.
 wire_wallos() {
   local pw="$INSTALL_DIR/secrets/wallos_password" fresh=0 answer
   [ -s "$pw" ] || fresh=1
@@ -806,24 +862,25 @@ wire_wallos() {
 }
 
 summary() {
+  local card mac=""
   install -m 755 "$INSTALL_DIR/box" /usr/local/bin/box
+  card=$( { ip -4 -o addr show 2>/dev/null || true; } | awk -v ip="$BOX_IP" '{a=$4; sub(/\/.*/, "", a); if (a == ip) {print $2; exit}}')
+  [ -z "$card" ] || mac=$(cat "/sys/class/net/$card/address" 2>/dev/null) || true
   cat <<EOF
 
 The box is ready.
-  Home page      $URL_HOME   (links to everything$([ -z "$DOMAIN" ] && echo ", and the certificate to install on your devices"))
-  Paperless      $URL_PAPERLESS   user « admin », password: box secrets show paperless
-  Hearthold (MCP)   $URL_HEARTHOLD   token: box secrets show hearthold
-$(enabled radicale && printf '  Calendars      %s   user « %s », password: box secrets show agenda\n' "$URL_RADICALE" "$CAL_USER")
-$(enabled actual && printf '  Budget         %s   server password: box secrets show budget\n' "$URL_ACTUAL")
-$(enabled wallos && printf '  Subscriptions  %s   user and password: box secrets show subscriptions\n' "$URL_WALLOS")
-$(enabled vaultwarden && printf '  Passwords      %s   open an account: sudo box invite you@example.org\n' "$URL_VAULTWARDEN")
-$(enabled adguard && printf '  Ad blocking    %s   user and password: box secrets show dns\n                 nothing changes at home until your router gives %s as DNS server\n' "$URL_ADGUARD" "$BOX_IP")
-$(enabled tailscale && printf '  From outside   sudo box remote   (connects the box to your Tailscale account, then says what is left to do)\n')
-$(enabled immich && printf '  Photos         %s   e-mail and password: box secrets show photos\n' "$URL_IMMICH")
-  State          box status
-  Phones         box pair   (QR codes)
-$([ -s "$INSTALL_DIR/backup.env" ] || printf '\nNothing is backed up yet. Plug in another disk, then: sudo box backup setup')
-To remove the box and keep the data: box uninstall
+
+1. Open the home page, from a phone or a computer on the home network:   $URL_HOME
+$([ -n "$DOMAIN" ] || printf '   The browser says that the connection is not private: expected the first time, the certificate is made by your box.\n   Choose « Advanced », then continue: that page explains how to install the certificate, once per device.\n')
+2. See the passwords there, without copying them by hand:   sudo box secrets share
+
+3. Keep this address: in the settings of your router, reserve $BOX_IP for this machine
+   (« static lease » or « DHCP reservation »; its name in the list: $(hostname 2>/dev/null || echo '?')${mac:+, or $mac}).
+$([ -s "$INSTALL_DIR/backup.env" ] || printf '\n4. Nothing is backed up yet. Plug in another disk, then:   sudo box backup setup\n')
+Phones: box pair      State: box status      Applications: box apps      Everything else: box help
+$(enabled vaultwarden && printf 'Passwords of the family (Vaultwarden): one account per person, sudo box invite you@example.org\n')
+$(enabled adguard && printf 'Ad blocking: nothing changes at home until your router gives %s as DNS server\n' "$BOX_IP")
+$(enabled tailscale && printf 'From outside: sudo box remote\n')
 EOF
 }
 

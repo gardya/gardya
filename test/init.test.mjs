@@ -57,7 +57,7 @@ test('probe: names and rights only, never a document; warnings on a token that c
   const p = await probePaperless('http://paperless:8000/', SECRET, paperless({ calls }));
   assert.equal(p.version, '3.6.2');
   assert.equal(p.permissions, null, 'minimal read-only user: UI settings refused, permissions unknown');
-  assert.match(tokenWarnings(p)[0], /permissions unknown.*« view » on UI settings.*docs\/installation\.md#jeton-paperless/);
+  assert.match(tokenWarnings(p)[0], /permissions unknown.*« view » on UI settings.*docs\/installation\.en\.md#paperless-token/);
   assert.ok(!calls.includes('/api/'), 'never /api/ (it redirects)');
   assert.deepEqual(p.types, [...TYPES].sort((a, b) => a.localeCompare(b)));
   assert.deepEqual(p.dateFields, ['Échéance', 'Achat']);

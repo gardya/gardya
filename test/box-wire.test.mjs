@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { wirePaperless, wireRadicale, wireActual, inviteToVault, remoteSteps, wireAdguard, wireImmich, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
+import { wirePaperless, wireRadicale, wireActual, inviteToVault, remoteSteps, wireAdguard, wireImmich, mergeMissing, setDeposit, seedFor, waitFor } from '../src/box-wire.mjs';
 import { classifyType, deepMerge, runInit } from '../src/init.mjs';
 import { Readable, Writable } from 'node:stream';
 
@@ -154,6 +154,21 @@ test('configuration: a new address of the box is followed, an address changed by
   assert.equal(out.actual.public_url, undefined, 'removed by hand: not put back');
   assert.deepEqual(get('written'), urls('10.0.0.2'), 'the record follows');
   assert.deepEqual(run().moved, []);
+  // Home screen: added, then its links follow the address and the applications, unless changed by hand.
+  const home = (ip, n = 1) => ({ ...urls('10.0.0.2'), home: { enabled: true, public_url: `https://${ip}:8444`, links: [{ name: 'Papiers', url: `https://${ip}:8443` }, { name: 'Photos', url: `https://${ip}:8448` }].slice(0, n) } });
+  put('extra', home('10.0.0.2')); assert.deepEqual(run().added, ['home']);
+  put('extra', home('10.0.0.2', 2)); assert.deepEqual(run().moved, ['home']); assert.equal(get('cfg').home.links.length, 2);
+  const mine = [{ name: 'Papiers', url: 'https://10.0.0.2:8443' }, { name: 'Photos', url: 'https://photos.mine.org' }, { name: 'École', url: 'https://ecole.example.org' }];
+  put('cfg', { ...get('cfg'), home: { ...get('cfg').home, links: mine } });
+  const next = home('10.0.0.8', 2); next.home.links.push({ name: 'Budget', url: 'https://10.0.0.8:8446' });
+  put('extra', next); assert.deepEqual(run().moved, ['home']);
+  assert.deepEqual(get('cfg').home.links, [{ name: 'Papiers', url: 'https://10.0.0.8:8443' }, mine[1], mine[2], { name: 'Budget', url: 'https://10.0.0.8:8446' }],
+    'one link changed by hand does not hold back the others');
+  put('extra', home('10.0.0.8', 1)); run();
+  assert.deepEqual(get('cfg').home.links.map((l) => l.name), ['Papiers', 'Photos', 'École'], 'an application taken out takes its link away, not those of the family');
+  put('cfg', { ...get('cfg'), home: { ...get('cfg').home, enabled: false, links: [] } });
+  put('extra', home('10.0.0.9', 2)); assert.deepEqual(run().moved, ['home']);
+  assert.deepEqual(get('cfg').home, { enabled: false, public_url: 'https://10.0.0.9:8444', links: [] }, 'turned off and emptied by hand: kept');
   put('extra', urls('10.0.0.3'));
   fs.writeFileSync(f('written'), '{"paperl');
   assert.deepEqual(run().moved, [], 'a damaged record changes nothing');
@@ -282,4 +297,20 @@ test('box remote: sign in, then the route to accept, then done', () => {
   assert.match(remoteSteps({ BackendState: 'Running', Self: self }, ip), /Left to do.*tick 192\.168\.1\.10\/32/s);
   const done = remoteSteps({ BackendState: 'Running', Self: { ...self, PrimaryRoutes: [ip + '/32'], KeyExpiry: '2027-06-22T10:00:00Z' } }, ip);
   assert.match(done, /same addresses as at home/); assert.match(done, /signed out on 2027-06-22/); assert.doesNotMatch(done, /Left to do/);
+});
+
+test('box-wire deposit: only that setting changes, and nothing is allowed without the household screen', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-deposit-')), f = path.join(d, 'c.json');
+  const start = { paperless: { url: 'http://p' }, home: { enabled: true, links: [] } };
+  fs.writeFileSync(f, JSON.stringify(start));
+  assert.deepEqual(setDeposit({ configFile: f, on: false }), { changed: false });
+  assert.deepEqual(setDeposit({ configFile: f, on: true }), { changed: true });
+  assert.deepEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { ...start, home: { ...start.home, deposit: true } });
+  assert.match(fs.readFileSync(f, 'utf8'), /^ +"deposit": true/m, 'the line that the box command looks for');
+  assert.deepEqual(setDeposit({ configFile: f, on: true }), { changed: false });
+  assert.deepEqual(setDeposit({ configFile: f, on: false }), { changed: true });
+  fs.writeFileSync(f, '{}');
+  assert.deepEqual(setDeposit({ configFile: f, on: false }), { changed: false });
+  assert.throws(() => setDeposit({ configFile: f, on: true }), /is off/);
+  fs.rmSync(d, { recursive: true, force: true });
 });

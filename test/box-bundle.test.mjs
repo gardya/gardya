@@ -28,6 +28,11 @@ test('bundle: pins the image of its own version, holds what install.sh needs, an
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('get.sh: checks the signature with the same cosign as « box update »', () => {
+  const read = (f) => fs.readFileSync(new URL(`../box/${f}`, import.meta.url), 'utf8');
+  assert.equal(read('get.sh').match(/^COSIGN=(.*)$/m)[1], read('versions.lock').match(/^COSIGN\s+(\S+)/m)[1]);
+});
+
 test('bundle: refuses an image without digest and a malformed version', { skip }, () => {
   const out = path.join(os.tmpdir(), 'bundle-refused');
   assert.notEqual(run('9.9.9', 'ghcr.io/hearthold-app/hearthold:9.9.9', out).status, 0);
