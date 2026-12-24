@@ -437,6 +437,10 @@ $(local_only_snippet)
 $DOMAIN {
 $(local_only_import)
 	root * /srv/home
+	@profile path /pair/*
+	root @profile /srv
+	header @profile Content-Type application/x-apple-aspen-config
+	header @profile Cache-Control no-store
 	file_server
 }
 $(app_sites)
@@ -454,6 +458,10 @@ https://$BOX_IP:443, https://localhost:443 {
 $(local_only_import)
 	tls internal
 	root * /srv/home
+	@profile path /pair/*
+	root @profile /srv
+	header @profile Content-Type application/x-apple-aspen-config
+	header @profile Cache-Control no-store
 	file_server
 }
 $(app_sites)

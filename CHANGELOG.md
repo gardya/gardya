@@ -13,6 +13,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : **mises à jour automatiques**, éteintes au départ (`sudo box update auto on`) : la nuit, seulement si une sauvegarde est réglée, 3 jours après la sortie d'une version ; une version annulée n'est pas retentée toute seule (docs/box.md).
 - Box : `sudo box alerts on` prévient sur le téléphone (ntfy ou Discord) quand une application ne marche plus, que le disque est presque plein ou que la sauvegarde est en retard ; `box check` fait le contrôle tout de suite (docs/box.md).
 - Box : la page d'accueil dit si tout va bien, ou ce qui ne va pas (contrôle toutes les 15 minutes).
+- Box : `sudo box pair --iphone` règle les agendas d'un iPhone ou d'un iPad par QR code (profil de configuration, proposé cinq minutes au plus, puis effacé).
 
 ### Corrigé
 - Box : après une mise à jour coupée, `box update` refuse de remettre en ordre une box dont le disque de données n'est pas monté (elle repartait vide).

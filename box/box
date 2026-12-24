@@ -22,7 +22,7 @@ box alerts on | off | test     a message on your phone (ntfy, Discord) when some
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
 box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
-box pair                       QR codes to set up a phone: home page, then calendars (DAVx5), on this terminal only
+box pair [--iphone]            QR codes to set up a phone: home page, then calendars (DAVx5, or --iphone), on this terminal only
 box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
 box update auto on | off       install releases by itself, at night (needs a backup)
 box invite ADDRESS             let someone open an account in Vaultwarden (passwords)
@@ -124,16 +124,43 @@ invite() {
 # The text goes through standard input: a password never appears in the list of processes.
 qr() { compose run --rm --no-deps -T hearthold box-qr; }
 
+# iPhone and iPad: a profile that fills in the calendar account. It holds the password, so it is offered at an address
+# that cannot be guessed, inside the QR code only, for five minutes at most: kept in the memory of the Caddy container, which
+# deletes it by itself even if this command is killed. A power cut erases it too.
+# shellcheck disable=SC2016  # « $1 » is for the shell of the container
+iphone_calendars() {
+  local profile
+  [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box pair --iphone" >&2; exit 1; }
+  dir="/srv/pair/$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  profile=$(compose run --rm --no-deps -T -e BOX_CALENDARS_URL="$URL_RADICALE" -e BOX_CALENDARS_USER="$CAL_USER" hearthold box-wire iphone-calendars \
+    < "$BOX_DIR/secrets/radicale_family_password") || exit 1
+  compose exec -d caddy sh -c 'sleep 300; rm -rf -- "$1"' - "$dir"
+  trap 'compose exec -T caddy rm -rf -- "$dir" </dev/null 2>/dev/null || true' EXIT
+  trap 'exit 130' INT TERM HUP
+  printf '%s\n' "$profile" | compose exec -T caddy sh -c 'mkdir "$1" && cat > "$1/calendars.mobileconfig"' - "$dir" || exit 1
+  printf '\n2. Calendars, on iPhone and iPad: scan this code with the camera, open the page in Safari and allow the download.\n'
+  printf '   Then Settings → Profile downloaded → Install. « Not signed » is expected: the profile comes from your box.\n'
+  if [ -f "$BOX_DIR/home/hearthold-box-root.crt" ]; then printf '   The certificate of step 1 must be installed AND trusted first, or the account is refused.\n'; fi
+  printf '\n'
+  printf '%s%s/calendars.mobileconfig' "${URL_HOME%/}" "${dir#/srv}" | qr
+  printf '\nThis code holds the password of the calendars and works for 5 minutes. Enter once the profile is on the phone: '
+  read -r -t 290 _ || true
+  printf '\nThe code no longer works.\n'
+}
+
 pair() {
+  local iphone=0
+  case "${1:-}" in '') ;; --iphone) iphone=1 ;; *) usage >&2; exit 2 ;; esac
   check_address   # the codes would point to the old address
   printf '1. Home page of the box: %s\n   Scan it with the camera of the phone, on the home Wi-Fi.%s\n\n' "$URL_HOME" \
     "$([ -f "$BOX_DIR/home/hearthold-box-root.crt" ] && echo " Install the certificate offered there first.")"
   printf '%s' "$URL_HOME" | qr
   [ -n "${URL_RADICALE:-}" ] && [[ " $APPS " == *" radicale "* ]] || return 0
+  if [ "$iphone" = 1 ]; then iphone_calendars; return; fi
   local pw; pw=$(cat "$BOX_DIR/secrets/radicale_family_password")
   if [ -t 0 ]; then read -r -p $'\nEnter for the calendars (the next code holds their password: show it to the household only) ' _ || return 0; fi
   printf '\n2. Calendars, on Android: install DAVx5, then scan this code with the camera: address, user and password are filled in.\n'
-  printf '   On iPhone, type them in Settings → Calendar → Accounts: box secrets show agenda\n\n'
+  printf '   On iPhone and iPad: sudo box pair --iphone\n\n'
   printf 'davx5://%s:%s@%s/%s/' "$CAL_USER" "$pw" "${URL_RADICALE#https://}" "$CAL_USER" | qr
 }
 
@@ -187,7 +214,7 @@ case "${1:-}" in
   down) not_updating; warn_dns; compose down; touch "$BOX_DIR/stopped" ;;    # wanted: nothing to tell about
   logs) shift; compose logs --tail 100 "$@" ;;
   secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
-  pair) pair ;;
+  pair) shift; pair "$@" ;;
   invite) shift; invite "$@" ;;
   check) BOX_COMMAND=check exec bash "$BOX_DIR/lib/alerts.sh" check ;;
   alerts) shift; exec bash "$BOX_DIR/lib/alerts.sh" "$@" ;;
