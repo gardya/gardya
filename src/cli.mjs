@@ -12,6 +12,7 @@ import { serveStdio } from './stdio.mjs';
 import { runTriage, formatTriage, FakeLlm } from './triage.mjs';
 import { Llm } from './llm.mjs';
 import { runNotify } from './notify.mjs';
+import { createScheduler } from './triage-schedule.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { runInit } from './init.mjs';
@@ -94,6 +95,7 @@ async function main(argv) {
     for (const t of cfg.policy.rules.documents.trusted_types.filter((x) => !cfg.policy.allowed.has(x))) console.log(`WARNING: trusted type "${t}" is not in allowed_types: it stays withheld`);
     console.log(cfg.notify.enabled ? `notify: on, ${cfg.notify.format}, titles ${cfg.notify.titles ? 'sent' : 'hidden'}, URL set` : 'notify: off');
     console.log(cfg.triage.enabled ? `triage: on, model "${cfg.llm?.model ?? 'demo'}", documents without a type ${cfg.triage.untyped === 'send' ? 'SENT' : 'not sent'}, ${cfg.triage.max_docs_per_day} documents / ${cfg.triage.max_tokens_per_day} tokens a day` : 'triage: off');
+    if (cfg.triage.enabled && cfg.triage.schedule) console.log(`triage schedule: every day at ${cfg.triage.schedule.at} (${cfg.triage.schedule.timezone}), ${cfg.triage.schedule.max_docs} documents at most, proposals only (serve --http)`);
     if (sources.finances) { // open the budget now, so that a wrong folder or budget name shows up before serving
       let s = null;
       try { s = await sources.finances.snapshot(); } catch (e) {
@@ -155,7 +157,7 @@ async function main(argv) {
   }
   if (cmd !== 'serve') { console.error(HELP); process.exit(2); }
 
-  const { server, sources, principals } = buildApp(cfg, { log });
+  const { server, sources, principals, audit } = buildApp(cfg, { log });
   if (values.stdio || !values.http) {
     const who = values.member ? principals.find((p) => p.id === values.member) : principals[0];
     if (!who) throw new Error(`unknown member: ${values.member}`);
@@ -177,6 +179,13 @@ async function main(argv) {
   }
   const srv = createHttpServer({ server, token, calendarToken, sources, members, cfg, log });
   srv.listen(cfg.http.port, cfg.http.host, () => log(`${VERSION} ready on http://${cfg.http.host}:${cfg.http.port}/mcp${demo ? ' (demo household)' : ''}`));
+  const { schedule } = cfg.triage;
+  if (cfg.triage.enabled && schedule && !demo) {
+    const llm = new Llm(cfg.llm);
+    createScheduler({ schedule, stateDir: cfg.triage.state_dir, log,
+      run: (now) => runTriage({ documents: sources.documents, policy: cfg.policy, triage: cfg.triage, llm, stateDir: cfg.triage.state_dir, audit, now, maxDocs: schedule.max_docs, client: 'triage-schedule' }) }).start();
+    log(`triage scheduled every day at ${schedule.at} (${schedule.timezone}), proposals only`);
+  }
   const stop = () => srv.close(() => process.exit(0));
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

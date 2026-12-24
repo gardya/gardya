@@ -4,7 +4,7 @@
 
 `hearthold triage` **n'écrit rien** dans Paperless : il affiche les propositions et les garde dans un fichier. Les écrire est une seconde commande, explicite, qui nomme le passage : `hearthold triage --apply <run>` (voir « Appliquer, annuler »).
 
-C'est une commande, pas un outil MCP : l'IA que vous interrogez via Hearthold ne peut ni la lancer, ni dépenser à votre place. Lancez-la à la main ou depuis un cron.
+C'est une commande, pas un outil MCP : l'IA que vous interrogez via Hearthold ne peut ni la lancer, ni dépenser à votre place. Lancez-la à la main, depuis un cron, ou chaque jour à heure fixe (voir « Chaque jour, tout seul »).
 
 ```sh
 hearthold triage --demo                     # foyer fictif, modèle factice, aucun appel réseau
@@ -51,6 +51,22 @@ La réponse est traitée comme une donnée non fiable (un PDF peut contenir des 
 - échéance : une vraie date, entre 30 jours avant et 3 ans après aujourd'hui, et seulement si le champ `privacy.documents.deadline_field` existe dans Paperless et est vide (l'objet va dans `deadline_label_field` s'il est configuré) ;
 - toute autre clé est ignorée.
 
+## Chaque jour, tout seul
+
+Éteint par défaut. Avec `triage.schedule`, `hearthold serve --http` lance le triage une fois par jour :
+
+```json
+"triage": { "enabled": true, "state_dir": "/data", "schedule": { "at": "03:00", "timezone": "Europe/Paris", "max_docs": 10 } }
+```
+
+- **Des propositions seulement**, comme la commande : rien n'est écrit dans Paperless, même avec `write: true`. Le journal du serveur donne le numéro du passage et la commande `--apply` à lancer, sans aucun titre.
+- Mêmes règles de confidentialité et mêmes plafonds par jour ; `max_docs` (10) limite en plus les documents envoyés par ce passage. Le reste attend le lendemain.
+- Machine éteinte à l'heure dite : le passage a lieu à son retour, le même jour. Après un échec (Paperless arrêté…), le suivant a lieu le lendemain et reprend là où le triage en était.
+- `state_dir` doit être accessible en écriture : dans l'image, `/config` est en lecture seule, prenez `/data`. Sinon le serveur l'écrit dans son journal et ne lance rien.
+- Sans effet avec `--stdio` et dans la démo.
+
+Un seul triage tourne à la fois : une commande lancée pendant un autre passage est refusée.
+
 ## Appliquer, annuler
 
 ```sh
@@ -83,7 +99,7 @@ Les valeurs d'origine et nouvelles sont dans le fichier du passage (mode 600) ; 
 ## Fichiers
 
 Dans `triage.state_dir` (`state/` par défaut) :
-- `triage/state.json` : le curseur et les compteurs du jour ;
+- `triage/state.json` : le curseur et les compteurs du jour ; `triage/schedule.json` : le jour du dernier passage quotidien ;
 - `triage/<run>.json` (mode 600) : les propositions, **avec les titres des documents**. Supprimés après `keep_runs_days` (90 jours).
 
 Le journal d'audit ne reçoit que des identifiants : quels documents ont été envoyés au modèle, lesquels ont été retenus.
@@ -96,6 +112,7 @@ Le journal d'audit ne reçoit que des identifiants : quels documents ont été e
 | `write` | `false` | `true` pour permettre `--apply` / `--undo` (avec le jeton d'écriture) |
 | `untyped` | `"deny"` | `"send"` pour envoyer les documents sans type |
 | `fields` | titre, type, correspondant, échéance | champs à proposer |
+| `schedule` | `null` | passage quotidien : `at` (« 03:00 »), `timezone` (`Europe/Paris`), `max_docs` (10) |
 | `max_docs_per_day`, `max_tokens_per_day` | 20, 200 000 | |
 | `max_chars` | 3 000 | taille de l'extrait envoyé |
 | `since_days` | 7 | premier passage : documents des N derniers jours |
