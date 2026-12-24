@@ -6,6 +6,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ### Ajouté
 - La documentation de la box existe en anglais ([docs/box.en.md](docs/box.en.md)).
+- Box : **mises à jour automatiques**, éteintes au départ (`sudo box update auto on`) : la nuit, seulement si une sauvegarde est réglée, 3 jours après la sortie d'une version ; une version annulée n'est pas retentée toute seule (docs/box.md).
 
 ### Sécurité
 - Box : chaque application n'atteint plus que ce dont elle a besoin. Les bases de données ne sont joignables que par leur application, et Vaultwarden seulement par la page web de la box. Avant, toutes les applications partageaient un même réseau.
@@ -27,7 +28,6 @@ La box garde aussi les photos et les mots de passe, bloque les pubs si on le dem
 - Box : **mots de passe (Vaultwarden)**. Inscriptions fermées : `sudo box invite ADRESSE` laisse une personne ouvrir son compte. Jamais relié à Hearthold ; page d'administration injoignable.
 - Box : `sudo box backup setup` choisit un dossier (disque USB, NAS monté) ou un stockage distant, puis la box se sauvegarde chaque nuit, chiffrée, sans s'arrêter (restic). `sudo box restore` remet une sauvegarde en place, sur la même box ou sur une nouvelle ; ce que la box contenait est mis de côté. Sur une machine à une autre adresse, les liens donnés par l'assistant suivent (docs/box.md).
 - Box : **blocage des pubs (AdGuard Home)**, seulement si demandé (`--apps …,adguard`). Réglé pour un foyer : réseau local seulement, un jour d'historique au lieu de 90, serveur DNS européen avec un secours. Rien ne change à la maison tant que la box internet ne l'utilise pas comme DNS.
-- Box : **mises à jour automatiques**, éteintes au départ (`sudo box update auto on`) : la nuit, seulement si une sauvegarde est réglée, 3 jours après la sortie d'une version ; une version annulée n'est pas retentée toute seule (docs/box.md).
 
 ### Sécurité
 - Box : le dossier `/opt/hearthold-box/hearthold` appartient maintenant à root seul. Depuis la 0.6, il appartenait au compte de numéro 1000 (souvent le premier créé sur la machine), qui pouvait y placer un lien et faire écraser un fichier du système au prochain `install.sh`. Il fallait déjà un compte sur la machine ; rien n'était possible par le réseau. Relancer `install.sh` en 0.9 corrige une box existante.
