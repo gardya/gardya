@@ -9,6 +9,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -48,3 +50,29 @@ jobs:
         with:
           body_path: notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}
+
+  # The archive « box update » installs: box/ pinned on the image just pushed, signed without a key (Sigstore ties the
+  # signature to this workflow and this tag; box/lib/verify-bundle.sh checks both). « box update » ignores a release
+  # until both files are there.
+  box:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build, sign and check the archive
+        env:
+          DIGEST: ${{ needs.release.outputs.digest }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          a=$(box/scripts/bundle.sh "$v" "ghcr.io/$GITHUB_REPOSITORY:$v@$DIGEST" dist)
+          cosign=$(awk '$1 == "COSIGN" {print $2}' box/versions.lock)
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            -v "$PWD/dist:/dist" "$cosign" sign-blob --yes --bundle "/$a.sigstore.json" "/$a"
+          box/lib/verify-bundle.sh "$a" "$v" "$cosign"
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.sigstore.json
