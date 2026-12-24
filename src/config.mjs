@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ENV_PREFIX } from './meta.mjs';
 import { Policy } from './privacy.mjs';
 import { parseMembers } from './members.mjs';
+import { parseHome } from './home.mjs';
 import { parseTriage } from './triage.mjs';
 import { parseNotify, checkNotifyUrl } from './notify.mjs';
 import { parseDossiers } from './dossier.mjs';
@@ -87,6 +88,8 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
     if (!u) throw new Error(`notify.enabled needs ${ENV_PREFIX}NOTIFY_URL (the ntfy topic, Discord webhook or webhook URL)`);
     cfg.notify.url = checkNotifyUrl(u);
   }
+  cfg.home = parseHome(raw.home);
+  cfg.home.state_dir = path.resolve(base, cfg.home.state_dir);
   cfg.household = parseMembers(cfg.members, cfg.shared, cfg.members_unassigned);
 
   if (!demo) {
