@@ -113,7 +113,11 @@ code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "Authorization: Bear
 [ -n "$(find "$DATA_DIR/immich/library" -name '*.png' -print -quit)" ] || fail "the photo is not in $DATA_DIR/immich/library"
 [ "$(stat -c %a "$DATA_DIR"/immich/db/[0-9]*)" = 700 ] || fail "the Immich database is not private"
 IMKEY=$(cat "$BOX/secrets/immich_api_key")
-curl -fsS "${CA[@]}" -H "x-api-key: $IMKEY" -H 'Content-Type: application/json' -d '{}' "$IM/search/metadata" | grep -q '"total":1' || fail "Hearthold's key does not read the photos"
+for _ in $(seq 30); do
+  seen=$(curl -fsS "${CA[@]}" -H "x-api-key: $IMKEY" -H 'Content-Type: application/json' -d '{}' "$IM/search/metadata") || fail "Hearthold's key is refused by Immich"
+  case "$seen" in *'"count":1,'*) break ;; esac; sleep 1
+done
+[[ "$seen" == *'"count":1,'* ]] || fail "Hearthold's key does not read the photos"
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "x-api-key: $IMKEY" -F assetData=@/tmp/e2e.png -F fileCreatedAt=2026-01-02T03:04:05.000Z -F fileModifiedAt=2026-01-02T03:04:05.000Z "$IM/assets")
 [ "$code" = 403 ] || fail "Hearthold's key can add photos ($code)"
 curl -fsS "${CA[@]}" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "https://$IP:8444/mcp" | grep -q 'find_photos\|search_photos' || fail "Hearthold has no photo tool"

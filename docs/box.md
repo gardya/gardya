@@ -43,7 +43,8 @@ L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
    lecture seule ;
 7. affiche les adresses.
 
-Si les données sont sur le disque système et qu'il reste moins de 100 Go, l'installation propose les autres disques.
+Si les données sont sur le disque système et qu'il reste moins de 100 Go, l'installation propose les autres disques. Mettez
+tout le dossier de données sur le grand disque (`--data-dir`), pas `immich/library` seul.
 `--data-dir` choisit le dossier directement. Si ce dossier contient déjà autre chose, ou si c'est un disque entier, la box
 crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers avec les vôtres.
 

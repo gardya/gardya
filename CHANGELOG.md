@@ -10,6 +10,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ### Corrigé
 - Box : seuls les ports des applications choisies sont exigés et ouverts (80 et 443 seulement avec un domaine).
 - Box : si `install.sh` échoue avant d'avoir appliqué les nouveaux réglages, il dit que la box tourne encore avec les anciens.
+
 ### Modifié
 - Box : image Hearthold 0.8.0-alpha.1 figée dans `box/versions.lock` (`box pair` fonctionne avec l'image publiée).
 
