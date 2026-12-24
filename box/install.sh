@@ -221,6 +221,20 @@ check_previous_data() {
   die "the data of the box is in $PREVIOUS_DATA: stop it (box down), move that folder (with its $MARKER file) to $DATA_DIR, then run this again"
 }
 
+# The databases need a Linux disk of this machine: owners and locks do not exist, or not reliably, on a network share or a
+# Windows disk, and the data ends up damaged. Said here rather than by an application that does not start.
+check_disk_type() { # EXISTING FOLDER
+  local type
+  type=$(stat -f -c %T "$1" 2>/dev/null) || type=unknown
+  case "$type" in
+    ext2/ext3|ext4|xfs|btrfs|zfs|f2fs|bcachefs) return 0 ;;
+    nfs*|smb*|cifs|fuse*|msdos|exfat|ntfs*|v9fs|ceph|afs|vboxsf|vmhgfs)
+      [ ! -e "$DATA_DIR/$MARKER" ] || { warn "$DATA_DIR is on a network share or a Windows disk ($type): its databases may be damaged. Move it to a Linux disk of this machine"; return 0; }
+      die "$DATA_DIR is on a network share or a Windows disk ($type): the databases would be damaged. Choose a folder on a disk of this machine in ext4, btrfs or xfs (a NAS or a USB disk is fine for « box backup »)" ;;
+    *) if enabled immich; then die "$DATA_DIR is on a kind of disk the photos (Immich) refuse ($type): choose another folder with --data-dir, or leave immich out of --apps"; fi
+       warn "$DATA_DIR is on a kind of disk that is not tested ($type)" ;;
+  esac
+}
 check_disk() {
   check_previous_data
   own_data_dir
@@ -247,6 +261,7 @@ check_disk() {
       fi
     fi
   fi
+  check_disk_type "$p"
   local need=20; [ ! -e "$DATA_DIR/$MARKER" ] || need=2   # already installed: a box filled over the years must still be repaired and updated
   [ "$avail_gb" -ge "$need" ] || die "${avail_gb} GB free for $DATA_DIR: $need GB at least"
   say "data: $DATA_DIR (${avail_gb} GB free)"
