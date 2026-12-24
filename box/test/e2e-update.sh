@@ -140,6 +140,13 @@ curl -s "${CA[@]}" -o /dev/null --max-time 10 "https://$IP/" && fail "the box is
 curl -sk -o /dev/null --max-time 10 --connect-to "::127.0.0.1:" "https://$IP/" || fail "the new version does not answer on the machine itself"
 kill -9 -- "-$(ps -o pgid= -p "$CUT" | tr -d ' ')"; wait "$CUT" 2>/dev/null || true
 "$HERE/install.sh" --yes >"$T/out" 2>&1 && fail "install.sh runs over an interrupted update"
+# The machine starts again without the data disk: nothing is touched, and the way back is still there once it is mounted.
+mv "$DATA_DIR" "$DATA_DIR.away"; mkdir "$DATA_DIR"
+box update --yes >"$T/out" 2>&1 && fail "the interrupted update is undone without its data"
+grep -q 'is its disk mounted' "$T/out" || fail "data disk not mounted: unexpected message"
+[ "$(cat "$BOX/.update/phase")" = installing ] || fail "data disk not mounted: the interrupted update is forgotten"
+rmdir "$DATA_DIR" || fail "data disk not mounted: something was written in its place"
+mv "$DATA_DIR.away" "$DATA_DIR"
 box update --yes >"$T/out" 2>&1 || fail "the interrupted update was not undone"
 intact "$FIRST" "interrupted update"
 rm -rf "$DATA_DIR/.update" "$BOX"/.update/failed-*
@@ -148,9 +155,10 @@ ok "interrupted update: closed meanwhile, then undone by the next box update"
 
 # 5. A good version.
 scenario_good() {
-archive 90.0.0-alpha.6
+archive 90.0.0-alpha.6 "warn 'e2e: to be shown'"
 box update --yes --unsigned --archive "$A" >"$T/out" 2>&1 || fail "update"
 intact 90.0.0-alpha.6 "update"
+grep -qF "WARNING: e2e: to be shown" "$T/out" || fail "the warnings of the installation stay hidden"
 [ ! -e "$DATA_DIR/.update" ] || fail "a successful update leaves files in the data folder"
 st=$(box status 2>&1 || true); echo "$st" | grep -q '^paperless .*healthy' || fail "box status after the update"
 "$HERE/../box/box" status >/dev/null 2>&1 || fail "box status"

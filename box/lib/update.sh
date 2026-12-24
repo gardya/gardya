@@ -171,6 +171,10 @@ finished() { rm -f -- "$WORK/phase" "$WORK/journal" "$WORK/kept" "$WORK"/data.* 
 recover() {
   local p; p=$(phase)
   unset BOX_BIND
+  # Going back moves folders: without its disk there is nothing to move, the box would start empty and the way back be forgotten.
+  if [ ! -e "$DATA_DIR/.hearthold-box" ]; then
+    warn "the data of the box is not in $DATA_DIR: is its disk mounted? Nothing was touched. Once it is: sudo box update"; return 1
+  fi
   case "$p" in
     copying) # nothing was changed yet
       step "Starting the box again, unchanged"
@@ -348,6 +352,9 @@ main() {
   recover || { trap - EXIT; exit 1; }
   for a in $old_images; do grep -qF -- "=$a" "$BOX_DIR/.env" || docker image rm "$a" >/dev/null 2>&1 || true; done
   say ""; say "The box is up to date: version $TO."
+  # The installation wrote to its log only: what it warned about must not stay there.
+  a=$(grep -aF 'WARNING: ' "$WORK/update.log" | sort -u | head -n 10) || true
+  [ -z "$a" ] || { say ""; say "The installation warned about this:"; say "$a"; }
 }
 
 while [ $# -gt 0 ]; do
