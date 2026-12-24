@@ -10,6 +10,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ### Modifié
 - Box : image Hearthold 0.7.0-alpha.1 figée dans `box/versions.lock` (agendas, budget et abonnements fonctionnent avec l'image publiée).
 
+### Sécurité
+- Box : le compte du foyer de Wallos est créé pendant l'installation, avant que Wallos soit joignable (`box secrets show subscriptions`) ; avant, le premier visiteur du réseau local en devenait administrateur. Un compte déjà présent est gardé tel quel.
+
 ## [0.7.0-alpha.1] - 2026-12-20
 
 La box installe aussi les agendas, le budget et les abonnements, reliés à Hearthold.

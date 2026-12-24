@@ -12,7 +12,7 @@ usage() {
 box status                     health, address and version of each application
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
-box secrets show APP           show a password or token (paperless, hearthold, agenda, budget), on this terminal only
+box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions), on this terminal only
 box uninstall [--purge]        remove the box; keeps the data and secrets unless --purge
 EOF
 }
@@ -66,7 +66,10 @@ secrets_show() {
     hearthold) printf 'Hearthold %s\n  token (Authorization: Bearer …): %s\n' "$URL_HEARTHOLD" "$(cat "$BOX_DIR/secrets/hearthold_token")" ;;
     agenda) printf 'Calendars %s (DAVx5 on Android: « Login with URL and user name »)\n  user: %s\n  password: %s\n' "${URL_RADICALE:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/radicale_family_password")" ;;
     budget) printf 'Budget (Actual) %s\n  server password: %s\n' "${URL_ACTUAL:-}" "$(cat "$BOX_DIR/secrets/actual_password")" ;;
-    *) echo "box secrets show paperless|hearthold|agenda|budget" >&2; exit 2 ;;
+    subscriptions)
+      [ -s "$BOX_DIR/secrets/wallos_password" ] || { echo "no Wallos password kept by the box: Wallos is not installed, or its account was not made by the box" >&2; exit 1; }
+      printf 'Subscriptions (Wallos) %s\n  user: %s\n  password: %s\n' "${URL_WALLOS:-}" "${CAL_USER:-}" "$(cat "$BOX_DIR/secrets/wallos_password")" ;;
+    *) echo "box secrets show paperless|hearthold|agenda|budget|subscriptions" >&2; exit 2 ;;
   esac
 }
 

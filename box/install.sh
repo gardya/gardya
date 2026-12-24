@@ -278,7 +278,7 @@ render() {
   mkdir -p "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold/config" "$INSTALL_DIR/radicale"
   cp "$HERE/compose.yaml" "$INSTALL_DIR/compose.yaml"
   cp "$HERE/versions.lock" "$INSTALL_DIR/versions.lock"
-  cp "$HERE/lib/paperless-chat-ro.py" "$INSTALL_DIR/lib/"
+  cp "$HERE/lib/paperless-chat-ro.py" "$HERE/lib/wallos-account.php" "$INSTALL_DIR/lib/"
   cp "$HERE/box" "$INSTALL_DIR/box"; chmod 755 "$INSTALL_DIR/box"
 
   cat > "$INSTALL_DIR/.env" <<EOF
@@ -459,7 +459,7 @@ a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}</style></head>
 <a class="app" href="$URL_PAPERLESS"><b>Paperless</b><small>Household papers: scan, search, deadlines</small></a>
 $(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
 $(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: box secrets show budget</small></a>' "$URL_ACTUAL")
-$(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. Create the household account on the first visit</small></a>' "$URL_WALLOS")
+$(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: box secrets show subscriptions</small></a>' "$URL_WALLOS")
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
 $cert
 <p><small>No automatic backup yet (version 0.7): copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.</small></p>
@@ -533,7 +533,7 @@ wire() {
   compose run --rm --no-deps -T hearthold check --config /config/hearthold.json | sed -n '1,3p;/WARNING/p'
 }
 
-# Calendars and budget: started, then prepared through their API (box-wire), secrets read from files.
+# Calendars, budget and subscriptions: started, then prepared, secrets read from files.
 wire_others() {
   local apps=() a
   for a in radicale actual wallos; do enabled "$a" && apps+=("$a"); done
@@ -547,7 +547,23 @@ wire_others() {
     compose run --rm --no-deps -T --user 0:0 -e BOX_ACTUAL_PASSWORD_FILE=/run/box/pw \
       -v "$INSTALL_DIR/secrets/actual_password:/run/box/pw:ro" hearthold box-wire actual
   fi
+  if enabled wallos; then wire_wallos; fi
   say "applications: ${apps[*]}"
+}
+
+# Household account of Wallos. An account already there is never touched; when the box did not make it, no password is
+# kept: « box secrets show subscriptions » would show one that does not work.
+wire_wallos() {
+  local pw="$INSTALL_DIR/secrets/wallos_password" fresh=0 answer
+  [ -s "$pw" ] || fresh=1
+  gen_secret wallos_password 18
+  answer=$(compose exec -T -u www-data -w /var/www/html wallos php -r "$(sed 1d "$INSTALL_DIR/lib/wallos-account.php")" -- \
+    "$CAL_USER" "$BOX_LANG" "$([ "$BOX_LANG" = fr ] && echo EUR || echo USD)" < "$pw") || die "could not create the Wallos account"
+  case "$answer" in
+    created) say "wallos: household account « $CAL_USER »" ;;
+    exists) [ "$fresh" = 0 ] || rm -f "$pw"; say "wallos: account already there, kept" ;;
+    *) die "unexpected answer from Wallos while creating the account: $answer" ;;
+  esac
 }
 
 summary() {
@@ -560,7 +576,7 @@ The box is ready.
   Hearthold (MCP)   $URL_HEARTHOLD   token: box secrets show hearthold
 $(enabled radicale && printf '  Calendars      %s   user « %s », password: box secrets show agenda\n' "$URL_RADICALE" "$CAL_USER")
 $(enabled actual && printf '  Budget         %s   server password: box secrets show budget\n' "$URL_ACTUAL")
-$(enabled wallos && printf '  Subscriptions  %s   create the household account on the first visit\n' "$URL_WALLOS")
+$(enabled wallos && printf '  Subscriptions  %s   user and password: box secrets show subscriptions\n' "$URL_WALLOS")
   State          box status
 
 No automatic backup yet (version 0.7): copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.
