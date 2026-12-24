@@ -14,6 +14,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : chaque application est limitée à 1 000 processus. Une application déréglée ne bloque plus toute la machine.
 
 ### Corrigé
+
+- Box en français : `box update` s'arrêtait en erreur juste avant d'annoncer la fin, alors que la mise à jour était bien faite. En partant de la 0.10, l'ancienne commande affiche encore une dernière fois « bad array subscript » : la box est à jour quand même.
+- L'installation annonçait « La box est prête » même quand sa page d'accueil ne démarrait pas. Elle le vérifie maintenant.
 - Sur une machine qui a beaucoup de cœurs et peu de mémoire, la lecture d'un gros PDF ne risque plus de prendre toute la mémoire : Paperless lit moins de pages à la fois.
 - `hearthold triage --undo` remet le champ « Échéance » vide s'il l'était avant, au lieu de le retirer du document.
 
