@@ -1,6 +1,7 @@
 // Internal command used by the box installer (box/install.sh), not by people: `hearthold box-wire <app>`.
 // It prepares an application the box has just installed, through its API, so that `hearthold init --yes` finds
 // something sensible. Secrets are read from files (never from arguments, which `ps` shows) and never printed.
+import { calendarProfile } from './apple.mjs';
 import fs from 'node:fs';
 import dns from 'node:dns/promises';
 
@@ -262,6 +263,8 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
     }
     case 'adguard':
       return wireAdguard({ url: env.BOX_ADGUARD_URL || 'http://adguard:80', user: env.BOX_ADGUARD_USER, passwordFile: env.BOX_ADGUARD_PASSWORD_FILE, fetchImpl, log });
+    case 'iphone-calendars': // the password comes on standard input
+      return process.stdout.write(calendarProfile({ url: env.BOX_CALENDARS_URL, user: env.BOX_CALENDARS_USER, password: fs.readFileSync(0, 'utf8').trim() }));
     case 'vault-invite':
       return inviteToVault({ url: env.BOX_VAULTWARDEN_URL || 'http://vaultwarden:80', email: env.BOX_VAULT_EMAIL, tokenFile: env.BOX_VAULT_TOKEN_FILE, fetchImpl, log });
     case 'config':

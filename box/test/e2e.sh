@@ -212,6 +212,22 @@ systemctl start hearthold-box-alerts.timer
 kill "$LISTENER"
 ok "alerts: told once when it lasts, then when all is well"
 
+# iPhone: the profile is offered while the command waits, with the type Safari expects, and to nobody afterwards.
+CADDY=$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=caddy)
+sleep 25 | box pair --iphone >"$OUT" 2>&1 & PAIR=$!
+P=""; for _ in $(seq 20); do P=$(docker exec "$CADDY" find /srv/pair -name '*.mobileconfig' -size +0 | head -n 1); [ -n "$P" ] && break; sleep 1; done
+[ -n "$P" ] || { cat "$OUT"; fail "box pair --iphone makes no profile"; }
+PURL="https://$IP/${P#/srv/}"
+curl -fsS "${CA[@]}" -o "$OUT.profile" -w '%{content_type}' "$PURL" | grep -qx 'application/x-apple-aspen-config' || fail "the profile has not the type Safari expects"
+grep -qF "<string>$CALPW</string>" "$OUT.profile" || fail "the profile has not the password of the calendars"
+rm -f "$OUT.profile"
+wait "$PAIR" || fail "box pair --iphone"
+grep -qF -- "$CALPW" "$OUT" && fail "box pair --iphone prints the calendar password in clear"
+grep -qF -- "$(basename "$(dirname "$P")")" "$OUT" && fail "box pair --iphone prints the address of the profile in clear"
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "$PURL"); [ "$code" = 404 ] || fail "the profile is still offered afterwards ($code)"
+[ -z "$(find "$BOX" "$DATA_DIR" -name "*.mobileconfig")" ] || fail "the profile was written on the disk"
+ok "box pair --iphone: calendar profile offered for the time of the command only"
+
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
 echo "$st" | grep -q 'no longer an address' && fail "box status: false alarm on the address: $st"

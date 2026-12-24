@@ -104,7 +104,7 @@ box secrets show budget       # mot de passe du serveur Actual
 box secrets show subscriptions  # compte et mot de passe de Wallos
 box secrets show photos       # adresse e-mail et mot de passe d'Immich
 box secrets show dns          # compte et mot de passe d'AdGuard
-box pair                      # QR codes pour régler un téléphone
+box pair                      # QR codes pour régler un téléphone (sudo box pair --iphone pour un iPhone)
 sudo box invite lea@example.org  # laisser une personne ouvrir son compte dans Vaultwarden
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
@@ -214,6 +214,9 @@ signale et propose deux solutions :
 - **Téléphones** : `box pair` affiche deux QR codes à scanner avec l'appareil photo, téléphone sur le Wi-Fi de la maison. Le
   premier ouvre la page d'accueil (certificat à installer, liens vers tout). Le second, pour Android, ouvre DAVx5 avec
   l'adresse, le compte et le mot de passe des agendas déjà remplis : il contient ce mot de passe, ne le montrez qu'au foyer.
+  Sur iPhone et iPad, `sudo box pair --iphone` propose à la place un profil à installer (Réglages → Profil téléchargé) :
+  installez **et approuvez** d'abord le certificat de la page d'accueil. Le profil est gardé en mémoire 5 minutes au plus, jamais sur le disque.
+  Si l'adresse de la box change, supprimez l'ancien profil de l'iPhone avant d'installer le nouveau.
 - **Agendas** : sans QR code, sur Android, DAVx5 → « Connexion avec une URL et un nom d'utilisateur » ; sur iPhone, Réglages →
   Calendrier → Comptes → Autre → Compte CalDAV. Adresse, compte et mot de passe : `box secrets show agenda`. Hearthold
   lit tous les agendas du foyer et n'y écrit jamais.
@@ -258,7 +261,6 @@ n'y revient pas. Hearthold et l'assistant IA n'ont pas accès à cet historique.
 
 - Les mises à jour ne se lancent pas toutes seules : `sudo box update`, quand vous le voulez.
 - Pas d'accès depuis l'extérieur ni de connexion unique pour l'instant.
-- Sur iPhone, le compte des agendas se saisit encore à la main (le QR code des agendas est pour DAVx5, sur Android).
 
 ## Ce que contient la box
 
