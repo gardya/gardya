@@ -356,6 +356,10 @@ case "$st" in *'sudo box status'*) ;; *) fail "an ordinary account is not told t
 st=$(script -qec 'setpriv --reuid 65534 --regid 65534 --clear-groups box update --help' /dev/null </dev/null 2>&1 || true)
 case "$st" in *--skip-backup*) ;; *) fail "an ordinary account cannot read the help: $st" ;; esac
 ok "box status"
+# Installed with --lang fr, and not told to speak English this time.
+said=$(env -u BOX_MESSAGES box apps); echo "$said" | grep -Eq '^adguard +pas installé$' || fail "a box installed in French does not speak French: $said"
+said=$(env -u BOX_MESSAGES box check || true); [ "$said" = "Tout va bien." ] || fail "box check in French: $said"
+ok "messages in the language of the box"
 
 # The router gave the machine another address: box status says so, and the command it shows repairs the box.
 sed -i 's/^BOX_IP=.*/BOX_IP=203.0.113.99/' "$BOX/.env"
@@ -524,9 +528,6 @@ box apps add nonsense >/dev/null 2>&1 && fail "box apps accepts an unknown appli
 box apps remove wallos radicale adguard tailscale "${IMG_FLAG[@]}" >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
 grep -qxF COMPOSE_PROFILES=paperless,actual "$BOX/.env" || fail "box apps remove: $(grep COMPOSE_PROFILES "$BOX/.env")"
 [ "$(box apps | awk '$2 == "installed" {print $1}' | xargs)" = "paperless actual" ] || fail "box apps: $(box apps)"
-env -u BOX_MESSAGES box apps | grep -Eq "^wallos +pas installé$" || fail "a box installed in French does not speak French"
-env -u BOX_MESSAGES box check | grep -qx "Tout va bien." || fail "box check in French"
-ok "messages in the language of the box"
 grep -q 'AdGuard is taken out' "$OUT" || fail "no warning when AdGuard is taken out"
 [ -z "$(ss -Hlnu "src $IP and sport = :53")" ] || fail "port 53 still open without AdGuard"
 ok "AdGuard: resolves, blocks advertising, protected by a password; a warning when it is taken out"
