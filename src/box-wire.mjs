@@ -261,6 +261,12 @@ export function mergeMissing({ configFile, extraFile, writtenFile, log = () => {
   for (const k of added) cfg[k] = extra[k];
   for (const k of moved) cfg[k].public_url = extra[k].public_url;
   const save = (file, data) => { fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 2) + '\n', { mode: 0o644 }); fs.renameSync(file + '.tmp', file); };
+  // The links of the home screen follow too, unless someone changed them.
+  const links = (o) => JSON.stringify(o?.home?.links);
+  if (!added.includes('home') && written.home && links(cfg) === links(written) && links(cfg) !== links(extra) && extra.home) {
+    cfg.home.links = extra.home.links;
+    if (!moved.includes('home')) moved.push('home');
+  }
   if (added.length || moved.length) save(configFile, cfg);
   if (writtenFile) save(writtenFile, extra);
   if (!added.length && !moved.length) log('hearthold: configuration already there, kept');

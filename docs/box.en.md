@@ -118,6 +118,13 @@ sudo box uninstall --purge    # also delete the papers, settings and secrets of 
 `--purge` deletes only what the box created: its own folders in the data folder, which is marked by a `.hearthold-box` file, and
 `/opt/hearthold-box`. It refuses a folder without that mark.
 
+### The week on your phone
+
+`box devices add` shows a QR code: the phone that scans it sees the appointments of the next 7 days and the deadlines of the next 30 days,
+without AI and without being able to change anything ([accueil.md](accueil.md), in French). Install the certificate of the box first.
+`box devices` lists the connected phones, `box devices remove ID` cuts one off. These connections are not backed up: after
+`box restore`, connect the phones again.
+
 ### Ask for help
 
 `sudo box report` prepares a text to join to a request for help: versions, memory, disk, state of the applications and the **number** of

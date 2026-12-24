@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { parseHome } from '../src/home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -45,7 +46,10 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.equal(caddy.match(/@admin path/g).length, 1, 'only for Vaultwarden');
   assert.match(env, /^URL_VAULTWARDEN=https:\/\/192\.168\.1\.10:8449$/m);
   const extra = JSON.parse(read('hearthold/extra.json'));
-  assert.deepEqual(Object.keys(extra), ['paperless', 'caldav', 'actual', 'wallos', 'immich'], 'passwords are never linked to Hearthold');
+  assert.deepEqual(Object.keys(extra), ['paperless', 'caldav', 'actual', 'wallos', 'immich', 'home'], 'passwords are never linked to Hearthold');
+  assert.equal(extra.home.enabled, true); assert.equal(extra.home.public_url, 'https://192.168.1.10:8444');
+  assert.deepEqual(extra.home.links.map((l) => `${l.name} ${l.url.slice(-4)}`), ['Papiers 8443', 'Budget 8446', 'Abonnements 8447', 'Photos 8448', 'Coffre 8449']);
+  parseHome(extra.home);
   assert.equal(extra.caldav.url, 'http://radicale:5232/famille/');
   assert.equal(extra.caldav.username, 'hearthold');
   assert.equal(extra.caldav.write, false);
@@ -60,6 +64,7 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(home, /guest-sheet.html\?lang=fr/); assert.match(read('home/guest-sheet.html'), /Content-Security-Policy/);
   assert.match(home, /box secrets show agenda/);
   assert.match(home, /fetch\('status\.json'/, 'the state of the box');
+  assert.match(home, /href="https:\/\/192\.168\.1\.10:8444\/home\/"/);
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8443"/);
   assert.match(home, /hearthold-box-root\.crt/);
   assert.match(home, /Android.*iPhone.*Windows.*macOS/s);
@@ -125,7 +130,8 @@ test('--apps: only the chosen applications, Paperless always', { skip }, () => {
   assert.equal(r.status, 0, r.stderr);
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless,actual$/m);
-  assert.deepEqual(Object.keys(JSON.parse(read('hearthold/extra.json'))), ['paperless', 'actual']);
+  assert.deepEqual(Object.keys(JSON.parse(read('hearthold/extra.json'))), ['paperless', 'actual', 'home']);
+  assert.deepEqual(JSON.parse(read('hearthold/extra.json')).home.links.map((l) => l.url.slice(-4)), ['8443', '8446'], 'links to the installed applications only');
   assert.doesNotMatch(read('caddy/Caddyfile'), /radicale|wallos|immich|vaultwarden|adguard/);
   assert.doesNotMatch(read('home/index.html'), /Calendars|Subscriptions|Photos/);
   r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(dir), '--ip', '192.168.1.10', '--apps', 'none'], { encoding: 'utf8' });

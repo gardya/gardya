@@ -132,6 +132,11 @@ marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). El
 d'erreurs dans leurs journaux. Il ne contient ni nom, ni adresse, ni domaine, ni mot de passe, ni titre de papier, ni ligne de
 journal. Il s'affiche d'abord, puis s'enregistre si vous le voulez ; rien n'est envoyé. Si l'installation a échoué avant la fin :
 `sudo hearthold/box/lib/report.sh`. Pour essayer la box et donner votre avis : [tester-la-box.md](tester-la-box.md).
+### La semaine sur le téléphone
+
+`box devices add` affiche un QR code : le téléphone qui le scanne voit les rendez-vous des 7 jours et les échéances des 30 jours, sans
+IA et sans pouvoir rien modifier ([docs/accueil.md](accueil.md)). Installez d'abord le certificat de la box. `box devices` liste les
+téléphones reliés, `box devices remove ID` en coupe un. Ces accès ne sont pas sauvegardés : après `box restore`, reliez les téléphones de nouveau.
 
 ## Mettre à jour
 

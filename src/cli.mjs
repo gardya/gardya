@@ -192,7 +192,7 @@ async function main(argv) {
     if (!cfg.home.enabled) throw new Error('the home screen is disabled: set home.enabled to true (see docs/accueil.md)');
     const [, action, id] = positionals, devices = new Devices(cfg.home.state_dir), { members } = cfg.household;
     if (action === 'devices') {
-      const list = devices.list().map((d) => ({ ...d, sees: d.member === null ? 'the whole household' : members.find((m) => m.id === d.member)?.name ?? 'nothing (no longer a member)' }));
+      const list = devices.list().map((d) => ({ ...d, sees: d.member === null ? 'THE WHOLE HOUSEHOLD' : members.find((m) => m.id === d.member)?.name ?? 'nothing (no longer a member)' }));
       if (values.json) console.log(JSON.stringify(list, null, 2));
       else console.log(list.length ? list.map((d) => `${d.id}  ${d.name.padEnd(8)} sees: ${d.sees}  paired ${d.paired}, last used ${d.last_used}`).join('\n') : 'no device');
       return;

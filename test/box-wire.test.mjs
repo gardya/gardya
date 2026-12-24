@@ -154,6 +154,13 @@ test('configuration: a new address of the box is followed, an address changed by
   assert.equal(out.actual.public_url, undefined, 'removed by hand: not put back');
   assert.deepEqual(get('written'), urls('10.0.0.2'), 'the record follows');
   assert.deepEqual(run().moved, []);
+  // Home screen: added, then its links follow the address and the applications, unless changed by hand.
+  const home = (ip, n = 1) => ({ ...urls('10.0.0.2'), home: { enabled: true, public_url: `https://${ip}:8444`, links: [{ name: 'Papiers', url: `https://${ip}:8443` }, { name: 'Photos', url: `https://${ip}:8448` }].slice(0, n) } });
+  put('extra', home('10.0.0.2')); assert.deepEqual(run().added, ['home']);
+  put('extra', home('10.0.0.2', 2)); assert.deepEqual(run().moved, ['home']); assert.equal(get('cfg').home.links.length, 2);
+  put('cfg', { ...get('cfg'), home: { ...get('cfg').home, enabled: false, links: [] } });
+  put('extra', home('10.0.0.9', 2)); assert.deepEqual(run().moved, ['home']);
+  assert.deepEqual(get('cfg').home, { enabled: false, public_url: 'https://10.0.0.9:8444', links: [] }, 'turned off and emptied by hand: kept');
   put('extra', urls('10.0.0.3'));
   fs.writeFileSync(f('written'), '{"paperl');
   assert.deepEqual(run().moved, [], 'a damaged record changes nothing');
