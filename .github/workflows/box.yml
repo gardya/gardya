@@ -88,4 +88,4 @@ jobs:
       - run: docker build -t hearthold:ci .
       - name: free the ports the box needs
         run: sudo systemctl stop apache2 nginx 2>/dev/null || true
-      - run: sudo box/test/e2e-upgrade.sh 0.8.0-alpha.1 hearthold:ci
+      - run: sudo box/test/e2e-upgrade.sh 0.9.0-alpha.1 hearthold:ci
