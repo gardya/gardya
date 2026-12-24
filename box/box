@@ -25,7 +25,7 @@ box logs [SERVICE]             last lines of the logs (paperless, hearthold, cad
 box report                     what to join to a request for help: nothing about your household in it, nothing sent
 box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
 box pair [--iphone]            QR codes to set up a phone: home page, then calendars (DAVx5, or --iphone), on this terminal only
-box devices [add | remove ID]   phones that show the week and the deadlines (add --member ID: what that person may see)
+box devices [add | remove ID]   phones that show the week and the deadlines (add --member ID: what that person may see; add --deposit: may add papers to Paperless)
 box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
 box update auto on | off       install releases by itself, at night (needs a backup)
 box remote                     access from outside (Tailscale): connect the box to your account, or see what is left to do
@@ -178,6 +178,41 @@ pair() {
   printf 'davx5://%s:%s@%s/%s/' "$CAL_USER" "$pw" "${URL_RADICALE#https://}" "$CAL_USER" | qr
 }
 
+set_deposit() { # on | off
+  # As the owner of that folder: the container has no capability to write in the folder of another.
+  compose run --rm --no-deps -T --user "$(stat -c %u:%g "$BOX_DIR/hearthold/config")" -v "$BOX_DIR/hearthold:/out" \
+    -e BOX_CONFIG=/out/config/hearthold.json -e BOX_DEPOSIT="$1" hearthold box-wire deposit < /dev/null
+}
+restart_hearthold() { compose up -d --wait --no-deps --force-recreate hearthold; }
+
+# Papers added from a phone: a Paperless account that can only add, made the first time it is asked for. Everything is
+# looked at again each time: a backup older than it, or a workflow disabled by hand, would lose papers from sight.
+prepare_deposit() { # 1: also from the Internet
+  [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box devices add --deposit" >&2; exit 1; }
+  not_updating
+  if [ "$(env_of BOX_PUBLIC)" = 1 ] && [ "$1" != 1 ]; then
+    echo "this box is open to the Internet (--public): a phone could add papers from anywhere. If you want that: --deposit --from-internet" >&2; exit 1
+  fi
+  local out state new="$BOX_DIR/secrets/.deposit.tmp" kept="$BOX_DIR/secrets/paperless_deposit" on
+  out=$(compose exec -T paperless bash -c "$(cat "$BOX_DIR/lib/paperless-shell.sh")" < "$BOX_DIR/lib/paperless-deposit.py" 2>&1) || true
+  state=$(sed -n 's/^HEARTHOLD_BOX_DEPOSIT_WORKFLOW //p' <<< "$out")
+  case "$state" in
+    ok) ;;
+    off) echo "In Paperless, the workflow « Hearthold: papers added from a phone have no owner » is disabled or was changed: the papers added would not be seen by Hearthold. Enable it, or delete it and run this again (it is made anew)." >&2; exit 1 ;;
+    account) echo "Paperless already has an account « depot » that the box did not make: rename it, then run this again." >&2; exit 1 ;;
+    *) grep -v HEARTHOLD_BOX_TOKEN <<< "$out" | tail -20 >&2; echo "could not prepare the Paperless account that adds papers" >&2; exit 1 ;;
+  esac
+  install -m 600 /dev/null "$new"; sed -n 's/^HEARTHOLD_BOX_TOKEN //p' <<< "$out" | tr -d '\n' > "$new"
+  [ -s "$new" ] || { rm -f "$new"; echo "Paperless gave no token" >&2; exit 1; }
+  on=$(sed -n 's/^  *"deposit": \(true\|false\).*/\1/p' "$BOX_DIR/hearthold/config/hearthold.json" | head -1)
+  if [ "$on" = true ] && cmp -s "$new" "$kept"; then rm -f "$new"; return 0; fi
+  chown --reference="$BOX_DIR/secrets/paperless_chat_ro" "$new"; mv "$new" "$kept"
+  if ! { set_deposit on && restart_hearthold; }; then
+    set_deposit off || true; restart_hearthold || true
+    echo "Hearthold did not start with this setting: it was put back" >&2; exit 1
+  fi
+}
+
 # Phones on the household's screen (/home/ of Hearthold). Run in the container that serves it, on the same files.
 devices() {
   local action=${1:-devices}; [ $# = 0 ] || shift
@@ -188,9 +223,12 @@ devices() {
     remove) compose "${cmd[@]}" remove "${1:-}" --config /config/hearthold.json ;;
     add)
       check_address   # the code would lead to the old address
-      compose "${cmd[@]}" pair --config /config/hearthold.json "$@" || return
+      local a deposit=0 internet=0 args=()
+      for a in "$@"; do case "$a" in --deposit) deposit=1; args+=("$a") ;; --from-internet) internet=1 ;; *) args+=("$a") ;; esac; done
+      [ "$deposit" = 0 ] || prepare_deposit "$internet"
+      compose "${cmd[@]}" pair --config /config/hearthold.json "${args[@]}" || return
       if [ -f "$BOX_DIR/home/hearthold-box-root.crt" ]; then printf 'The certificate of the box must be on the phone first: %s\n' "$URL_HOME" >&2; fi ;;
-    *) echo "box devices [add [--member ID | --household] | remove ID]" >&2; exit 2 ;;
+    *) echo "box devices [add [--member ID | --household] [--deposit] | remove ID]" >&2; exit 2 ;;
   esac
 }
 

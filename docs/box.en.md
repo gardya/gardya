@@ -125,6 +125,12 @@ without AI and without being able to change anything ([accueil.md](accueil.md), 
 `box devices` lists the connected phones, `box devices remove ID` cuts one off. These connections are not backed up: after
 `box restore`, connect the phones again.
 
+`sudo box devices add --deposit` connects a phone that can also **add papers** to Paperless (photo, file, « Share » on Android).
+The first time, the box makes the Paperless account `depot`, which can only add, and a workflow that takes that account off the papers added:
+otherwise Hearthold would not see them. A paper without an owner is visible to every Paperless account allowed to view documents, until you
+give it one. The AI stays read-only. With `--public` the box refuses, unless you add `--from-internet`; opening the box to the Internet later
+turns this off.
+
 ### Ask for help
 
 `sudo box report` prepares a text to join to a request for help: versions, memory, disk, state of the applications and the **number** of

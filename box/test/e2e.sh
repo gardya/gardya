@@ -253,8 +253,47 @@ grep -q '"events":\[' "$OUT.home" || fail "the household's screen has no appoint
 grep -q '"deadlines":\[' "$OUT.home" || fail "the household's screen has no deadlines: $(cut -c1-300 "$OUT.home")"
 DEV=$(box devices </dev/null | awk 'NR == 1 {print $1}'); box devices remove "$DEV" </dev/null >/dev/null || fail "box devices remove"
 [ "$(home_code)" = 401 ] || fail "a phone removed still sees the data"
-rm -f "$JAR" "$OUT.home"
 ok "box devices: a phone connected once, then cut off"
+
+# Papers added from a phone: seen by Hearthold's account, never readable with the token that adds them.
+paperless_py() { docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" exec -T paperless bash -c "$(cat "$BOX/lib/paperless-shell.sh")"; }
+deposit_code() { box devices add --deposit --json 2>"$OUT.err" </dev/null | sed -n 's/.*"code":"\([^"]*\)".*/\1/p' || true; }
+[ ! -s "$BOX/secrets/paperless_deposit" ] || fail "an account that writes in Paperless exists before anyone asked"
+CODE=$(deposit_code); [ -n "$CODE" ] || fail "box devices add --deposit: $(cat "$OUT.err")"
+[ "$(json_post pair "{\"code\":\"$CODE\"}")" = 200 ] || fail "the code of a phone that adds papers is refused"
+docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" exec -T hearthold node -e '
+  const text = "BT /F1 24 Tf 60 700 Td (Facture e2e depot 34,00 EUR) Tj ET";
+  const o = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  let s = "%PDF-1.4\n"; const at = o.map((b, i) => { const n = s.length; s += `${i + 1} 0 obj\n${b}\nendobj\n`; return n; }), x = s.length;
+  process.stdout.write(`${s}xref\n0 6\n0000000000 65535 f \n${at.map((n) => String(n).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);' > "$OUT.pdf" </dev/null
+curl -s "${CA[@]}" -o "$OUT.home" -b "$JAR" -H "Origin: https://$IP:8444" -H 'Content-Type: application/octet-stream' -H 'X-File-Name: e2e-depot.pdf' --data-binary "@$OUT.pdf" "$HOME_URL/deposit"
+TASK=$(sed -n 's/.*"task":"\([^"]*\)".*/\1/p' "$OUT.home"); [ -n "$TASK" ] || fail "a phone cannot add a paper: $(cat "$OUT.home")"
+for _ in $(seq 1 90); do
+  state=$(curl -s "${CA[@]}" -b "$JAR" "$HOME_URL/deposit?task=$TASK"); case "$state" in *pending*) sleep 2 ;; *) break ;; esac
+done
+[ "$state" = '{"state":"added"}' ] || fail "a paper added from a phone: $state"
+count() { curl -s "${CA[@]}" -H "Authorization: Token $1" "https://$IP:8443/api/documents/?title__icontains=$2"; }
+count "$RO" e2e-depot | grep -q '"count":1' || fail "Hearthold's account does not see a paper added from a phone"
+DEP=$(cat "$BOX/secrets/paperless_deposit"); ID=$(count "$RO" e2e-depot | sed -n 's/.*"results":\[{"id":\([0-9]*\).*/\1/p'); [ -n "$ID" ] || fail "no number for the paper added from a phone"
+for p in "" "$ID/" "$ID/download/" "$ID/preview/" "$ID/thumb/" "$ID/metadata/"; do
+  code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "Authorization: Token $DEP" "https://$IP:8443/api/documents/$p")
+  [ "$code" = 403 ] || fail "the token that adds papers reads documents/$p ($code)"
+done
+owner=$(printf 'from documents.models import Document\nprint("OWNER", Document.objects.get(title="e2e-facture").owner)\n' | paperless_py 2>/dev/null | sed -n 's/^OWNER //p')
+[ "$owner" = admin ] || fail "the paper of another account lost its owner ($owner)"
+[ -n "$(deposit_code)" ] || fail "box devices add --deposit a second time: $(cat "$OUT.err")"
+flows=$(printf 'from documents.models import Workflow\nw = Workflow.objects.filter(name__contains="added from a phone")\nprint("FLOWS", w.count())\nw.update(enabled=False)\n' | paperless_py 2>/dev/null | sed -n 's/^FLOWS //p')
+[ "$flows" = 1 ] || fail "workflows for the papers added from a phone: $flows"
+[ -z "$(deposit_code)" ] || fail "a disabled workflow is not noticed"
+grep -q 'disabled or was changed' "$OUT.err" || fail "a disabled workflow is not explained: $(cat "$OUT.err")"
+printf 'from documents.models import Workflow\nfrom django.contrib.auth.models import User\nWorkflow.objects.filter(name__contains="added from a phone").delete()\nUser.objects.filter(username="depot").delete()\n' | paperless_py >/dev/null 2>&1
+[ -n "$(deposit_code)" ] || fail "not repaired after a restoration without the account: $(cat "$OUT.err")"
+[ "$DEP" != "$(cat "$BOX/secrets/paperless_deposit")" ] || fail "the token of the deleted account was kept"
+box devices </dev/null | awk '{print $1}' | while read -r d; do box devices remove "$d" </dev/null >/dev/null || true; done
+rm -f "$JAR" "$OUT.home" "$OUT.pdf" "$OUT.err"
+ok "papers added from a phone: seen by Hearthold, unreadable with the token that adds them, one workflow, a disabled one noticed"
 
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"

@@ -138,6 +138,12 @@ journal. Il s'affiche d'abord, puis s'enregistre si vous le voulez ; rien n'est 
 IA et sans pouvoir rien modifier ([docs/accueil.md](accueil.md)). Installez d'abord le certificat de la box. `box devices` liste les
 téléphones reliés, `box devices remove ID` en coupe un. Ces accès ne sont pas sauvegardés : après `box restore`, reliez les téléphones de nouveau.
 
+`sudo box devices add --deposit` relie un téléphone qui peut aussi **ajouter des papiers** dans Paperless (photo, fichier, « Partager » d'Android).
+La première fois, la box crée dans Paperless le compte `depot`, qui peut seulement ajouter, et un workflow qui retire ce compte des papiers
+ajoutés, sinon Hearthold ne les verrait pas. Un papier sans propriétaire est visible de tous les comptes Paperless qui ont le droit de voir les
+documents, jusqu'à ce que vous lui en donniez un. L'IA reste en lecture seule. Avec `--public`, la box refuse, sauf si vous ajoutez
+`--from-internet` ; ouvrir la box à Internet plus tard éteint l'ajout de papiers.
+
 ## Mettre à jour
 
 `sudo box update` cherche la dernière version publiée, demande confirmation, puis :

@@ -304,9 +304,10 @@ services:
     environment:
       HEARTHOLD_TOKEN_FILE: /run/secrets/hearthold_token
       HEARTHOLD_PAPERLESS_TOKEN_FILE: /run/secrets/paperless_chat_ro
+      HEARTHOLD_PAPERLESS_DEPOSIT_TOKEN_FILE: /run/secrets/paperless_deposit
       HEARTHOLD_CALDAV_PASSWORD_FILE: /run/secrets/radicale_hearthold_password
       HEARTHOLD_IMMICH_API_KEY_FILE: /run/secrets/immich_api_key
-    secrets: [hearthold_token, paperless_chat_ro, radicale_hearthold_password, immich_api_key]
+    secrets: [hearthold_token, paperless_chat_ro, paperless_deposit, radicale_hearthold_password, immich_api_key]
     volumes:
       - ./hearthold/config:/config:ro
       - ${DATA_DIR}/hearthold:/data
@@ -338,6 +339,7 @@ secrets:
   paperless_secret_key: { file: ./secrets/paperless_secret_key }
   paperless_admin_password: { file: ./secrets/paperless_admin_password }
   paperless_chat_ro: { file: ./secrets/paperless_chat_ro }
+  paperless_deposit: { file: ./secrets/paperless_deposit }  # empty until « box devices add --deposit »
   hearthold_token: { file: ./secrets/hearthold_token }
   radicale_hearthold_password: { file: ./secrets/radicale_hearthold_password }
   immich_db_password: { file: ./secrets/immich_db_password }

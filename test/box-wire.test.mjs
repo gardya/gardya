@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { wirePaperless, wireRadicale, wireActual, inviteToVault, remoteSteps, wireAdguard, wireImmich, mergeMissing, seedFor, waitFor } from '../src/box-wire.mjs';
+import { wirePaperless, wireRadicale, wireActual, inviteToVault, remoteSteps, wireAdguard, wireImmich, mergeMissing, setDeposit, seedFor, waitFor } from '../src/box-wire.mjs';
 import { classifyType, deepMerge, runInit } from '../src/init.mjs';
 import { Readable, Writable } from 'node:stream';
 
@@ -289,4 +289,20 @@ test('box remote: sign in, then the route to accept, then done', () => {
   assert.match(remoteSteps({ BackendState: 'Running', Self: self }, ip), /Left to do.*tick 192\.168\.1\.10\/32/s);
   const done = remoteSteps({ BackendState: 'Running', Self: { ...self, PrimaryRoutes: [ip + '/32'], KeyExpiry: '2027-06-22T10:00:00Z' } }, ip);
   assert.match(done, /same addresses as at home/); assert.match(done, /signed out on 2027-06-22/); assert.doesNotMatch(done, /Left to do/);
+});
+
+test('box-wire deposit: only that setting changes, and nothing is allowed without the household screen', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-deposit-')), f = path.join(d, 'c.json');
+  const start = { paperless: { url: 'http://p' }, home: { enabled: true, links: [] } };
+  fs.writeFileSync(f, JSON.stringify(start));
+  assert.deepEqual(setDeposit({ configFile: f, on: false }), { changed: false });
+  assert.deepEqual(setDeposit({ configFile: f, on: true }), { changed: true });
+  assert.deepEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { ...start, home: { ...start.home, deposit: true } });
+  assert.match(fs.readFileSync(f, 'utf8'), /^ +"deposit": true/m, 'the line that the box command looks for');
+  assert.deepEqual(setDeposit({ configFile: f, on: true }), { changed: false });
+  assert.deepEqual(setDeposit({ configFile: f, on: false }), { changed: true });
+  fs.writeFileSync(f, '{}');
+  assert.deepEqual(setDeposit({ configFile: f, on: false }), { changed: false });
+  assert.throws(() => setDeposit({ configFile: f, on: true }), /is off/);
+  fs.rmSync(d, { recursive: true, force: true });
 });

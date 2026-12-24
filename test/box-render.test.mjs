@@ -28,7 +28,7 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(env, /^PAPERLESS_OCR_LANGUAGE=fra\+eng$/m);
   assert.match(env, /^PAPERLESS_ALLOWED_HOSTS=192\.168\.1\.10,paperless,localhost$/m);
   const secrets = fs.readdirSync(path.join(dir, 'secrets'));
-  assert.deepEqual(secrets.sort(), ['actual_password', 'hearthold_token', 'immich_api_key', 'immich_db_password', 'immich_password', 'paperless_admin_password', 'paperless_chat_ro', 'paperless_db_password', 'paperless_secret_key', 'radicale_family_password', 'radicale_hearthold_password', 'vaultwarden_admin_token']);
+  assert.deepEqual(secrets.sort(), ['actual_password', 'hearthold_token', 'immich_api_key', 'immich_db_password', 'immich_password', 'paperless_admin_password', 'paperless_chat_ro', 'paperless_db_password', 'paperless_deposit', 'paperless_secret_key', 'radicale_family_password', 'radicale_hearthold_password', 'vaultwarden_admin_token']);
   assert.match(env, /^COMPOSE_PROFILES=paperless,radicale,actual,wallos,vaultwarden,immich$/m);
   const values = secrets.map((s) => read(`secrets/${s}`)).filter(Boolean);
   assert.ok(values.every((v) => v.length >= 24), 'long random secrets');

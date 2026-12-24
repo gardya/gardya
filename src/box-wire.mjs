@@ -275,6 +275,17 @@ export function mergeMissing({ configFile, extraFile, writtenFile, log = () => {
   return { added, moved };
 }
 
+/** « box devices add --deposit »: let phones add papers (or not any more), in a configuration already there. */
+export function setDeposit({ configFile, on, log = () => {} }) {
+  const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  if (on && !cfg.home?.enabled) throw new Error('the screen of the household (home) is off in hearthold.json');
+  if (!!cfg.home?.deposit === on) return { changed: false };
+  cfg.home.deposit = on;
+  fs.writeFileSync(configFile + '.tmp', JSON.stringify(cfg, null, 2) + '\n', { mode: 0o644 }); fs.renameSync(configFile + '.tmp', configFile);
+  log(`hearthold: papers added from a phone: ${on ? 'allowed, phone by phone' : 'off'}`);
+  return { changed: true };
+}
+
 export async function boxWire(app, { env = process.env, fetchImpl = fetch, log = (m) => process.stderr.write(m + '\n') } = {}) {
   switch (app) {
     case 'paperless':
@@ -298,6 +309,8 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
       return inviteToVault({ url: env.BOX_VAULTWARDEN_URL || 'http://vaultwarden:80', email: env.BOX_VAULT_EMAIL, tokenFile: env.BOX_VAULT_TOKEN_FILE, fetchImpl, log });
     case 'config':
       return mergeMissing({ configFile: env.BOX_CONFIG, extraFile: env.BOX_EXTRA, writtenFile: env.BOX_WRITTEN, log });
+    case 'deposit':
+      return setDeposit({ configFile: env.BOX_CONFIG, on: env.BOX_DEPOSIT === 'on', log });
     default:
       throw new Error(`box-wire: unknown application "${app}"`);
   }

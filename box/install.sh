@@ -13,6 +13,7 @@ INSTALL_DIR=/opt/hearthold-box
 DATA_DIR=""
 DOMAIN=""
 PUBLIC=""
+WAS_PUBLIC=""
 MARKER=.hearthold-box     # marks a data folder made by the box: uninstall --purge deletes nothing elsewhere
 BOX_LANG=""
 BOX_IP=""
@@ -192,6 +193,7 @@ remember() {
     [ -n "$DOMAIN" ] || DOMAIN=$(setting BOX_DOMAIN)
     [ -n "$BOX_LANG" ] || BOX_LANG=$(setting BOX_LANG)
     [ -n "${APPS_OPT:-}" ] || APPS_OPT=$(setting COMPOSE_PROFILES)
+    WAS_PUBLIC=$(setting BOX_PUBLIC)
     if [ -z "$PUBLIC" ]; then
       PUBLIC=$(setting BOX_PUBLIC)
       # Installed by a version that did not write it: the Caddyfile tells.
@@ -377,9 +379,9 @@ secrets() {
   gen_secret immich_db_password
   gen_secret immich_password 18
   local f
-  for f in paperless_chat_ro immich_api_key; do [ -e "$INSTALL_DIR/secrets/$f" ] || : > "$INSTALL_DIR/secrets/$f"; done  # filled by the wiring
+  for f in paperless_chat_ro paperless_deposit immich_api_key; do [ -e "$INSTALL_DIR/secrets/$f" ] || : > "$INSTALL_DIR/secrets/$f"; done  # filled by the wiring
   chmod 600 "$INSTALL_DIR/secrets/"*
-  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/radicale_hearthold_password" "$INSTALL_DIR/secrets/immich_api_key"
+  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/paperless_deposit" "$INSTALL_DIR/secrets/radicale_hearthold_password" "$INSTALL_DIR/secrets/immich_api_key"
   say "in $INSTALL_DIR/secrets (mode 600); « box secrets show APP » shows a password"
 }
 
@@ -733,8 +735,7 @@ wire() {
   local errlog="$INSTALL_DIR/wire-paperless.log"
   # « docker exec » skips the image's entrypoint, which turns the *_FILE variables into values: do it here, in the container,
   # as root (the secret files are root's, mode 600), then run Django as the « paperless » user so no file becomes root's.
-  # shellcheck disable=SC2016
-  local PAPERLESS_SHELL='export PAPERLESS_SECRET_KEY="$(cat "$PAPERLESS_SECRET_KEY_FILE")" PAPERLESS_DBPASS="$(cat "$PAPERLESS_DBPASS_FILE")" BOX_ADMIN_PASSWORD="$(cat /run/secrets/paperless_admin_password)"; if command -v s6-setuidgid >/dev/null; then exec s6-setuidgid paperless python3 manage.py shell; else exec setpriv --reuid=paperless --regid=paperless --init-groups python3 manage.py shell; fi'
+  local PAPERLESS_SHELL; PAPERLESS_SHELL=$(cat "$INSTALL_DIR/lib/paperless-shell.sh")
   # Two marked lines come back: the read-only token (kept) and an administrator token (used just below, then deleted).
   install -m 600 /dev/null "$errlog"
   compose exec -T paperless bash -c "$PAPERLESS_SHELL" < "$INSTALL_DIR/lib/paperless-chat-ro.py" > "$tmp" 2> "$errlog" || true
@@ -764,6 +765,11 @@ wire() {
     # Kept as it is; only the blocks of applications installed since are added, and the addresses of the box follow it.
     compose run --rm --no-deps -T --user 0:0 -v "$INSTALL_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
       -e BOX_WRITTEN=/out/written.json hearthold box-wire config
+    # Opened to the Internet now: adding papers from a phone stops, until « box devices add --deposit » is asked for again.
+    if [ "$PUBLIC" = 1 ] && [ "$WAS_PUBLIC" != 1 ]; then
+      compose run --rm --no-deps -T --user "$(stat -c %u:%g "$INSTALL_DIR/hearthold/config")" -v "$INSTALL_DIR/hearthold:/out" \
+        -e BOX_CONFIG=/out/config/hearthold.json -e BOX_DEPOSIT=off hearthold box-wire deposit
+    fi
   else
     local ro="$INSTALL_DIR/secrets/.chat_ro_for_init"
     cat "$INSTALL_DIR/secrets/paperless_chat_ro" > "$ro"
