@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { Policy } from '../src/privacy.mjs';
+import { Paperless } from '../src/connectors/paperless.mjs';
+import { parseDossiers, planDossier, writeDossier, formatDossier } from '../src/dossier.mjs';
+import { ZipWriter } from '../src/zip-write.mjs';
+import { zipEntries, zipRead } from '../src/zip.mjs';
+import { buildApp } from '../src/app.mjs';
+import { loadConfig } from '../src/config.mjs';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hh-dossier-'));
+const policy = new Policy({ documents: { allowed_types: ['Fiscal', 'Courrier'], date_only_types: ["Pièce d'identité"] } });
+const TODAY = '2026-12-24';
+const doc = (id, title, type, created, content = 'texte') => ({ id, title, type, created, content, owner: null, tags: [], link: `https://p.example/${id}` });
+const DOCS = [
+  doc(1, "Avis d'impôt sur le revenu 2025 (note privée)", 'Fiscal', '2026-08-01'), doc(2, 'Avis d’imposition 2024', 'Fiscal', '2025-08-01'),
+  doc(3, 'Taxe foncière 2026', 'Fiscal', '2026-09-01'), doc(4, 'Carte Camille', "Pièce d'identité", '2020-01-01'),
+  doc(5, 'Bulletin de salaire novembre', 'Fiche de paie', '2026-11-30'), doc(6, 'Quittance juin', 'Courrier', '2026-06-01'),
+  doc(7, 'Attestation employeur', 'Courrier', '2026-12-01', 'Bulletin de salaire joint'), // allowed type, sensitive text
+];
+const source = (docs = DOCS, download = async (id) => ({ data: Buffer.from(`%PDF ${id}`), mime: 'application/pdf' })) => ({
+  inventory: async () => docs.map((d) => ({ ...d, content: '' })), document: async (id) => docs.find((d) => d.id === id) ?? null, download });
+const plan = (o = {}) => planDossier({ documents: source(), policy, dossier: parseDossiers().get('logement'), today: TODAY, ...o });
+const line = (p, name) => p.lines.find((l) => l.paper.name === name);
+
+test('dossier: the newest papers by title, the rules keep the rest out, what is missing is said', async () => {
+  const p = await plan();
+  const tax = line(p, "Avis d'imposition");
+  assert.deepEqual(tax.found.map((d) => d.id), [1], 'not the property tax, although its type is « Fiscal »');
+  assert.equal(tax.more, 1);
+  assert.equal(line(p, "Pièce d'identité").withheld[0].reason, 'date-only type');
+  assert.deepEqual([line(p, 'Bulletin de salaire').withheld.length, line(p, 'Bulletin de salaire').missing], [1, 2]);
+  assert.equal(line(p, 'Contrat de travail ou attestation employeur').withheld[0].reason, 'sensitive content', 'the text is read too');
+  assert.deepEqual([line(p, 'Quittance de loyer').missing, line(p, 'Quittance de loyer').too_old], [3, '2026-06-01']);
+  const text = formatDossier(p, null);
+  assert.match(text, /\[x\] Avis d'imposition/); assert.match(text, /KEPT OUT by the privacy rules \(type not allowed\), add it yourself: https:\/\/p\.example\/5/);
+  assert.match(text, /the latest one is from 2026-06-01/); assert.match(text, /1 of 5 requests complete/);
+  assert.doesNotMatch(text, /novembre|Camille/, 'no title of a withheld paper');
+  assert.deepEqual((await plan({ sees: (d) => d.id !== 1 })).lines[1].found.map((d) => d.id), [2], 'a member: only what they may see');
+});
+
+test('dossier: the ZIP holds the allowed files under neutral names, is private, and replaces nothing', async () => {
+  const dir = tmp(), file = path.join(dir, 'd.zip'), records = [], asked = [];
+  const documents = source(DOCS, async (id) => { asked.push(id); return { data: Buffer.from(`%PDF ${id}`), mime: 'application/pdf' }; });
+  const p = await plan();
+  const r = await writeDossier({ documents, plan: p, file, audit: { record: (e) => records.push(e) } });
+  assert.equal(r.files, 1); assert.deepEqual(asked, [1], 'a withheld file is not even downloaded');
+  const buf = fs.readFileSync(file);
+  assert.deepEqual(zipEntries(buf), ["01 - Avis d'imposition - 2026-08-01.pdf"]);
+  assert.equal(zipRead(buf, zipEntries(buf)[0]).toString(), '%PDF 1');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.deepEqual(records[0].shown, [1]); assert.deepEqual(records[0].withheld, [4, 5, 7]);
+  await assert.rejects(writeDossier({ documents, plan: p, file }), /already exists/);
+  assert.deepEqual(fs.readFileSync(file), buf);
+  await assert.rejects(writeDossier({ documents, plan: p, file: path.join(dir, 'none', 'd.zip') }), /cannot write/);
+  const cut = path.join(dir, 'cut.zip');
+  await assert.rejects(writeDossier({ documents: source(DOCS, async () => { throw new Error('HTTP 500'); }), plan: p, file: cut }), /HTTP 500/);
+  assert.ok(!fs.existsSync(cut), 'no half-written file');
+  const empty = await planDossier({ documents: source([]), policy, dossier: parseDossiers().get('caf'), today: TODAY });
+  assert.deepEqual(await writeDossier({ documents, plan: empty, file: cut }), { file: null, files: 0 });
+  assert.ok(!fs.existsSync(cut));
+});
+
+test('zip writer: accents, several entries, an empty one, read back by an independent tool', (t) => {
+  const file = path.join(tmp(), 'z.zip'), z = new ZipWriter(file), big = Buffer.alloc(300000, 'é');
+  z.add('01 - Pièce.txt', Buffer.from('un')); z.add('vide', Buffer.alloc(0)); z.add('gros.bin', big); z.end();
+  const buf = fs.readFileSync(file);
+  assert.deepEqual(zipEntries(buf), ['01 - Pièce.txt', 'vide', 'gros.bin']);
+  assert.deepEqual(zipRead(buf, 'gros.bin'), big);
+  let out;
+  try { out = execFileSync('unzip', ['-t', file], { encoding: 'utf8' }); } catch (e) { if (e.code === 'ENOENT') return t.skip('unzip not installed'); throw e; }
+  assert.match(out, /No errors detected/);
+});
+
+test('dossier: lists of the household, validated', () => {
+  const papers = [{ name: 'Vaccins', title: ['Vaccin'], type: ['^santé$'] }];
+  const d = parseDossiers({ creche: { title: 'Crèche', papers } });
+  assert.ok(d.has('logement')); assert.ok(d.get('creche').papers[0].type[0].test('sante'));
+  for (const bad of [[], { 'A b': { title: 'x', papers } }, { a: { title: 'x', papers: [] } }, { a: { papers } }, { a: { title: 'x', papers: [{ name: 'n' }] } },
+    { a: { title: 'x', papers: [{ name: 'n', title: ['('] }] } }, { a: { title: 'x', papers: [{ name: 'n', title: ['x'], count: 0 }] } }, { a: { title: 'x', papers: [{ name: 'n', title: ['x'], months: 1.5 }] } }]) {
+    assert.throws(() => parseDossiers(bad), /dossiers/, JSON.stringify(bad));
+  }
+});
+
+test('paperless: the file is read with a size limit; the AI has no such tool', async () => {
+  let url;
+  const make = (body, status = 200) => new Paperless({ url: 'http://paperless:8000', token: 't' }, policy, async (u) => { url = String(u); return new Response(body, { status, headers: { 'content-type': 'application/pdf; charset=x' } }); });
+  const f = await make('%PDF-1').download(7, 100);
+  assert.equal(f.data.toString(), '%PDF-1'); assert.equal(f.mime, 'application/pdf'); assert.equal(url, 'http://paperless:8000/api/documents/7/download/');
+  await assert.rejects(make('x'.repeat(101)).download(7, 100), /larger than/);
+  await assert.rejects(make('', 404).download(7, 100), /HTTP 404/);
+  assert.ok(!buildApp(loadConfig({ demo: true }), { log() {} }).tools.some((t) => /dossier/i.test(t.name)));
+});

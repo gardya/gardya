@@ -2,22 +2,24 @@
 // Command line: hearthold serve [--stdio|--http] [--config file] [--demo] · hearthold audit [n] · hearthold check · hearthold token
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, secret } from './config.mjs';
 import { buildApp } from './app.mjs';
 import { createHttpServer } from './http.mjs';
-import { envSuffix, ambiguities } from './members.mjs';
+import { envSuffix, ambiguities, visibleTo } from './members.mjs';
 import { memberReport, exitPlan, formatReport, formatPlan } from './exit.mjs';
 import { serveStdio } from './stdio.mjs';
 import { runTriage, formatTriage, FakeLlm } from './triage.mjs';
 import { Llm } from './llm.mjs';
 import { runNotify } from './notify.mjs';
+import { planDossier, writeDossier, formatDossier } from './dossier.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { runInit } from './init.mjs';
 import { boxWire } from './box-wire.mjs';
 import { qrTerminal } from './qr.mjs';
-import { isDate } from './dates.mjs';
+import { isDate, today } from './dates.mjs';
 import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
 
 const HELP = `${NAME} ${VERSION} — household data for your AI assistant, with privacy rules enforced in code.
@@ -33,6 +35,7 @@ Usage:
   ${NAME} triage [--since DATE] [--json] --config FILE  AI triage of new Paperless documents: proposals only, nothing written
   ${NAME} triage --apply RUN | --undo RUN --config FILE  write the proposals of a run (empty fields only), or put back the originals
   ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once); --demo shows the message
+  ${NAME} dossier [NAME] [--member ID] [--out FILE] [--dry-run] --config FILE  the papers of a rental, loan… file in one ZIP, and what is missing
   ${NAME} token                                    print a new random access token
 
 Secrets (environment, or NAME_FILE pointing to a file):
@@ -135,6 +138,19 @@ async function main(argv) {
     const r = await runTriage({ documents, policy: cfg.policy, triage: cfg.triage, llm, stateDir: demo ? null : cfg.triage.state_dir, audit, since: values.since || null });
     console.log(values.json ? JSON.stringify(r, null, 2) : formatTriage(r, cfg.triage));
     if (r.refused) process.exit(3);
+    return;
+  }
+  if (cmd === 'dossier') {
+    const id = positionals[1];
+    if (!id) { for (const d of cfg.dossiers.values()) console.log(`${d.id}: ${d.title} (${d.papers.map((p) => p.name).join(', ')})`); return; }
+    const dossier = cfg.dossiers.get(id);
+    if (!dossier) throw new Error(`unknown dossier "${id}": ${[...cfg.dossiers.keys()].join(', ')}`);
+    if (values.member && !cfg.household.members.some((m) => m.id === values.member)) throw new Error(`unknown member: ${values.member}`);
+    const { audit, sources: { documents } } = buildApp(cfg, { log });
+    const plan = await planDossier({ documents, policy: cfg.policy, dossier, ...(values.member ? { sees: (d) => visibleTo(cfg.household, values.member, 'document', d) } : {}) });
+    const result = demo || values['dry-run'] ? null : await writeDossier({ documents, plan, file: path.resolve(values.out || `dossier-${id}-${today()}.zip`), audit });
+    const lines = plan.lines.map(({ paper, found, ...l }) => ({ paper: paper.name, asked: paper.count, found: found.map((d) => ({ id: d.id, title: d.title, created: d.created, link: d.link })), ...l }));
+    console.log(values.json ? JSON.stringify({ ...plan, lines, file: result?.file ?? null }, null, 2) : formatDossier(plan, result));
     return;
   }
   if (cmd === 'notify') {
