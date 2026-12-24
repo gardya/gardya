@@ -136,6 +136,10 @@ ne peut pas toujours être relue par l'ancienne. L'état raté est mis de côté
   protège d'un déplacement ou d'une suppression, pas d'une réécriture sur place. Seule une vraie sauvegarde couvre ce cas.
 - Une fois la mise à jour réussie, il n'y a pas de retour en arrière : il effacerait ce que vous avez ajouté depuis.
 - Une nouvelle version majeure de PostgreSQL est refusée tant que la box ne sait pas la convertir.
+- Une nouvelle version peut s'installer toute seule la nuit : `sudo box update auto on` (`off` pour arrêter). C'est éteint au
+  départ, et il faut d'abord régler les sauvegardes. La box attend 3 jours après avoir vu une version, le temps qu'une mauvaise
+  soit retirée. Si l'installation échoue, l'ancienne version revient, cette version n'est plus retentée toute seule, et la page
+  d'accueil de la box le dit. Après une coupure de courant en pleine mise à jour, la box se répare au redémarrage.
 - Votre box date d'avant cette commande (0.8 ou plus ancienne) ? Une dernière fois, à la main, sans option : les données, les
   réglages et les mots de passe sont gardés. Il n'y a pas de retour en arrière automatique dans ce cas : faites d'abord une copie
   de `/opt/hearthold-box` et du dossier de données, box arrêtée (`box down`).
