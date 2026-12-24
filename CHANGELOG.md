@@ -4,6 +4,33 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.12.1-alpha.1] - 2026-12-24
+
+**Une installation coupée reprend toute seule avec la même commande.** C'est une version d'essai : gardez une autre copie de ce qui compte.
+
+- **Internet a coupé pendant l'installation ?** Retapez `sudo bash get.sh` : elle continue, sans rien perdre.
+- **Débuter sans rien deviner** : [Avant de commencer](https://github.com/hearthold-app/hearthold/blob/main/docs/avant-de-commencer.md) explique les écrans de Debian, les questions de l'installation et quoi faire si elle s'arrête.
+- **Sauvegarde vers un stockage qui ne répond plus** : la box le dit en clair.
+
+**Bloqué par « cette machine a déjà une box » alors que l'installation n'est pas finie ?** Retapez les deux lignes, la première reprend la commande corrigée :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh
+sudo bash get.sh
+```
+
+**Pour mettre à jour une box qui marche :** `sudo box update`.
+
+**In English.** **An installation that was cut goes on with the same command.** This is a trial version: keep another copy of what matters.
+
+- **Internet was cut during the installation?** Type `sudo bash get.sh` again: it goes on, and nothing is lost.
+- **Starting without guessing**: [Before you start](https://github.com/hearthold-app/hearthold/blob/main/docs/avant-de-commencer.en.md) explains the screens of Debian, the questions of the installer and what to do if it stops.
+- **Backup to a storage that no longer answers**: the box says so in plain words.
+
+**Stuck on "this machine already has a box" although the installation did not finish?** Type the two lines above again: the first one fetches the corrected command.
+
+**To update a box that works:** `sudo box update`. The details below are in French.
+
 ### Corrigé
 
 - Installation coupée en route (Internet, fenêtre fermée) : la commande d'installation répondait « cette machine a déjà une box » et conseillait `sudo box update`, qui n'existait pas encore. Elle reprend maintenant l'installation. Même chose après `sudo box uninstall`.
