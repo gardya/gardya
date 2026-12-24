@@ -151,7 +151,7 @@ test('Tailscale: only when asked for, no privilege, the address of the box only,
   const block = read('compose.yaml').match(/\n {2}tailscale:\n(?: {4}.*\n)+/)[0];
   for (const l of ['cap_drop: [ALL]', 'networks: [remote]', 'TS_ROUTES: ${BOX_IP}/32', 'TS_USERSPACE: "true"', 'TS_BOOT_TIMEOUT: 24h']) assert.ok(block.includes(l), l);
   assert.doesNotMatch(block, /ports:|devices:|cap_add|privileged/);
-  assert.equal(read('compose.yaml').match(/networks: \[/g).length, 1);
+  assert.equal(read('compose.yaml').match(/networks: \[[^\]]*remote/g).length, 1);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

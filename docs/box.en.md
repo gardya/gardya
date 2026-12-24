@@ -48,7 +48,9 @@ The installer checks the machine before touching anything, then:
 If the data is on the system disk and less than 100 GB is left, the installer offers the other disks. Put the whole data folder
 on the large disk (`--data-dir`), not `immich/library` alone.
 `--data-dir` chooses the folder directly. If that folder already holds something else, or if it is a whole disk, the box
-creates a `hearthold-box` subfolder in it and never mixes its files with yours.
+creates a `hearthold-box` subfolder in it and never mixes its files with yours. **It takes a disk of the machine
+itself, in a Linux format** (ext4, btrfs, xfs): on a network share (NAS) or a Windows disk (NTFS, exFAT), the databases would be
+damaged, and the installer refuses. A NAS or a USB disk is fine for `box backup`.
 
 Running `install.sh` again breaks nothing: the secrets, the data and the configuration of Hearthold already there are kept.
 So are the settings (data folder, domain, language, applications, `--public`): give only the option you want to change.
@@ -100,7 +102,8 @@ box secrets show budget       # password of the Actual server
 box secrets show subscriptions  # account and password of Wallos
 box secrets show photos       # e-mail address and password of Immich
 box secrets show dns          # account and password of AdGuard
-box pair                      # QR codes to set up a phone
+box pair                      # QR codes to set up a phone (sudo box pair --iphone for an iPhone)
+sudo box remote               # access from outside: connect, then what is left to do
 sudo box invite lea@example.org  # let someone open their account in Vaultwarden
 box logs paperless            # logs
 box down / box up             # stop, start again (the data stays)
@@ -135,6 +138,11 @@ run `sudo box update` again: the box is first put back in order.
 - Papers and photos are not copied again, that would take too long: the copy shares their files (hard links). It protects them
   from being moved or deleted, not from being rewritten in place. Only a real backup covers that.
 - Once the update has succeeded, there is no way back: it would erase what you added since.
+- A new version can install itself at night: `sudo box update auto on` (`off` to stop). It is off at first, and backups must be set
+  up. The box waits 3 days after seeing a version, in case a bad one is withdrawn. If the installation fails, the former version
+  comes back, that version is no longer tried by itself, and the home page of the box says so. After a power cut in the middle
+  of an update, the box repairs itself when it starts; after a second sudden stop with the same version, it no longer tries it
+  by itself.
 - A new major version of PostgreSQL is refused until the box knows how to convert it.
 - Is your box older than this command (0.8 or earlier)? One last time, by hand, without options: data, settings and passwords
   are kept. There is no automatic way back in that case: first copy `/opt/hearthold-box` and the data folder, with the box
@@ -143,6 +151,21 @@ run `sudo box update` again: the box is first put back in order.
   - Installed from an archive: download `hearthold-box-<version>.tar.gz` from the
     [releases page](https://github.com/hearthold-app/hearthold/releases), then `tar -xzf hearthold-box-<version>.tar.gz` and
     `sudo ./hearthold-box-<version>/install.sh`.
+
+## Be told when something goes wrong
+
+The box checks itself every 15 minutes, and its home page says whether all is well or what is wrong (except on a box open to the
+Internet: anyone would read it). To receive a message as well:
+
+`sudo box alerts on` asks where to send the messages: an [ntfy](https://ntfy.sh) topic (`https://ntfy.sh/a-long-name-nobody-can-guess`,
+to open in the ntfy application of the phone) or a Discord webhook. A test message is sent at once. It is off at first.
+
+It tells you if an application no longer works, if the disk is almost full or missing, if
+the backup is more than two days old, if the address of the machine has changed, or if an update failed. **One message** per
+problem, only if it lasts, then another when all is well again. `sudo box check` runs the check at once.
+
+Messages name applications and folders of the box, never a paper, a person or an amount. If the whole machine stops, it can no
+longer tell you: another machine would have to watch it.
 
 ## Back up and restore
 
@@ -189,6 +212,9 @@ and offers two solutions:
 - **Phones**: `box pair` displays two QR codes to scan with the camera, with the phone on the home Wi-Fi. The first one opens the
   home page (certificate to install, links to everything). The second one, for Android, opens DAVx5 with the address, account and
   password of the calendars already filled in: it contains that password, show it only to the household.
+  On iPhone and iPad, `sudo box pair --iphone` offers a profile to install instead (Settings → Profile Downloaded): install **and
+  trust** the certificate of the home page first. The profile is kept in memory for 5 minutes at most, never on the disk.
+  If the address of the box changes, remove the former profile from the iPhone before installing the new one.
 - **Calendars**: without the QR code, on Android, DAVx5 → "Login with URL and user name"; on iPhone, Settings → Calendar →
   Accounts → Other → Add CalDAV Account. Address, account and password: `box secrets show agenda`. Hearthold reads all the
   calendars of the household and never writes to them.
@@ -226,12 +252,30 @@ The box sets it up for a home: it answers the local network only, keeps one day 
 AdGuard) and asks DNS4EU, a European service, with Cloudflare as a fallback. Everything can be changed in AdGuard, the installer
 does not come back to it. Hearthold and the AI assistant have no access to that history.
 
+## Reach the box from outside (Tailscale)
+
+Without opening a port on your router, and without a domain name. Phones keep the **same addresses** as at home: nothing to set up
+twice.
+
+1. Add `tailscale` to the applications: `sudo ./install.sh --apps …,tailscale` (with the full list of the ones you want).
+2. `sudo box remote` displays a QR code: sign in to Tailscale, or open an account (there is a free plan).
+3. Run `sudo box remote` again: it says what to tick on the Tailscale site to open the way to the box.
+4. On each phone, install the Tailscale application with the same account.
+
+If the box changes address, run `sudo box remote` again: the new one has to be accepted in the same way, the former one is no
+longer used.
+
+Good to know: **this access depends on a third party and on an account there**, the Canadian company Tailscale. If it closes or
+changes its terms, you lose access from outside; at home, the box goes on without it. Exchanges are encrypted end to end: it does not
+see your papers, but it knows your devices and their Internet addresses. **Whoever gets into that account reaches your box**:
+protect it with two-factor authentication. The passwords of the applications are still asked for. The whole machine can be reached at
+that address, SSH included, but not the other devices of the home. To stop: run the installation again without `tailscale`, then
+remove "hearthold-box" on the site. This connection is not in the backup: after a restoration on another machine, run
+`sudo box remote` again.
+
 ## What is still missing
 
-- A backup that fails does not warn you by itself yet: look at `box status` from time to time.
-- Updates do not start by themselves: `sudo box update`, when you want.
-- No access from outside and no single sign-on for now.
-- On iPhone, the calendar account is still typed by hand (the QR code of the calendars is for DAVx5, on Android).
+- No single sign-on for now.
 
 ## What is in the box
 
