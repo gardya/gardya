@@ -31,8 +31,8 @@ L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
 4. ajoute dans Paperless une règle (un « workflow ») qui donne au compte en lecture seule le droit de voir chaque nouveau
    document. Sans elle, Paperless ne montre un document qu'au compte qui l'a ajouté ;
 5. crée dans Radicale le compte du foyer (`famille`, ou `family` en anglais) avec un premier agenda, et un compte
-   `hearthold` qui ne peut que lire ; choisit le mot de passe du serveur Actual (sinon, le premier visiteur le
-   choisirait) ;
+   `hearthold` qui ne peut que lire ; choisit le mot de passe du serveur Actual et crée le compte du foyer dans Wallos (sinon, le premier
+   visiteur le ferait, et serait administrateur) ;
 6. écrit la configuration de Hearthold avec `hearthold init` : les fiches de paie, relevés bancaires et papiers de santé
    sont refusés d'office, les documents sans type aussi. Hearthold lit les fichiers d'Actual et la base de Wallos en
    lecture seule ;
@@ -81,6 +81,7 @@ box secrets show paperless    # identifiant et mot de passe de l'administrateur 
 box secrets show hearthold    # jeton à donner à l'assistant IA
 box secrets show agenda       # compte et mot de passe des agendas (DAVx5 sur Android, Réglages → Calendrier → Comptes sur iPhone)
 box secrets show budget       # mot de passe du serveur Actual
+box secrets show subscriptions  # compte et mot de passe de Wallos
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
 sudo box uninstall            # tout retirer en gardant les données et les secrets
@@ -108,7 +109,9 @@ signale et propose deux solutions :
   lit tous les agendas du foyer et n'y écrit jamais.
 - **Budget** : ouvrez Actual, entrez le mot de passe du serveur, créez un budget (ou importez-en un). Hearthold le trouve
   tout seul ; jusque-là, il répond que la source n'est pas disponible. Un budget chiffré de bout en bout n'est pas lu.
-- **Abonnements** : ouvrez Wallos et créez le compte du foyer dès la première visite.
+- **Abonnements** : ouvrez Wallos avec le compte du foyer (`box secrets show subscriptions`). L'adresse e-mail du compte est
+  factice : remplacez-la dans votre profil si vous voulez des rappels par e-mail. Si Wallos avait déjà un compte, la box
+  n'y touche pas.
 
 ## Ce qui manque encore
 

@@ -89,9 +89,17 @@ ok "budget: server password set by the box, Hearthold waits for a first budget"
 
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "https://$IP:8447/")
 case "$code" in 200|302) ;; *) fail "Wallos answered $code" ;; esac
+# The household account exists before anyone can reach Wallos: a visitor is sent to the login page and cannot register.
+wallos_login() { curl -s "${CA[@]}" -o /dev/null -w '%{http_code} %{redirect_url}' -c /dev/null --data-urlencode "username=famille" --data-urlencode "password=$1" "https://$IP:8447/login.php"; }
+to=$(curl -s "${CA[@]}" -o /dev/null -w '%{redirect_url}' "https://$IP:8447/registration.php")
+case "$to" in */login.php) ;; *) fail "Wallos lets a visitor register ($to)" ;; esac
+curl -s "${CA[@]}" -o /dev/null -d 'username=intrus&email=i@example.org&password=intrus-pw&confirm_password=intrus-pw&main_currency=EUR&language=fr' "https://$IP:8447/registration.php"
+[ "$(docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" exec -T wallos php -r '$d=new SQLite3("/var/www/html/db/wallos.db");echo $d->querySingle("SELECT group_concat(username) FROM user");')" = famille ] || fail "a visitor could register in Wallos"
+case "$(wallos_login "$(cat "$BOX/secrets/wallos_password")")" in 302*) ;; *) fail "Wallos refuses the household account" ;; esac
+case "$(wallos_login wrong-password)" in 302*) fail "Wallos accepts a wrong password" ;; esac
 subs=$(mcp list_subscriptions '{}')
 echo "$subs" | grep -q 'total_per_month_eur' || fail "Hearthold cannot read the Wallos database: $subs"
-ok "subscriptions: Wallos up, Hearthold reads its database (read-only)"
+ok "subscriptions: household account made by the box, registration closed, Hearthold reads its database (read-only)"
 
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
