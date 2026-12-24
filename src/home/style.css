@@ -20,3 +20,13 @@ input{width:100%;font:1.3rem ui-monospace,monospace;letter-spacing:.1em;text-tra
 button{font:inherit;padding:.7rem 1.1rem;margin-top:1rem;border:0;border-radius:.6rem;background:var(--main);color:var(--page);cursor:pointer}
 button.quiet{background:none;color:var(--soft);padding:.7rem 0;text-decoration:underline}
 :focus-visible{outline:3px solid var(--main);outline-offset:2px}
+button:disabled{opacity:.45}
+[hidden]{display:none!important}
+.links button{margin:0}.links+input+p+ul{margin-top:.8rem}
+.camera{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column;background:#000;color:#fff;padding:.5rem;text-align:center}
+.camera video{flex:1;min-height:0;width:100%;object-fit:contain}
+.camera .quiet{color:#fff;margin:0;align-self:flex-start}
+.camera .strip{display:flex;gap:.4rem;overflow-x:auto;min-height:1rem}
+.camera .bar{display:flex;justify-content:space-between;align-items:center;padding:.6rem;padding-bottom:max(.6rem,env(safe-area-inset-bottom))}
+.camera .bar button{margin:0;align-self:center}
+.camera .shoot{width:4.2rem;height:4.2rem;border-radius:50%;background:#fff;border:.4rem solid #888}

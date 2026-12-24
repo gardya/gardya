@@ -5,6 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ## [Unreleased]
 
 ### Ajouté
+- Écran d'accueil : ajouter un papier dans Paperless depuis un téléphone (photo, fichier, « Partager » d'Android). Éteint par défaut, autorisé téléphone par téléphone, avec un compte Paperless à part ; l'IA reste en lecture seule (docs/accueil.md).
 - Écran d'accueil du foyer (`/home/`, éteint par défaut) : la semaine et les échéances sur un téléphone, sans IA ; le budget du mois en option. Chaque téléphone est relié par un code à usage unique (`hearthold home pair`) et peut être coupé (docs/accueil.md).
 - Box : **photos (Immich)**, avec le compte du foyer et une clé en lecture seule pour Hearthold créés d'office (`box secrets show photos`). Installé par défaut sur les machines de 8 Go ou plus ; une box existante ne le reçoit que si on le demande (`--apps`). Voir docs/box.md.
 - Box : `sudo box update` installe la dernière version publiée, après vérification de sa signature. Si une application ne redevient pas saine, l'ancienne version revient avec ses données d'avant ; une mise à jour coupée (panne de courant) est remise en ordre au lancement suivant (docs/box.md).

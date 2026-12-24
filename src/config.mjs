@@ -95,6 +95,12 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
       cfg.paperless.token = secret('PAPERLESS_TOKEN', env);
       if (!cfg.paperless.token) throw new Error(`paperless is configured but ${ENV_PREFIX}PAPERLESS_TOKEN is empty`);
     }
+    if (cfg.home.enabled && cfg.home.deposit) {
+      if (!cfg.paperless) throw new Error('home.deposit needs paperless');
+      const t = secret('PAPERLESS_DEPOSIT_TOKEN', env);
+      if (!t) throw new Error(`home.deposit needs ${ENV_PREFIX}PAPERLESS_DEPOSIT_TOKEN: the token of a Paperless account that can only add documents`);
+      if (t === cfg.paperless.token) throw new Error(`${ENV_PREFIX}PAPERLESS_DEPOSIT_TOKEN must not be the token used for reading: the AI would share an account that can write`);
+    }
     if (cfg.wallos) {
       if (!cfg.wallos.db) throw new Error('wallos.db: path to wallos.db is required');
       cfg.wallos.db = path.resolve(base, cfg.wallos.db);
