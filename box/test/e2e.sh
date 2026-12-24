@@ -144,6 +144,23 @@ codes=$(box pair </dev/null) || fail "box pair"
 echo "$codes" | grep -qF -- "$CALPW" && fail "box pair prints the calendar password in clear"
 ok "box pair: QR codes for the home page and the calendars"
 
+# The household's screen: a phone is connected with a one-time code, then cut off.
+HOME_URL="https://$IP:8444/home"; JAR=$(mktemp)
+json_post() { curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -H "Origin: https://$IP:8444" -H 'Content-Type: application/json' -d "$2" "$HOME_URL/$1"; }
+home_code() { curl -s "${CA[@]}" -o "$OUT.home" -w '%{http_code}' -b "$JAR" "$HOME_URL/data"; }
+curl -fsS "${CA[@]}" "$HOME_URL/" | grep -q 'app.mjs' || fail "the household's screen is not served"
+[ "$(home_code)" = 401 ] || fail "the household's screen shows its data to anyone"
+CODE=$(box devices add --json 2>/dev/null </dev/null | sed -n 's/.*"code":"\([^"]*\)".*/\1/p'); [ -n "$CODE" ] || fail "box devices add gives no code"
+[ "$(json_post pair "{\"code\":\"$CODE\"}")" = 200 ] || fail "the code of a phone is refused"
+[ "$(json_post pair "{\"code\":\"$CODE\"}")" = 401 ] || fail "the code of a phone works twice"
+[ "$(home_code)" = 200 ] || fail "a connected phone sees nothing"
+grep -q '"events":\[' "$OUT.home" || fail "the household's screen has no appointments: $(cut -c1-300 "$OUT.home")"
+grep -q '"deadlines":\[' "$OUT.home" || fail "the household's screen has no deadlines: $(cut -c1-300 "$OUT.home")"
+DEV=$(box devices </dev/null | awk 'NR == 1 {print $1}'); box devices remove "$DEV" </dev/null >/dev/null || fail "box devices remove"
+[ "$(home_code)" = 401 ] || fail "a phone removed still sees the data"
+rm -f "$JAR" "$OUT.home"
+ok "box devices: a phone connected once, then cut off"
+
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
 echo "$st" | grep -q 'no longer an address' && fail "box status: false alarm on the address: $st"

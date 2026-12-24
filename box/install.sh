@@ -488,6 +488,18 @@ app_sites() {
 
 # Blocks of the Hearthold configuration that only the box knows (merged by « hearthold init --extra », and added to an
 # existing configuration when an application is installed later). No secret: those come from files.
+# Links of the household's screen on phones (box devices), named in the language of the box.
+home_links() {
+  local a fr en url sep=""
+  while read -r a fr en url; do
+    [ "$a" = paperless ] || enabled "$a" || continue
+    printf '%s{ "name": "%s", "url": "%s" }' "$sep" "$([ "$BOX_LANG" = fr ] && echo "$fr" || echo "$en")" "$url"; sep=", "
+  done <<< "paperless Papiers Papers $URL_PAPERLESS
+actual Budget Budget $URL_ACTUAL
+wallos Abonnements Subscriptions $URL_WALLOS
+immich Photos Photos $URL_IMMICH
+vaultwarden Coffre Vault $URL_VAULTWARDEN"
+}
 render_extra() {
   printf '{\n  "paperless": { "public_url": "%s" }' "$URL_PAPERLESS"
   enabled radicale && printf ',\n  "caldav": { "url": "http://radicale:5232/%s/", "username": "hearthold", "calendars": [], "timezone": "%s", "write": false, "public_url": "%s" }' "$CAL_USER" "$TZ_NAME" "$URL_RADICALE"
@@ -495,6 +507,7 @@ render_extra() {
   enabled wallos && printf ',\n  "wallos": { "db": "/wallos/wallos.db", "public_url": "%s" }' "$URL_WALLOS"
   # Only once the wiring got a key: Hearthold does not start with an Immich block and no key.
   if enabled immich && { [ "$DRY" = 1 ] || [ -s "$INSTALL_DIR/secrets/immich_api_key" ]; }; then printf ',\n  "immich": { "url": "http://immich:2283", "public_url": "%s" }' "$URL_IMMICH"; fi
+  printf ',\n  "home": { "enabled": true, "state_dir": "/data/home", "public_url": "%s", "links": [%s] }' "${URL_HEARTHOLD%/mcp}" "$(home_links)"
   printf '\n}\n'
 }
 
@@ -580,6 +593,7 @@ $(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>
 $(enabled vaultwarden && printf '<a class="app" href="%s"><b>Passwords</b><small>Vaultwarden. On phones: the Bitwarden app, « self-hosted », with this address. To open an account: sudo box invite ADDRESS</small></a>' "$URL_VAULTWARDEN")
 $(enabled adguard && printf '<a class="app" href="%s"><b>Ad blocking</b><small>AdGuard Home. User and password: box secrets show dns</small></a>' "$URL_ADGUARD")
 $(enabled immich && printf '<a class="app" href="%s"><b>Photos</b><small>Immich. On phones: the Immich app, with this address. E-mail and password: box secrets show photos</small></a>' "$URL_IMMICH")
+<a class="app" href="${URL_HEARTHOLD%/mcp}/home/"><b>The week, on your phone</b><small>Appointments and deadlines. To connect a phone: box devices add</small></a>
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
 $cert
 <p><small>Backups: sudo box backup setup, then box status shows the last one.</small></p>

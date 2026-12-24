@@ -21,6 +21,7 @@ box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
 box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions, photos, backup), on this terminal only
 box pair                       QR codes to set up a phone: home page, then calendars (DAVx5), on this terminal only
+box devices [add | remove ID]   phones that show the week and the deadlines (add --member ID: what that person may see)
 box update [--check]           install the latest release; everything is put back if it does not work (box update --help)
 box invite ADDRESS             let someone open an account in Vaultwarden (passwords)
 box backup [setup | list]      encrypted backup on another disk or remote storage (box backup --help)
@@ -125,6 +126,22 @@ pair() {
   printf 'davx5://%s:%s@%s/%s/' "$CAL_USER" "$pw" "${URL_RADICALE#https://}" "$CAL_USER" | qr
 }
 
+# Phones on the household's screen (/home/ of Hearthold). Run in the container that serves it, on the same files.
+devices() {
+  local action=${1:-devices}; [ $# = 0 ] || shift
+  local cmd=(exec); if [ ! -t 0 ] || [ ! -t 1 ]; then cmd+=(-T); fi
+  cmd+=(hearthold node /app/src/cli.mjs home)
+  case "$action" in
+    devices|list) compose "${cmd[@]}" devices --config /config/hearthold.json "$@" ;;
+    remove) compose "${cmd[@]}" remove "${1:-}" --config /config/hearthold.json ;;
+    add)
+      check_address   # the code would lead to the old address
+      compose "${cmd[@]}" pair --config /config/hearthold.json "$@" || return
+      if [ -f "$BOX_DIR/home/hearthold-box-root.crt" ]; then printf 'The certificate of the box must be on the phone first: %s\n' "$URL_HOME" >&2; fi ;;
+    *) echo "box devices [add [--member ID | --household] | remove ID]" >&2; exit 2 ;;
+  esac
+}
+
 no_timer() { # the backups themselves stay where they are
   [ -f /etc/systemd/system/hearthold-box-backup.timer ] || return 0
   systemctl disable --now hearthold-box-backup.timer >/dev/null 2>&1 || true
@@ -175,6 +192,7 @@ case "${1:-}" in
   logs) shift; compose logs --tail 100 "$@" ;;
   secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
   pair) pair ;;
+  devices) shift; devices "$@" ;;
   invite) shift; invite "$@" ;;
   backup) shift; exec bash "$BOX_DIR/lib/backup.sh" "$@" ;;
   restore) shift; exec bash "$BOX_DIR/lib/backup.sh" restore "$@" ;;

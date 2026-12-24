@@ -139,6 +139,8 @@ systemctl is-active -q hearthold-box-backup.timer || fail "installing again does
 # A paper still waiting to be read when the backup is made: it comes in after the restoration, which is not a failure.
 docker stop hearthold-box-paperless-1 >/dev/null
 echo 'Papier en attente' > "$DATA_DIR/paperless/consume/e2e-waiting.txt"; chmod 666 "$DATA_DIR/paperless/consume/e2e-waiting.txt"
+box devices add --json </dev/null >/dev/null 2>&1 || fail "box devices add"
+[ -e "$DATA_DIR/hearthold/home/devices" ] || fail "no list of phones: the check after the restoration would prove nothing"
 box backup >"$T/out" 2>&1 || fail "backup with a paper waiting"
 box up >"$T/out" 2>&1; wait_paper e2e-waiting
 ok "refused setup without effect, nightly backup back after a new installation"
@@ -152,6 +154,7 @@ mkdir "$DATA_DIR/immich/library/e2e-mount"; mount -t tmpfs none "$DATA_DIR/immic
 grep -q 'Nothing was changed' "$T/out" || fail "mounted disk: unexpected message"
 umount "$DATA_DIR/immich/library/e2e-mount"; rmdir "$DATA_DIR/immich/library/e2e-mount"
 box restore --yes >"$T/out" 2>&1 || fail "box restore"
+[ ! -e "$DATA_DIR/hearthold/home/devices" ] || fail "restore: phones connected before the restoration are let in again"
 intact "restore on a running box"
 wait_paper e2e-waiting
 [ "$(papers e2e-later)" = 0 ] || fail "restore: a paper added after the backup is still there"

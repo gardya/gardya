@@ -203,7 +203,8 @@ run() {
     < "$DUMPS/sqlite.list" || die "could not copy the SQLite databases"
 
   while IFS= read -r f; do args+=("--exclude=/data/$f" "--exclude=/data/$f-wal" "--exclude=/data/$f-shm" "--exclude=/data/$f-journal"); done < "$DUMPS/sqlite.list"
-  args+=(--exclude=/box/.update --exclude=/data/vaultwarden/icon_cache --exclude=/data/paperless/data/log)
+  # Phones (data/hearthold/home): not kept, or a restoration would let in again a phone removed since.
+  args+=(--exclude=/box/.update --exclude=/data/hearthold/home --exclude=/data/vaultwarden/icon_cache --exclude=/data/paperless/data/log)
   # AdGuard: its settings and its account, not who asked for which site.
   args+=("--exclude=/data/adguard/work/data/querylog.json*" --exclude=/data/adguard/work/data/stats.db --exclude=/data/adguard/work/data/sessions.db)
   # Thumbnails are kept: Immich believes its database, and would not make them again. Its own exports are not needed.

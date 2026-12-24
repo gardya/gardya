@@ -114,6 +114,12 @@ sudo box uninstall --purge    # supprimer aussi les papiers, réglages et secret
 `--purge` n'efface que ce que la box a créé (les dossiers `paperless`, `caddy` et `hearthold` du dossier de données,
 marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). Elle refuse un dossier sans ce marqueur.
 
+### La semaine sur le téléphone
+
+`box devices add` affiche un QR code : le téléphone qui le scanne voit les rendez-vous des 7 jours et les échéances des 30 jours, sans
+IA et sans pouvoir rien modifier ([docs/accueil.md](accueil.md)). Installez d'abord le certificat de la box. `box devices` liste les
+téléphones reliés, `box devices remove ID` en coupe un. Ces accès ne sont pas sauvegardés : après `box restore`, reliez les téléphones de nouveau.
+
 ## Mettre à jour
 
 `sudo box update` cherche la dernière version publiée, demande confirmation, puis :
