@@ -74,9 +74,9 @@ Without a domain, everything goes through the address of the machine on the loca
 | Passwords (Vaultwarden) | `https://<address>:8449` |
 | Ad blocking (AdGuard Home), if asked for | `https://<address>:8450` |
 
-**The box answers the local network only**: a connection from a public address is cut before it reaches Paperless or
-Hearthold, even if a port is open on the router. `--public` lifts this limit (with a warning): passwords and tokens are then
-the only protection of your papers.
+**The box answers the local network only**: a connection from a public address is cut before it reaches the
+applications, even if a port is open on the router. `--public` lifts this limit for all of them but the administration of
+AdGuard (with a warning): passwords and tokens are then the only protection of your papers, photos and everything else.
 
 The certificates come from an authority that belongs to the box. The home page offers its root certificate and explains how to
 install it once per device (Android, iPhone and iPad, Windows, macOS). Without it, browsers warn that the connection is not
