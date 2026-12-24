@@ -19,7 +19,7 @@ pin() { awk -v n="$1" '$1 == n {print $2}' "$BOX_DIR/versions.lock"; }
 setting() { sed -n "s/^$1=//p" "$BOX_DIR/.env" | head -n 1; }
 has() { case " $APPS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
-[ "$(id -u)" = 0 ] || die 'run it as root: sudo box backup'
+case "${1:-}" in -h|--help|help) ;; *) [ "$(id -u)" = 0 ] || die 'run it as root: sudo box backup' ;; esac
 [ -f "$BOX_DIR/state.env" ] || die 'no box in %s' "$BOX_DIR"
 # shellcheck disable=SC1091
 . "$BOX_DIR/state.env"

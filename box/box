@@ -13,7 +13,12 @@ else   # no box here, or an update cut half-way
 fi
 # Docker answers root only, or its group: ask for the password here rather than let each command fail in its own way.
 as_root() {
-  [ "$(id -u)" != 0 ] && [ -n "${1:-}" ] && [ "$1" != help ] || return 0
+  [ "$(id -u)" != 0 ] || return 0
+  case " $* " in *' --help '*|*' -h '*) return 0 ;; esac
+  case "${1:-}" in   # no password for the help, nor for a word mistyped
+    status|check|logs|up|down|pair|devices|apps|secrets|report|invite|alerts|backup|restore|setup|remote|update|uninstall) ;;
+    *) return 0 ;;
+  esac
   case "$1" in status|check|logs|up|down|pair|devices|apps) if docker info >/dev/null 2>&1; then return 0; fi ;; esac
   if [ "$BOX_DIR" = /opt/hearthold-box ] && [ -t 0 ] && command -v sudo >/dev/null; then exec sudo -- "$0" "$@"; fi
   case "$1" in status|check|logs|up|down|pair|devices) say 'run it as root: sudo box %s' "$1" >&2; exit 1 ;; esac   # the others say it themselves
