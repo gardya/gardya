@@ -7,6 +7,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ### Ajouté
 
 - `sudo box backup setup` montre les disques branchés et s'occupe du reste : ouvrir le disque choisi à chaque démarrage, préparer un disque neuf après confirmation. Un disque débranché puis rebranché sert de nouveau tout seul.
+- Machine morte : sur une box neuve, `sudo box restore` trouve le disque des sauvegardes, demande leur mot de passe et vérifie tout avant de copier. Un guide : [Ma box est morte](https://github.com/hearthold-app/hearthold/blob/main/docs/box-morte.md).
+- Le mot de passe des sauvegardes est plus facile à recopier. `sudo box status` le rappelle tant que vous n'avez pas confirmé l'avoir noté (`sudo box backup password`).
 - Box : `--name hearthold`, à l'essai. La box répond aussi à `hearthold.local`, qui reste valable quand la box internet change son adresse.
 
 ### Sécurité

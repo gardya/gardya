@@ -3,13 +3,15 @@
 #   backup.sh run | setup [OPTIONS] | list | restore [OPTIONS]       (called by « box », as root)
 # The box keeps running during a backup: databases are exported first, files are copied next. A file added in between is
 # harmless; a database line without its file would be a loss.
-# Exit codes of « run », read by « box update »: 0 done, 3 no backup configured, 4 another command holds the box, 1 failed.
+# Exit codes of « run », read by « box update »: 0 done, 3 no backup configured or a restoration not finished, 4 another command holds the box, 1 failed.
 set -euo pipefail
 umask 077   # not enough alone: rights inherited from a folder (default ACL) win over it, so what is private also gets its mode
 BOX_DIR=${BOX_DIR:-/opt/hearthold-box}
 CONF="$BOX_DIR/backup.env"            # BACKUP_REPO (and BACKUP_LOCAL=1 for a folder, BACKUP_MOUNT its disk); an address may hold a password (rest:https://user:…)
 LAST="$BOX_DIR/backup.last"           # date of the last backup that worked, seconds
 CHECKED="$BOX_DIR/backup.checked"     # same, for the weekly check
+NOTED="$BOX_DIR/backup.noted"         # exists once somebody confirmed having the password outside the box; box status asks until then
+WAITING="$BOX_DIR/backup.waiting"     # exists between « box restore » on a new box and its end: no backup of an empty or half restored box meanwhile
 UNIT=/etc/systemd/system/hearthold-box-backup
 
 # shellcheck source=box/lib/i18n.sh
@@ -73,8 +75,32 @@ own_repo() {
 }
 
 # ---------------------------------------------------------------- setup
+# Copied by hand on paper, and typed back one day: no 0/o, 1/l/i, groups of five. 25 of 31 characters: 123 bits.
+new_password() {
+  local p; p=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' < /dev/urandom 2>/dev/null | head -c 25 || true)
+  [ "${#p}" = 25 ] || die 'could not make a password'
+  printf '%s-%s-%s-%s-%s' "${p:0:5}" "${p:5:5}" "${p:10:5}" "${p:15:5}" "${p:20:5}"
+}
+as_written() { # the same, from what somebody typed: capitals, spaces, no dash
+  local p; p=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -dc 'a-z0-9')
+  if [ "${#p}" = 25 ]; then printf '%s-%s-%s-%s-%s' "${p:0:5}" "${p:5:5}" "${p:10:5}" "${p:15:5}" "${p:20:5}"; else printf '%s' "$1"; fi
+}
+confirm_password() {
+  local a="" pw="$BOX_DIR/secrets/backup_password"
+  say 'Password of the backups: %s' "$(cat "$pw")"
+  say 'WRITE IT DOWN OUTSIDE THE BOX (paper, phone): without it, nobody can read the backups, not even you.'
+  if [ -e "$DATA_DIR/vaultwarden" ]; then say 'Not only in the passwords kept by the box: they would be lost with it.'; fi
+  [ "$1" = ask ] && [ -t 0 ] || return 0
+  while [ "$a" != "$(tail -c 4 "$pw")" ]; do
+    read -r -p "$(t "Once it is written down, type its last 4 characters: ")" a || { echo; warn 'not confirmed. When it is written down: sudo box backup password'; return 0; }
+  done
+  : > "$NOTED"; chmod 644 "$NOTED"
+}
+password() { load_conf || die 'no backup configured: sudo box backup setup'; confirm_password ask; }
+
+RESTORING=0   # 1: « box restore » on a box that has no backup configured, a new one: only looks for backups that exist
 setup() {
-  local to="" repo="" env="" pwfile="" yes=0 a rc disk="" PLACE="" pw="$BOX_DIR/secrets/backup_password"
+  local to="" repo="" env="" pwfile="" yes=0 a rc n disk="" PLACE="" foreign=0 last pw="$BOX_DIR/secrets/backup_password"
   while [ $# -gt 0 ]; do
     case "$1" in
       --to) to=${2:?}; shift ;; --disk) disk=${2:?}; shift ;; --repo) repo=${2:?}; shift ;; --env-file) env=${2:?}; shift ;;
@@ -115,34 +141,57 @@ setup() {
   install -m 600 /dev/null "$pw.new"
   if [ -n "$pwfile" ]; then cat -- "$pwfile" > "$pw.new"
   elif [ -s "$pw" ]; then cat -- "$pw" > "$pw.new"
-  else head -c 24 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > "$pw.new"; fi
+  else new_password > "$pw.new"; fi
   rc=0; restic cat config --no-lock >/dev/null 2>&1 || rc=$?
   if [ "$rc" = 12 ] && [ -z "$pwfile" ] && [ -t 0 ]; then  # backups of another box, or of this one before a new installation
-    read -r -s -p "$(t '%s holds backups already. Their password: ' "$BACKUP_REPO")" a || a=""; echo
-    printf '%s' "$a" > "$pw.new"
-    rc=0; restic cat config --no-lock >/dev/null 2>&1 || rc=$?
+    say 'There are backups in %s already. Their password is the one written down when they were set up.' "$BACKUP_REPO"
+    for n in 1 2 3 4 5; do   # shown while it is typed: it is long, and copied from a paper
+      read -r -p "$(t 'Password: ')" a || break
+      a="${a#"${a%%[![:space:]]*}"}"; a="${a%"${a##*[![:space:]]}"}"; [ -n "$a" ] || continue
+      printf '%s' "$a" > "$pw.new"; rc=0; restic cat config --no-lock >/dev/null 2>&1 || rc=$?
+      if [ "$rc" = 12 ]; then as_written "$a" > "$pw.new"; rc=0; restic cat config --no-lock >/dev/null 2>&1 || rc=$?; fi
+      [ "$rc" = 12 ] || break
+      [ "$n" = 5 ] || say 'This is not their password. Look again, character by character (Ctrl+C: stop).'
+    done
   fi
   case "$rc" in   # exit codes of restic
     0) ;;
     10) restic init >/dev/null || die 'could not prepare the storage %s' "$BACKUP_REPO" ;;
-    12) die '%s holds backups made with another password: give it with --password-file. Nothing was changed' "$BACKUP_REPO" ;;
+    12) if [ "$RESTORING" = 1 ]; then die 'still not their password. Nothing was changed. To try again: sudo box restore'; fi
+      die '%s holds backups made with another password: give it with --password-file. Nothing was changed' "$BACKUP_REPO" ;;
     *) restic cat config --no-lock >/dev/null || die '%s is out of reach (address, keys or network). Nothing was changed' "$BACKUP_REPO" ;;
   esac
+  if ! cmp -s -- "$pw.new" "$pw"; then
+    rm -f -- "$NOTED"
+    if [ "$rc" = 0 ]; then foreign=1; : > "$NOTED"; chmod 644 "$NOTED"; fi   # given by somebody, who has it
+  fi
   mv -- "$pw.new" "$pw"
   [ ! -f "$BOX_DIR/secrets/backup_env.new" ] || mv -- "$BOX_DIR/secrets/backup_env.new" "$BOX_DIR/secrets/backup_env"
   NEW=""
   install -m 600 /dev/null "$CONF"
   printf 'BACKUP_REPO=%q\nBACKUP_LOCAL=%q\nBACKUP_MOUNT=%q\n' "$BACKUP_REPO" "$BACKUP_LOCAL" "$BACKUP_MOUNT" > "$CONF"
-  say 'Password of the backups: %s' "$(cat "$pw")"
-  say 'WRITE IT DOWN OUTSIDE THE BOX (paper, phone): without it, nobody can read the backups, not even you.'
-  if [ "$yes" = 0 ] && [ -t 0 ]; then
-    a=""; while [ "$a" != "$(tail -c 4 "$pw")" ]; do read -r -p "$(t "Once it is written down, type its last 4 characters: ")" a || die 'not confirmed: run « box backup setup » again'; done
-  fi
+  if [ "$RESTORING" = 1 ]; then : > "$WAITING"; return 0; fi
+  rm -f -- "$WAITING"
   timer
+  if [ ! -e "$NOTED" ]; then if [ "$yes" = 0 ]; then confirm_password ask; else confirm_password show; fi; fi
+  if [ "$foreign" = 1 ]; then
+    last=$(date_of latest)
+    if [ -n "$last" ]; then
+      say 'There are backups of a box here, the last one of %s. To put them back on this box: sudo box restore' "$last"
+      say 'Do it BEFORE the next backup (tonight): it would become the last one.'
+      return 0
+    fi
+  fi
   say 'Backups go to %s every night. The first one now: sudo box backup' "$BACKUP_REPO"
 }
 
+date_of() { # SNAPSHOT: its day and hour, or nothing
+  local at; at=$(restic snapshots "$1" --no-lock --tag hearthold-box --json 2>/dev/null | grep -o '"time":"[^"]*"' | cut -d'"' -f4 | sort | tail -n 1) || true
+  [ -z "$at" ] || date -d "$at" '+%Y-%m-%d %H:%M'
+}
+
 timer() {
+  [ ! -e "$WAITING" ] || return 0
   if [ ! -d /run/systemd/system ]; then warn 'no systemd here: run « box backup » every day yourself'; return 0; fi
   cat > "$UNIT.service" <<EOF
 [Unit]
@@ -200,6 +249,9 @@ sqlite_files() { # told by their first bytes: Wallos and others keep files of an
 run() {
   local rc f args=() now
   load_conf || { say 'no backup configured: sudo box backup setup' >&2; exit 3; }
+  if [ -e "$WAITING" ]; then   # an empty or half restored box must not become the last backup
+    say 'a restoration was begun and not finished: no backup until then. Go on: sudo box restore. Or give it up: sudo box backup setup' >&2; exit 3
+  fi
   take_lock; data_there; own_repo
   rm -rf -- "${DUMPS:?}"; mkdir -m 700 "$DUMPS"
   trap 'rm -rf -- "${DUMPS:?}"' EXIT
@@ -279,45 +331,52 @@ restore_notice() {
 }
 
 restore() {
-  local id=latest yes=0 a d f now need free installed=$APPS
+  local id=latest yes=0 a d f now need free missing="" installed=$APPS
   while [ $# -gt 0 ]; do
     case "$1" in --snapshot) id=${2:?}; shift ;; --yes) yes=1 ;; *) die 'unknown option: %s (see box backup --help)' "$1" ;; esac
     shift
   done
-  load_conf || die 'no backup configured: sudo box backup setup (give the folder that holds the backups, and their password)'
+  if ! load_conf; then   # a new box: find the backups first
+    if [ "$yes" = 1 ] || [ ! -t 0 ]; then die 'no backup configured: sudo box backup setup (give the folder that holds the backups, and their password)'; fi
+    RESTORING=1; setup; RESTORING=0
+  fi
   take_lock; data_there
   # The folders are renamed, which a disk mounted inside would prevent, once the box is stopped.
   a=$(awk -v d="$(printf '%s' "$DATA_DIR/" | sed 's/ /\\040/g')" 'index($2, d) == 1 {print $2; exit}' /proc/mounts)
   [ -z "$a" ] || die 'a disk is mounted inside the data folder (%s): this command cannot put a backup in place in that case. Nothing was changed' "$a"
   own_repo
-  need=$(restic stats "$id" --tag hearthold-box --mode restore-size --json | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p')
+  need=$(restic stats "$id" --tag hearthold-box --mode restore-size --json 2>/dev/null | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p') || need=""
   [ -n "$need" ] || die 'no such backup: %s (see box backup list). Nothing was changed' "$id"
   need=$((need * 11 / 10485760 + 1024)); free=$(df -Pm "$DATA_DIR" | awk 'NR==2 {print $4}')
   [ "$free" -ge "$need" ] || die '%s MB needed in %s, %s free: the backup is put next to what the box holds. Nothing was changed' "$need" "$DATA_DIR" "$free"
   FROM="$DATA_DIR/.restore"; ASIDE="$DATA_DIR/.replaced-$(date -u +%Y%m%d-%H%M%S)"
   rm -rf -- "${FROM:?}"; mkdir -m 700 "$FROM"
   trap restore_notice EXIT
-  say 'Reading the backup (the box keeps running)'
-  MODE=rw restic restore "$id" --tag hearthold-box --target /data/.restore || die 'the backup could not be read: nothing was changed'
-  [ -s "$FROM/data/.backup/paperless.sql" ] || die 'this backup holds no database: nothing was changed'
+  # Everything that can stop is looked at before the copy, which may take hours.
   local BOX_VERSION_HERE=${BOX_VERSION:-} CAL_USER_HERE=$CAL_USER
+  restic dump "$id" --tag hearthold-box /data/.backup/box.env > "$FROM/box.env" || die 'this backup holds no database: nothing was changed'
   # shellcheck disable=SC1091
-  . "$FROM/data/.backup/box.env"
+  . "$FROM/box.env"
+  rm -f -- "$FROM/box.env"
   if [ -n "$BOX_VERSION" ] && [ -n "$BOX_VERSION_HERE" ] && newer "$BOX_VERSION" "$BOX_VERSION_HERE"; then
     die 'this backup comes from version %s, the box is in %s: update the box first. Nothing was changed' "$BOX_VERSION" "$BOX_VERSION_HERE"
   fi
-  [ -z "$(find "$FROM/box" -type l | head -1)" ] || die 'this backup holds links among the settings of the box, which never makes any: nothing was changed'
-  for a in $APPS; do
-    case " $installed " in *" $a "*) ;; *) die 'the backup holds « %s », which is not installed: sudo box apps add %s first. Nothing was changed' "$a" "$a" ;; esac
-  done
-  stage_sqlite || die 'the databases of this backup do not fit its folders: nothing was changed'
+  for a in $APPS; do case " $installed " in *" $a "*) ;; *) missing="$missing $a" ;; esac; done
+  [ -z "$missing" ] || die 'the backup holds applications that are not installed here. First: sudo box apps add%s, then again: sudo box restore. Nothing was changed' "$missing"
   if [ "$yes" = 0 ]; then
     [ -t 0 ] || die 'no terminal to ask: use --yes'
-    t 'The box goes back to this backup (%s papers). What it holds now is set aside in %s, not deleted. Type « restaurer » to go on: ' "$PAPERS" "$ASIDE"
+    say 'Backup of %s, %s papers.' "$(date_of "$id")" "$PAPERS"
+    t 'The box goes back to it. What it holds now is set aside in %s, not deleted. Type « restaurer » to go on: ' "$ASIDE"
     read -r a || a=""; [ "$a" = restaurer ] || die 'nothing was changed'
   fi
+  say 'Reading the backup (the box keeps running)'
+  MODE=rw restic restore "$id" --tag hearthold-box --target /data/.restore || die 'the backup could not be read: nothing was changed'
+  [ -s "$FROM/data/.backup/paperless.sql" ] || die 'this backup holds no database: nothing was changed'
+  [ -z "$(find "$FROM/box" -type l | head -1)" ] || die 'this backup holds links among the settings of the box, which never makes any: nothing was changed'
+  stage_sqlite || die 'the databases of this backup do not fit its folders: nothing was changed'
 
   say 'Putting the data in place'
+  : > "$WAITING"
   STOPPED=1
   compose down --remove-orphans
   mkdir -m 700 "$ASIDE" "$ASIDE/box"
@@ -363,7 +422,9 @@ restore() {
   STOPPED=0
   now=$(count_papers)   # more is normal: papers waiting in « consume » when the backup was made
   [ "$now" -ge "$PAPERS" ] || warn 'there were %s papers when the backup was made, Paperless now has %s' "$PAPERS" "$now"
+  rm -f -- "$WAITING"; timer
   say 'The box is back to the backup: %s papers.' "$PAPERS"
+  say 'The passwords are those of the backup: sudo box secrets share. The phones that showed the home screen are to be connected again: sudo box devices add'
   say "What it held before is in %s. Once you do not need it: sudo rm -rf '%s'" "$ASIDE" "$ASIDE"
 }
 
@@ -377,8 +438,9 @@ box backup setup               choisir où vont les sauvegardes, et les démarre
     --env-file FILE            clés du stockage distant (AWS_ACCESS_KEY_ID=…), gardées dans les secrets de la box
     --password-file FILE       mot de passe de sauvegardes qui existent déjà
     --yes                      aucune question
+box backup password            le mot de passe des sauvegardes, à noter ailleurs que sur la box
 box backup list                sauvegardes disponibles
-box restore                    remet la dernière sauvegarde ; ce que la box contient maintenant est mis de côté
+box restore                    remet la dernière sauvegarde ; ce que la box contient maintenant est mis de côté (box neuve : cherche le disque)
     --snapshot ID              une autre sauvegarde de la liste
     --yes                      aucune question
 EOF
@@ -391,8 +453,9 @@ box backup setup               choose where backups go, and start them; shows th
     --env-file FILE            keys of the remote storage (AWS_ACCESS_KEY_ID=…), kept in the secrets of the box
     --password-file FILE       password of backups that exist already
     --yes                      no question
+box backup password            the password of the backups, to write down outside the box
 box backup list                backups available
-box restore                    put the latest backup back; what the box holds now is set aside
+box restore                    put the latest backup back; what the box holds now is set aside (new box: looks for the disk)
     --snapshot ID              another backup of the list
     --yes                      no question
 EOF
@@ -403,6 +466,7 @@ case "${1:-run}" in
   run) run ;;
   setup) shift; setup "$@" ;;
   list) list ;;
+  password) password ;;
   restore) shift; restore "$@" ;;
   timer) if load_conf; then timer; fi ;;   # by install.sh: « box uninstall » takes the nightly backup away
   -h|--help|help) usage ;;

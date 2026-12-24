@@ -213,7 +213,8 @@ For remote storage, give its address in the format of [restic](https://restic.re
 `sudo box backup setup --repo s3:https://… --env-file keys.env`.
 
 **Write the password that is displayed somewhere other than the box** (paper, phone). The backups are encrypted: without it,
-nobody can read them, not even you.
+nobody can read them, not even you. `sudo box backup password` shows it again; `sudo box status` reminds you until you have
+confirmed that it is written down.
 
 - The box then backs itself up every night at about 3:30, without stopping. `box status` gives the date of the last successful
   backup and warns after two days without one.
@@ -227,14 +228,10 @@ nobody can read them, not even you.
 set aside in a `.replaced-…` folder of the data folder, not deleted. There must be room for both, and no disk mounted inside the
 data folder.
 
-**Machine lost?** Install the box on a new machine, with the same applications and a version at least as recent, then:
+**Machine dead or lost?** Follow [My box is dead](box-morte.en.md): on a new machine, `sudo box restore` finds the disk and asks for
+the password you wrote down.
 
-```sh
-sudo box backup setup    # choose the disk of the backups; it asks for the password you wrote down
-sudo box restore
-```
-
-For remote storage, write that password in a file and add `--password-file FILE`.
+For a NAS or remote storage, first run `sudo box backup setup` with the same address, then `sudo box restore`.
 Passwords and certificate are the former ones. If the address has changed, correct it on your devices.
 
 ## If the address of the machine has changed

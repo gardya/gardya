@@ -366,7 +366,7 @@ backup() {
   if [ -f "$BOX_DIR/lib/backup.sh" ]; then bash "$BOX_DIR/box" backup || rc=$?; else rc=3; fi
   case "$rc" in
     0) say 'backup done' ;;
-    3) warn 'no backup is configured: only a copy on this machine protects your data during the update' ;;
+    3) warn 'no backup was made, for the reason above: only a copy on this machine protects your data during the update' ;;
     *) [ "$SKIP_BACKUP" = 1 ] || die '« box backup » failed (%s): nothing was changed (--skip-backup to go on without it)' "$rc"
        warn '« box backup » failed (%s), going on (--skip-backup)' "$rc" ;;
   esac
