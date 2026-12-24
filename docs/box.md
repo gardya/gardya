@@ -1,9 +1,10 @@
 # La box (préversion)
 
 La box installe sur une seule machine les applications du foyer et Hearthold, déjà reliés entre eux, en une commande.
-Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements), Immich (photos) et Hearthold,
-derrière Caddy (HTTPS). `--apps` choisit parmi Radicale, Actual, Wallos et Immich (`--apps actual,wallos`, ou
-`--apps none`) ; Paperless est toujours installé. Viendront ensuite les mots de passe et le blocage des pubs.
+Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements), Vaultwarden (mots
+de passe), Immich (photos) et Hearthold, derrière Caddy (HTTPS). `--apps` choisit parmi `radicale`, `actual`, `wallos`,
+`vaultwarden` et `immich` (`--apps actual,wallos`, ou `--apps none`) ; Paperless est toujours installé. Viendra ensuite le
+blocage des pubs.
 
 ## Ce qu'il faut
 
@@ -155,9 +156,9 @@ signale et propose deux solutions :
 - **Abonnements** : ouvrez Wallos avec le compte du foyer (`box secrets show subscriptions`). L'adresse e-mail du compte est
   factice : remplacez-la dans votre profil si vous voulez des rappels par e-mail. Si Wallos avait déjà un compte, la box
   n'y touche pas.
-
 - **Mots de passe** : `sudo box invite ADRESSE` pour chaque personne, qui ouvre ensuite son compte à l'adresse affichée. Rien
-  n'est envoyé par courriel. Son mot de passe maître n'est connu que d'elle : **la box ne peut pas le retrouver**, notez-le en
+  n'est envoyé par courriel. Invitez **juste avant** : tant que le compte n'est pas ouvert, quiconque connaît
+  l'adresse invitée peut l'ouvrir à sa place depuis le réseau de la maison. Son mot de passe maître n'est connu que d'elle : **la box ne peut pas le retrouver**, notez-le en
   lieu sûr. Ensuite, application ou extension Bitwarden, « auto-hébergé », avec l'adresse des mots de passe. Hearthold et
   l'assistant IA n'y ont jamais accès.
 - **Photos** : installez l'application Immich sur les téléphones, avec l'adresse des photos, puis l'adresse e-mail et le mot
