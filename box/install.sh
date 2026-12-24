@@ -14,6 +14,7 @@ INSTALL_DIR=/opt/hearthold-box
 # Empty: not given on the command line, so taken from the box already installed, else the default (see remember).
 DATA_DIR=""
 DOMAIN=""
+LOCAL_NAME=""   # not NAME: /etc/os-release, read below, sets that one
 PUBLIC=""
 WAS_PUBLIC=""
 MARKER=.hearthold-box     # marks a data folder made by the box: uninstall --purge deletes nothing elsewhere
@@ -46,6 +47,7 @@ Options :
   --yes                  réponses proposées d'office, aucune question
   --data-dir DIR         où vont les données (d'office /srv/hearthold-box)
   --domain NAME          votre nom de domaine (certificats HTTPS de Let's Encrypt) ; sans lui : certificats locaux
+  --name NAME            la box répond aussi à NAME.local, qui reste valable si son adresse change (« none » : l'enlever) ; à l'essai
   --local                revient au réseau de la maison seulement, après --public
   --public               répond aussi hors du réseau de la maison (d'office : réseau de la maison seulement, même avec un domaine)
   --lang fr|en           langue des messages et des types de documents de départ (d'office : celle du système)
@@ -61,6 +63,7 @@ Options:
   --yes                  default answers, no questions
   --data-dir DIR         where the data goes (default /srv/hearthold-box)
   --domain NAME          your own domain (HTTPS certificates from Let's Encrypt); without it: local certificates
+  --name NAME            the box also answers to NAME.local, which stays right when its address changes (« none »: take it away); on trial
   --local                back to the local network only, after --public
   --public               also answer outside the local network (default: local network only, even with a domain)
   --lang fr|en           language of the messages and of the starter document types (default: from the system locale)
@@ -81,6 +84,7 @@ while [ $# -gt 0 ]; do
     --data-dir) DATA_DIR=${2:?}; shift ;;
     --install-dir) INSTALL_DIR=${2:?}; shift ;;
     --domain) DOMAIN=${2:?}; shift ;;
+    --name) LOCAL_NAME=${2:?}; shift ;;
     --public) PUBLIC=1 ;;
     --local) PUBLIC=0 ;;
     --lang) BOX_LANG=${2:?}; load_lang "$BOX_LANG"; shift ;;
@@ -163,6 +167,13 @@ check_immich() {
   elif [ "$1" -lt 5800 ]; then warn '%s MB of memory: Immich needs 6 GB, it may be slow or stop' "$1"; fi
 }
 
+# Pages Paperless reads at the same time: one per core if left alone, whatever the memory. Measured, 60 scanned pages: up to 290 MB
+# per page read at the same time; the rest of the box takes 1.8 GB (5 GB with photos being imported).
+ocr_tasks() { # CORES MEMORY-IN-MB
+  local reserve=2000 n; if enabled immich; then reserve=5000; fi
+  n=$((($2 - reserve) / 300)); [ "$n" -le "$1" ] || n=$1; [ "$n" -ge 1 ] || n=1; echo "$n"
+}
+
 # One command at a time on the box: installation, backup or update (which runs this script itself, lock held).
 take_lock() {
   [ "${BOX_LOCK_HELD:-}" != 1 ] || return 0
@@ -193,7 +204,10 @@ own_data_dir() {
 own_install_dir() {
   absolute_dir "$INSTALL_DIR" || die '--install-dir must be an absolute path other than /'
   INSTALL_DIR=${INSTALL_DIR%/}
-  if [ -d "$INSTALL_DIR" ] && [ ! -e "$INSTALL_DIR/state.env" ] && [ -n "$(ls -A "$INSTALL_DIR" 2>/dev/null)" ]; then
+  # An installation stopped early (name refused, Ctrl+C) left these two only: they are its own, the next one goes on.
+  local others; others=$(find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 ! -name avahi-daemon.conf.before -printf '%f\n' 2>/dev/null) || true
+  [ "$others" != secrets ] || [ ! -e "$INSTALL_DIR/secrets/paperless_db_password" ] || others=""
+  if [ -n "$others" ] && [ ! -e "$INSTALL_DIR/state.env" ]; then
     die '%s already holds files not made by the box: choose another --install-dir' "$INSTALL_DIR"
   fi
 }
@@ -207,6 +221,7 @@ remember() {
     PREVIOUS_DATA=$(setting DATA_DIR)
     [ -n "$DATA_DIR" ] || DATA_DIR=$PREVIOUS_DATA
     [ -n "$DOMAIN" ] || DOMAIN=$(setting BOX_DOMAIN)
+    [ -n "$LOCAL_NAME" ] || LOCAL_NAME=$(setting BOX_NAME)
     [ -n "$BOX_LANG" ] || { BOX_LANG=$(setting BOX_LANG); load_lang "$BOX_LANG"; }
     [ -n "${APPS_OPT:-}" ] || APPS_OPT=$(setting COMPOSE_PROFILES)
     WAS_PUBLIC=$(setting BOX_PUBLIC)
@@ -227,6 +242,7 @@ remember() {
     say 'box already installed: its settings are kept, except those given now'
   fi
   [ "$DOMAIN" != none ] || DOMAIN=""
+  [ "$LOCAL_NAME" != none ] || LOCAL_NAME=""
   DATA_DIR=${DATA_DIR:-/srv/hearthold-box}; PUBLIC=${PUBLIC:-0}
   case "$DATA_DIR" in *[\'\"\`\$\#\\:]*|*$'\n'*) die '--data-dir: quotes, $, #, :, backslashes and line breaks are not accepted' ;; esac
 }
@@ -302,6 +318,7 @@ check_ports() {
   for p in $ports; do
     # Only a listener on the box's address or on all addresses gets in the way (Caddy listens on $BOX_IP only).
     line=$(ss -Hltnp "sport = :$p" 2>/dev/null | awk -v ip="$BOX_IP" '{a=$4; sub(/:[0-9]+$/, "", a)} a=="0.0.0.0" || a=="*" || a=="[::]" || a==ip' | head -1)
+    if [ -n "$LOCAL_NAME" ] && [ -z "$line" ]; then line=$(ss -Hltnp "sport = :$p" 2>/dev/null | head -1); fi   # it listens on every address
     [ -z "$line" ] && continue
     case "$line" in *docker-proxy*) [ -f "$INSTALL_DIR/.env" ] && continue ;; esac   # our own Caddy, on a re-run
     die 'port %s is already used (%s): the box needs %s' "$p" "$(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)" "$ports"
@@ -357,7 +374,12 @@ settings() {
     warn 'Their passwords and tokens are then all that protects your papers, photos and other data.'
   fi
   choose_apps
-  if [ -n "$DOMAIN" ]; then URL_HOME="https://$DOMAIN"; else URL_HOME="https://$BOX_IP"; fi
+  if [ -n "$LOCAL_NAME" ]; then
+    LOCAL_NAME=$(printf '%s' "${LOCAL_NAME%.local}" | tr '[:upper:]' '[:lower:]')
+    [ -z "$DOMAIN" ] || die '--name is for a box without a domain: choose one of --name and --domain'
+    if [ "$LOCAL_NAME" = localhost ] || ! [[ $LOCAL_NAME =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then die '--name: letters, digits and dashes are expected (like hearthold), not « %s »' "$LOCAL_NAME"; fi
+  fi
+  if [ -n "$DOMAIN" ]; then URL_HOME="https://$DOMAIN"; else URL_HOME="https://$(host)"; fi
   URL_PAPERLESS=$(app_url paperless); URL_HEARTHOLD="$(app_url hearthold)/mcp"
   URL_RADICALE=$(app_url radicale); URL_ACTUAL=$(app_url actual); URL_WALLOS=$(app_url wallos); URL_IMMICH=$(app_url immich); URL_VAULTWARDEN=$(app_url vaultwarden); URL_ADGUARD=$(app_url adguard)
   if [ -z "$CAL_USER" ]; then if [ "$BOX_LANG" = fr ]; then CAL_USER=famille; else CAL_USER=family; fi; fi
@@ -370,7 +392,9 @@ settings() {
 }
 
 app_field() { printf '%s\n' "$APP_TABLE" | awk -v n="$1" -v f="$2" '$1==n {print $f}'; }
-app_url() { if [ -n "$DOMAIN" ]; then printf 'https://%s.%s' "$(app_field "$1" 3)" "$DOMAIN"; else printf 'https://%s:%s' "$BOX_IP" "$(app_field "$1" 2)"; fi; }
+host() { if [ -n "$LOCAL_NAME" ]; then printf '%s.local' "$LOCAL_NAME"; else printf '%s' "$BOX_IP"; fi; }   # without a domain
+sites() { printf 'https://%s:%s' "$BOX_IP" "$1"; [ -z "$LOCAL_NAME" ] || printf ', https://%s.local:%s' "$LOCAL_NAME" "$1"; }   # PORT
+app_url() { if [ -n "$DOMAIN" ]; then printf 'https://%s.%s' "$(app_field "$1" 3)" "$DOMAIN"; else printf 'https://%s:%s' "$(host)" "$(app_field "$1" 2)"; fi; }
 
 # ---------------------------------------------------------------- 3. secrets: generated once, files in mode 600, never shown
 gen_secret() { # name [bytes]
@@ -449,9 +473,13 @@ TZ=$TZ_NAME
 BOX_LANG=$BOX_LANG
 BOX_IP=$BOX_IP
 BOX_DOMAIN=$DOMAIN
+BOX_NAME=$LOCAL_NAME
+BOX_LISTEN=$([ -z "$LOCAL_NAME" ] || echo 0.0.0.0)
 BOX_PUBLIC=$PUBLIC
 PAPERLESS_URL=$URL_PAPERLESS
-PAPERLESS_ALLOWED_HOSTS=$(printf '%s' "$URL_PAPERLESS" | sed -E 's#^https?://([^:/]+).*#\1#'),paperless,localhost
+PAPERLESS_TRUSTED_ORIGINS=$(if [ -n "$LOCAL_NAME" ]; then printf 'https://%s:%s' "$BOX_IP" "$(app_field paperless 2)"; else printf '%s' "$URL_PAPERLESS"; fi)
+PAPERLESS_ALLOWED_HOSTS=$(printf '%s' "$URL_PAPERLESS" | sed -E 's#^https?://([^:/]+).*#\1#')$([ -z "$LOCAL_NAME" ] || printf ',%s' "$BOX_IP"),paperless,localhost
+PAPERLESS_OCR_TASKS=$(ocr_tasks "$(nproc)" "$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)")
 PAPERLESS_OCR_LANGUAGE=$([ "$BOX_LANG" = fr ] && echo fra+eng || echo eng)
 IMG_CADDY=$IMG_CADDY
 IMG_POSTGRES=$IMG_POSTGRES
@@ -520,7 +548,7 @@ EOF
 	default_sni $BOX_IP
 }
 $(local_only_snippet)
-https://$BOX_IP:443, https://localhost:443 {
+$(sites 443), https://localhost:443 {
 $(local_only_import)
 	tls internal
 	root * /srv/home
@@ -568,7 +596,7 @@ app_sites() {
   local name port sub upstream
   while read -r name port sub upstream; do
     enabled "$name" || continue
-    if [ -n "$DOMAIN" ]; then printf '%s.%s {\n' "$sub" "$DOMAIN"; else printf 'https://%s:%s {\n' "$BOX_IP" "$port"; fi
+    if [ -n "$DOMAIN" ]; then printf '%s.%s {\n' "$sub" "$DOMAIN"; else printf '%s {\n' "$(sites "$port")"; fi
     if [ "$name" = adguard ]; then printf '\timport local_only\n'   # the DNS of the home is never managed from outside
     else local_only_import; [ "$PUBLIC" = 1 ] || printf '\n'; fi
     [ -z "$DOMAIN" ] && printf '\ttls internal\n'
@@ -695,6 +723,7 @@ EOF
 </ul></details></li>
 EOF
 )
+  local keep=""; [ -n "$LOCAL_NAME" ] || keep="<li>$(t 'Keep this address: in the settings of your router, reserve %s for the box (« static lease » or « DHCP reservation »). Otherwise, one day, nothing answers any more.' "<code>$BOX_IP</code>")</li>"
   # What to do the first time, in order. Folded once « Done » was pressed on that device.
   first_steps=$(cat <<EOF
 <details id="first" open>
@@ -704,7 +733,7 @@ $cert
 <li>$(t 'Get the passwords: on the machine of the box, type %s. They open on a page, with buttons to copy them.' '<code>sudo box secrets share</code>')</li>
 <li>$(t 'Add a first paper: open « Papers » below (user « admin »), and drop a PDF or a photo on the page. A minute later, open it: choose its type, and fill in « Deadline » if it has one.')</li>
 <li>$(t 'Connect your phone: %s. It shows the week, and the deadlines of the next 30 days.' '<code>box devices add</code>')</li>
-<li>$(t 'Keep this address: in the settings of your router, reserve %s for the box (« static lease » or « DHCP reservation »). Otherwise, one day, nothing answers any more.' "<code>$BOX_IP</code>")</li>
+$keep
 <li>$(t 'Plug in another disk, then: %s. Until then, nothing is backed up.' '<code>sudo box backup setup</code>')</li>
 </ol>
 <p><small>$(t 'The commands are typed on the machine of the box, on its own screen or from your computer with %s.' "<code>ssh $(t 'your-name')@$BOX_IP</code>")</small></p>
@@ -925,7 +954,8 @@ summary() {
   say '1. Open the home page, from a phone or a computer on the home network:   %s' "$URL_HOME"
   [ -n "$DOMAIN" ] || say '   The browser says that the connection is not private: expected the first time, the certificate is made by your box.\n   Choose « Advanced », then continue: that page explains how to install the certificate, once per device.'
   say '\n2. See the passwords there, without copying them by hand:   sudo box secrets share'
-  say '\n3. Keep this address: in the settings of your router, reserve %s for this machine\n   (« static lease » or « DHCP reservation »; its name in the list: %s).' "$BOX_IP" "$(hostname 2>/dev/null || echo '?')${mac:+ / $mac}"
+  if [ -n "$LOCAL_NAME" ]; then say '\n3. That address stays right even if your router moves the box. A device that does not find it can use:   https://%s' "$BOX_IP"
+  else say '\n3. Keep this address: in the settings of your router, reserve %s for this machine\n   (« static lease » or « DHCP reservation »; its name in the list: %s).' "$BOX_IP" "$(hostname 2>/dev/null || echo '?')${mac:+ / $mac}"; fi
   [ -s "$INSTALL_DIR/backup.env" ] || say '\n4. Nothing is backed up yet. Plug in another disk, then:   sudo box backup setup'
   say '\nPhones: box pair      State: box status      Applications: box apps      Everything else: box help'
   if enabled vaultwarden; then say 'Passwords of the family (Vaultwarden): one account per person, sudo box invite you@example.org'; fi
@@ -950,6 +980,56 @@ closed_notice() {
   [ "$CLOSED" = 0 ] || t '\nThe installation did not finish: the box is closed (nothing answers), its data is intact.\nFix the error above, then run install.sh again: it opens the box when everything is ready.\n' >&2
 }
 
+# NAME.local, announced on the home network (mDNS): Windows, macOS, iPhone, Linux and recent Android find it by themselves.
+# The name follows the machine when the router gives it another address.
+announce() {
+  local conf=/etc/avahi/avahi-daemon.conf kept="$INSTALL_DIR/avahi-daemon.conf.before"
+  if [ -z "$LOCAL_NAME" ]; then
+    [ ! -f "$kept" ] || { cp -- "$kept" "$conf" && rm -f -- "$kept"; systemctl try-restart avahi-daemon || true; }
+    return 0
+  fi
+  step 'Announcing %s.local on the home network' "$LOCAL_NAME"
+  command -v avahi-daemon >/dev/null || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends avahi-daemon >/dev/null; } || die 'avahi-daemon could not be installed'
+  local first=0
+  [ -f "$kept" ] || { first=1; mkdir -p "$INSTALL_DIR"; cp -- "$conf" "$kept"; }
+  local before; before=$(cat -- "$conf")
+  # The box answers in IPv4 only: no IPv6 address under its name.
+  sed -E '/^#?(host-name|publish-aaaa-on-ipv4|use-ipv6)=/d' "$kept" | sed -e "/^\[server\]/a host-name=$LOCAL_NAME\nuse-ipv6=no" -e '/^\[publish\]/a publish-aaaa-on-ipv4=no' > "$conf"
+  { systemctl enable -q avahi-daemon && systemctl restart avahi-daemon; } || true   # not started: no state below
+  # When another device has that name already, avahi takes hearthold-2, which nobody expects.
+  # State 2: registered. Before it, avahi still gives the name it was asked for, taken or not.
+  local got="" state=""
+  for _ in $(seq 1 15); do
+    state=$(busctl --system call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState 2>/dev/null) || state=""
+    [ "$state" != "i 2" ] || break
+    sleep 1
+  done
+  got=$(busctl --system call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetHostName 2>/dev/null | cut -d'"' -f2) || got=""
+  if [ "$state" != "i 2" ] || [ "$got" != "$LOCAL_NAME" ]; then
+    # A box that has this name already goes on: an update is not undone for it, and the address in figures still works.
+    if [ "$state" != "i 2" ]; then warn '%s.local could not be announced on the home network: systemctl status avahi-daemon' "$LOCAL_NAME"
+    else warn 'another device of the home already answers to %s.local: choose another name' "$LOCAL_NAME"; fi
+    ! grep -qxF "host-name=$LOCAL_NAME" <<< "$before" || return 0
+    printf '%s\n' "$before" > "$conf"; systemctl restart avahi-daemon || true
+    # Nothing left in the folder of a new box: the next try would take it for somebody else's.
+    [ "$first" = 0 ] || { rm -f -- "$kept"; rmdir -- "$INSTALL_DIR" 2>/dev/null || true; }
+    die 'the box did not take the name %s.local' "$LOCAL_NAME"
+  fi
+  say '%s.local → %s' "$LOCAL_NAME" "$BOX_IP"
+}
+
+# The page is there before saying so. Over HTTP (it answers with the way to HTTPS): with a domain, the certificate may still be on its way.
+answers() {
+  local code=000
+  for _ in $(seq 1 20); do
+    code=$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' "http://${BOX_BIND:-$BOX_IP}/") || code=000
+    [ "$code" = 000 ] || return 0
+    sleep 1
+  done
+  compose logs --tail 5 caddy >&2 || true
+  die 'the home page of the box does not answer: see the message above'
+}
+
 main() {
   trap closed_notice EXIT
   own_install_dir
@@ -961,10 +1041,12 @@ main() {
   fi
   settings
   check_host
+  announce   # before anything is written: a name that is refused leaves the box as it was, its next update included
   secrets
   render
   start
   wire
+  answers
   if [ -s "$INSTALL_DIR/backup.env" ]; then BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/backup.sh" timer; fi
   rm -f -- "$INSTALL_DIR/stopped"
   # The state of the box on its home page, and the alerts if they are on.

@@ -101,6 +101,11 @@ check_address() {
   if [ -z "$ip" ] || [ -z "$addrs" ] || printf '%s\n' "$addrs" | grep -qxF -- "$ip"; then return 0; fi
   now=$( { ip -4 route get 1.1.1.1 2>/dev/null || true; } | awk '{for (i=1;i<NF;i++) if ($i=="src") {print $(i+1); exit}}')
   domain=$(env_of BOX_DOMAIN)
+  if [ -n "$(env_of BOX_NAME)" ]; then   # reached by its name, which follows the address; these two do not
+    case ",$(env_of COMPOSE_PROFILES)," in *,adguard,*|*,tailscale,*) ;; *) return 0 ;; esac
+    say '\nWARNING: this machine has a new address (%s, before: %s). The box still answers to %s.local, but AdGuard and Tailscale keep the former address. To correct them: sudo box setup' "${now:-unknown}" "$ip" "$(env_of BOX_NAME)" >&2
+    return 0
+  fi
   {
     t '\nWARNING: the box was installed on %s, which is no longer an address of this machine (now: %s).\n' "$ip" "${now:-unknown}"
     say 'Its applications cannot be reached. Either:'
@@ -123,11 +128,13 @@ status() {
   for f in "$BOX_DIR"/.update/failed-*; do [ ! -d "$f" ] || t '\nAn update failed and was undone; what it left is in %s and %s\n' "$f" "$DATA_DIR/.update/${f##*/}"; done
   local last age
   if [ ! -s "$BOX_DIR/backup.env" ]; then t '\nWARNING: no backup configured: sudo box backup setup\n' >&2
+  elif [ -e "$BOX_DIR/backup.waiting" ]; then t '\nWARNING: a restoration was begun and not finished: no backup until then. Go on: sudo box restore. Or give it up: sudo box backup setup\n' >&2
   else
     last=$(cat "$BOX_DIR/backup.last" 2>/dev/null || echo 0); age=$(( ($(date +%s) - last) / 86400 ))
     if [ "$last" = 0 ]; then t '\nWARNING: no backup done yet: sudo box backup\n' >&2
     elif [ "$age" -gt 2 ]; then t '\nWARNING: last backup %s days ago: sudo box backup, to see why\n' "$age" >&2
     else t '\nLast backup: %s\n' "$(date -d "@$last" '+%Y-%m-%d %H:%M')"; fi
+    [ -e "$BOX_DIR/backup.noted" ] || say 'Is the password of the backups written down outside the box? Without it, they cannot be read. To see it and confirm: sudo box backup password'
   fi
   auto_status
 }
@@ -417,6 +424,10 @@ warn_dns() {
   t 'WARNING: AdGuard stops too. If your router gives %s as DNS, put its former DNS back, or the home has no Internet.\n' "$(env_of BOX_IP)" >&2
 }
 
+no_name() { # the settings of avahi as they were before --name
+  local kept="$BOX_DIR/avahi-daemon.conf.before"
+  if [ -f "$kept" ]; then cp -- "$kept" /etc/avahi/avahi-daemon.conf && rm -f -- "$kept"; systemctl try-restart avahi-daemon 2>/dev/null || true; fi
+}
 uninstall() {
   [ "$(id -u)" = 0 ] || { say 'run it as root: sudo box uninstall' >&2; exit 1; }
   local purge=0; [ "${1:-}" = --purge ] && purge=1
@@ -434,16 +445,16 @@ uninstall() {
     local a; read -r a || a=""
     [ "$a" = supprimer ] || { say 'nothing deleted'; exit 1; }
     compose down --remove-orphans
-    rm -f /usr/local/bin/box; no_timer
+    rm -f /usr/local/bin/box; no_timer; no_name
     rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/tailscale" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || say 'kept %s: it holds other files' "$DATA_DIR"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/src" "${BOX_DIR:?}/src.new" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
-    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/alerts.state" "$BOX_DIR/stopped"
+    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/backup.noted" "$BOX_DIR/backup.waiting" "$BOX_DIR/alerts.state" "$BOX_DIR/stopped"
     rmdir -- "$BOX_DIR" 2>/dev/null || say 'kept %s: it holds other files' "$BOX_DIR"
     say 'box and data deleted'
   else
     compose down --remove-orphans
-    rm -f /usr/local/bin/box; no_timer
+    rm -f /usr/local/bin/box; no_timer; no_name
     say 'box stopped and removed; data kept in %s, secrets and settings in %s (install.sh again finds them)' "$DATA_DIR" "$BOX_DIR"
   fi
 }

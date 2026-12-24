@@ -4,6 +4,42 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.11.0-alpha.1] - 2026-12-24
+
+**Si la machine lâche, vos papiers et vos photos se retrouvent.** C'est une version d'essai : gardez une autre copie de ce qui compte.
+
+- **Sauvegarder** : branchez un disque USB, puis tapez `sudo box backup setup`. La box montre les disques et règle le reste. Vos fichiers déjà présents sur le disque restent. Notez sur papier le mot de passe affiché : sans lui, personne ne peut lire les sauvegardes.
+- **Tout retrouver sur une autre machine** : installez la box, branchez ce disque, tapez `sudo box restore`. Le guide, pas à pas : [Ma box est morte](https://github.com/hearthold-app/hearthold/blob/v0.11.0-alpha.1/docs/box-morte.md).
+- **À l'essai, un nom au lieu d'une adresse** : après `sudo box setup --name hearthold`, la box s'ouvre aussi à `https://hearthold.local`. Il faudra relier de nouveau les téléphones, les agendas et l'assistant IA. Pas encore vérifié sur tous les téléphones.
+
+**Pour mettre à jour :** `sudo box update`. Si la commande finit par « bad array subscript », la mise à jour est faite quand même : ce défaut de la 0.10 en français est corrigé ici.
+
+**In English.** **If the machine dies, your papers and photos can be found again.** This is a trial version: keep another copy of what matters.
+
+- **Back up**: plug in a USB disk, then type `sudo box backup setup`. The box shows the disks and does the rest. The files already on the disk stay. Write the password it shows on paper: without it, nobody can read the backups.
+- **Get everything back on another machine**: install the box, plug in that disk, type `sudo box restore`. The guide, step by step: [My box is dead](https://github.com/hearthold-app/hearthold/blob/v0.11.0-alpha.1/docs/box-morte.en.md).
+- **On trial, a name instead of an address**: after `sudo box setup --name hearthold`, the box also opens at `https://hearthold.local`. Phones, calendars and the AI assistant must then be connected again. Not yet checked on every phone.
+
+**To update:** `sudo box update`. The details below are in French.
+
+### Ajouté
+
+- `sudo box backup setup` montre les disques branchés et s'occupe du reste : ouvrir le disque choisi à chaque démarrage, préparer un disque neuf après confirmation. Un disque débranché puis rebranché sert de nouveau tout seul.
+- Machine morte : sur une box neuve, `sudo box restore` trouve le disque des sauvegardes, demande leur mot de passe et vérifie tout avant de copier. Un guide : [Ma box est morte](https://github.com/hearthold-app/hearthold/blob/v0.11.0-alpha.1/docs/box-morte.md).
+- Le mot de passe des sauvegardes est plus facile à recopier. `sudo box status` le rappelle tant que vous n'avez pas confirmé l'avoir noté (`sudo box backup password`).
+- Box : `--name hearthold`, à l'essai. La box répond aussi à `hearthold.local`, qui reste valable quand la box internet change son adresse.
+
+### Sécurité
+
+- Box : chaque application est limitée à 1 000 processus. Une application déréglée ne bloque plus toute la machine.
+
+### Corrigé
+
+- Box en français : `box update` s'arrêtait en erreur juste avant d'annoncer la fin, alors que la mise à jour était bien faite. En partant de la 0.10, l'ancienne commande affiche encore une dernière fois « bad array subscript » : la box est à jour quand même.
+- L'installation annonçait « La box est prête » même quand sa page d'accueil ne démarrait pas. Elle le vérifie maintenant.
+- Sur une machine qui a beaucoup de cœurs et peu de mémoire, la lecture d'un gros PDF ne risque plus de prendre toute la mémoire : Paperless lit moins de pages à la fois.
+- `hearthold triage --undo` remet le champ « Échéance » vide s'il l'était avant, au lieu de le retirer du document.
+
 ## [0.10.1-alpha.1] - 2026-12-24
 
 Une version de correction. **Pour l'installer :** `sudo box update`.

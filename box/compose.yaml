@@ -5,6 +5,7 @@ name: hearthold-box
 x-common: &common
   restart: unless-stopped
   security_opt: [no-new-privileges:true]
+  pids_limit: 1000    # an application gone wrong does not take the whole machine; the most ever measured is 125 (photos, 16 cores)
   logging:
     options: { max-size: 5m, max-file: "2" }
 
@@ -16,17 +17,18 @@ services:
     ports:
       # On the box's own IPv4 address only: not on other interfaces (VPN, Docker), not over IPv6 (where Docker's proxy
       # would hide the client address from Caddy and its local-only rule).
+      # BOX_LISTEN: every address of the machine when the box has a name (--name), which follows a new address by itself.
       # BOX_BIND is never in .env: « box update » sets it to 127.0.0.1 while it installs and checks a new version.
-      - "${BOX_BIND:-${BOX_IP}}:80:80"        # redirect to HTTPS (and ACME when a domain is used)
-      - "${BOX_BIND:-${BOX_IP}}:443:443"      # home page of the box
-      - "${BOX_BIND:-${BOX_IP}}:8443:8443"    # Paperless (without a domain)
-      - "${BOX_BIND:-${BOX_IP}}:8444:8444"    # Hearthold, MCP over HTTPS (without a domain)
-      - "${BOX_BIND:-${BOX_IP}}:8445:8445"    # Radicale, calendars (without a domain)
-      - "${BOX_BIND:-${BOX_IP}}:8446:8446"    # Actual, budget (without a domain)
-      - "${BOX_BIND:-${BOX_IP}}:8447:8447"    # Wallos, subscriptions (without a domain)
-      - "${BOX_BIND:-${BOX_IP}}:8448:8448"    # Immich, photos (without a domain)
-      - "${BOX_BIND:-${BOX_IP}}:8449:8449"    # Vaultwarden, passwords (without a domain)
-      - "${BOX_BIND:-${BOX_IP}}:8450:8450"    # AdGuard Home, administration (without a domain)
+      - "${BOX_BIND:-${BOX_LISTEN:-${BOX_IP}}}:80:80"        # redirect to HTTPS (and ACME when a domain is used)
+      - "${BOX_BIND:-${BOX_LISTEN:-${BOX_IP}}}:443:443"      # home page of the box
+      - "${BOX_BIND:-${BOX_LISTEN:-${BOX_IP}}}:8443:8443"    # Paperless (without a domain)
+      - "${BOX_BIND:-${BOX_LISTEN:-${BOX_IP}}}:8444:8444"    # Hearthold, MCP over HTTPS (without a domain)
+      - "${BOX_BIND:-${BOX_LISTEN:-${BOX_IP}}}:8445:8445"    # Radicale, calendars (without a domain)
+      - "${BOX_BIND:-${BOX_LISTEN:-${BOX_IP}}}:8446:8446"    # Actual, budget (without a domain)
+      - "${BOX_BIND:-${BOX_LISTEN:-${BOX_IP}}}:8447:8447"    # Wallos, subscriptions (without a domain)
+      - "${BOX_BIND:-${BOX_LISTEN:-${BOX_IP}}}:8448:8448"    # Immich, photos (without a domain)
+      - "${BOX_BIND:-${BOX_LISTEN:-${BOX_IP}}}:8449:8449"    # Vaultwarden, passwords (without a domain)
+      - "${BOX_BIND:-${BOX_LISTEN:-${BOX_IP}}}:8450:8450"    # AdGuard Home, administration (without a domain)
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./home:/srv/home:ro
@@ -99,8 +101,10 @@ services:
       PAPERLESS_URL: ${PAPERLESS_URL}
       # PAPERLESS_URL alone limits the accepted Host to its name: Hearthold and the wiring call http://paperless:8000
       PAPERLESS_ALLOWED_HOSTS: ${PAPERLESS_ALLOWED_HOSTS}
+      PAPERLESS_CSRF_TRUSTED_ORIGINS: ${PAPERLESS_TRUSTED_ORIGINS}    # signing in by the address when the box has a name
       PAPERLESS_TIME_ZONE: ${TZ}
       PAPERLESS_OCR_LANGUAGE: ${PAPERLESS_OCR_LANGUAGE}
+      PAPERLESS_THREADS_PER_WORKER: ${PAPERLESS_OCR_TASKS}
       PAPERLESS_TIKA_ENABLED: "1"
       PAPERLESS_TIKA_ENDPOINT: http://paperless-tika:9998
       PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://paperless-gotenberg:3000

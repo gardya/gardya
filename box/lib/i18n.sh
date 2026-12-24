@@ -13,7 +13,7 @@ load_lang() { # fr|en, or nothing: the language of the system. BOX_MESSAGES wins
 }
 t() { # TEXT [VALUES…], without an end of line
   local text=$1; shift
-  [ "$MSG_LANG" != fr ] || text=${FR[$text]:-$text}
+  [ "$MSG_LANG" != fr ] || [ -z "$text" ] || text=${FR[$text]:-$text}   # an empty line is no key: bash would stop the script there
   # shellcheck disable=SC2059  # the text is one of ours, never a value
   printf -- "$text" "$@" 2>/dev/null || true
 }

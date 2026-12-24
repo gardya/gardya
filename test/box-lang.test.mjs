@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 const box = path.join(import.meta.dirname, '..', 'box'), read = (f) => fs.readFileSync(path.join(box, f), 'utf8');
 const LITERAL = /^(?:'([^']*)'|"([^"$`\\]*)")(?=$|[\s;)|&}])/;
@@ -42,7 +43,7 @@ test('messages of the box: the check sees what is forgotten', () => {
 
 const SCRIPTS = ['install.sh', 'box', ...fs.readdirSync(path.join(box, 'lib')).filter((f) => f.endsWith('.sh') && !['i18n.sh', 'fr.sh'].includes(f)).map((f) => `lib/${f}`)];
 test('messages of the box: all in French', { skip: !fs.existsSync(path.join(box, 'lib/fr.sh')) }, () => {
-  const translated = SCRIPTS.filter((f) => /^\s*\. .*i18n\.sh/m.test(read(f)));
+  const translated = SCRIPTS.filter((f) => f === 'lib/disk.sh' || /^\s*\. .*i18n\.sh/m.test(read(f))); // disk.sh: sourced by backup.sh
   assert.deepEqual(check(Object.fromEntries(translated.map((f) => [f, read(f)])), fs.existsSync(path.join(box, 'lib/fr.sh')) ? read('lib/fr.sh') : ''), []);
 });
 
@@ -66,4 +67,15 @@ test('get.sh, alone when it runs: each text in both languages, with the same val
   assert.ok(pairs.length >= 12); assert.equal(pairs.length, calls.length, 'two texts without any variable at each message');
   for (const [, en, fr] of pairs) { assert.equal(values(en), values(fr), en); assert.notEqual(en, fr); }
   assert.doesNotMatch(src, /\becho "|printf '[^'%]*[A-Z][a-z]+ [a-z]/, 'a text printed directly');
+});
+
+test('in French, an empty line does not stop the script', { skip: process.platform === 'win32' }, () => {
+  const r = spawnSync('bash', ['--norc', '-euc', `unset BOX_MESSAGES; . "${path.join(box, 'lib/i18n.sh')}"; load_lang fr; say ''; say 'Checking'; echo end`], { encoding: 'utf8' });
+  assert.equal(r.stdout, '\nContrôles\nend\n'); assert.doesNotMatch(r.stderr, /subscript/); assert.equal(r.status, 0);
+});
+
+test('in French, each text can be shown: none stops the script', { skip: process.platform === 'win32' }, () => {
+  const r = spawnSync('bash', ['--norc', '-euo', 'pipefail', '-c', `unset BOX_MESSAGES; . "${path.join(box, 'lib/i18n.sh')}"; load_lang fr
+    n=0; for k in "\${!FR[@]}"; do shown=$(t "$k" 1 2 3 4 5 6); [ -n "$shown" ] || { echo "nothing shown: $k"; exit 1; }; n=$((n + 1)); done; echo "$n of \${#FR[@]}"`], { encoding: 'utf8' });
+  assert.match(r.stdout, /^([1-9]\d{2,}) of \1\n$/, r.stdout + r.stderr); assert.equal(r.stderr, ''); assert.equal(r.status, 0);
 });

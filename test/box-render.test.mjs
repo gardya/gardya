@@ -119,6 +119,11 @@ test('--public opens every site to all, with a warning; malformed --ip, --domain
   r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(other), '--ip', '192.168.1.10'], { encoding: 'utf8' });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /already holds files not made by the box/);
+  // An installation stopped early leaves its secrets only: the next one goes on.
+  fs.rmSync(path.join(other, 'not-ours.txt')); fs.mkdirSync(path.join(other, 'secrets'));
+  fs.writeFileSync(path.join(other, 'secrets', 'paperless_db_password'), 'x\n'); fs.writeFileSync(path.join(other, 'avahi-daemon.conf.before'), '');
+  r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', tmp(other), '--ip', '192.168.1.10'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
   r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', 'relative/dir', '--ip', '192.168.1.10'], { encoding: 'utf8' });
   assert.match(r.stderr, /absolute path/);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -145,11 +150,26 @@ test('--apps: only the chosen applications, Paperless always', { skip }, () => {
 
 test('ports: only those of the applications chosen, only 80 and 443 with a domain', { skip }, () => {
   const ports = (...a) => { const { dir, read } = dryRun(...a); const c = read('compose.yaml'); fs.rmSync(dir, { recursive: true, force: true });
-    assert.match(c, /\n {4}volumes:\n {6}- \.\/caddy\/Caddyfile/, 'the rest of the file is kept'); return [...c.matchAll(/"\$\{BOX_BIND:-\$\{BOX_IP\}\}:(\d+):\1"/g)].map((m) => +m[1]); };
+    assert.match(c, /\n {4}volumes:\n {6}- \.\/caddy\/Caddyfile/, 'the rest of the file is kept'); return [...c.matchAll(/"\$\{BOX_BIND:-\$\{BOX_LISTEN:-\$\{BOX_IP\}\}\}:(\d+):\1"/g)].map((m) => +m[1]); };
   assert.deepEqual(ports(), [80, 443, 8443, 8444, 8445, 8446, 8447, 8448, 8449]);
   assert.deepEqual(ports('--apps', 'actual'), [80, 443, 8443, 8444, 8446]);
   assert.deepEqual(ports('--apps', 'adguard'), [80, 443, 8443, 8444, 8450]);
   assert.deepEqual(ports('--domain', 'maison.example.org'), [80, 443]);
+});
+
+test('--name: the box answers to its name and to its address, everything it writes uses the name', { skip }, () => {
+  const { dir, read } = dryRun('--name', 'Maison.local', '--apps', 'wallos,vaultwarden');
+  const caddy = read('caddy/Caddyfile');
+  assert.match(caddy, /^https:\/\/192\.168\.1\.10:443, https:\/\/maison\.local:443, https:\/\/localhost:443 \{$/m);
+  for (const p of [8443, 8444, 8447, 8449]) assert.ok(caddy.includes(`https://192.168.1.10:${p}, https://maison.local:${p} {`), String(p));
+  assert.match(read('.env'), /^BOX_LISTEN=0\.0\.0\.0$/m);
+  assert.match(read('.env'), /^PAPERLESS_ALLOWED_HOSTS=maison\.local,192\.168\.1\.10,paperless,localhost$/m);
+  assert.match(read('.env'), /^PAPERLESS_TRUSTED_ORIGINS=https:\/\/192\.168\.1\.10:8443$/m, 'signing in by the address');
+  assert.match(read('.env'), /^URL_VAULTWARDEN=https:\/\/maison\.local:8449$/m);
+  assert.match(read('home/index.html'), /href="https:\/\/maison\.local:8443"/);
+  assert.doesNotMatch(read('home/index.html'), /DHCP/, 'no address to reserve');
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const bad of ['a b', 'localhost', '-x', 'a.b']) assert.notEqual(spawnSync('bash', [SCRIPT, '--dry-run', '--yes', '--ip', '192.168.1.10', '--name', bad], { encoding: 'utf8' }).status, 0, bad);
 });
 
 test('Tailscale: only when asked for, no privilege, the address of the box only, away from the applications', { skip }, () => {
@@ -238,6 +258,62 @@ test('one address for all the applications: each receives its own session cookie
   for (const [, others, app] of sites) {
     const left = [...all, 'theme', 'mysessionid'].map((c) => `${c}=1`).join('; ').replace(new RegExp(`(^|;\\s*)(${others})=[^;]*`, 'g'), '').replace(/^;\s*/, '').split('; ').map((c) => c.slice(0, -2));
     assert.deepEqual(left, [...all.filter((c) => sent[app].includes(c)), 'theme', 'mysessionid'], app);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('pages read at the same time by Paperless: as many as the cores and the memory allow, at least one', { skip }, () => {
+  const f = fs.readFileSync(SCRIPT, 'utf8').match(/^enabled\(\).*$/m)[0] + '\n' + fs.readFileSync(SCRIPT, 'utf8').match(/^ocr_tasks\(\)[^]*?^}/m)[0];
+  const n = (apps, cores, mb) => Number(spawnSync('bash', ['-c', `set -eu; APPS='${apps}'; ${f}\nocr_tasks ${cores} ${mb}`], { encoding: 'utf8' }).stdout);
+  for (const [cores, mb, want] of [[2, 1900, 1], [2, 2979, 2], [4, 2979, 3], [16, 2979, 3], [16, 3900, 6], [4, 7800, 4], [1, 16000, 1]]) assert.equal(n('paperless', cores, mb), want, `${cores} cores, ${mb} MB`);
+  for (const [cores, mb, want] of [[4, 5800, 2], [4, 7800, 4], [16, 7800, 9], [16, 15955, 16]]) assert.equal(n('paperless immich', cores, mb), want, `photos, ${cores} cores, ${mb} MB`);
+  const { dir, read } = dryRun(); assert.match(read('.env'), /^PAPERLESS_OCR_TASKS=[1-9]\d*$/m); fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const lib = (name) => new URL(`../box/lib/${name}`, import.meta.url).pathname;
+const sh = (code) => spawnSync('bash', ['-c', code], { encoding: 'utf8', env: { ...process.env, BOX_MESSAGES: 'en' } });
+
+test('disk of the backups: one still plugged in is never closed, one that is gone is opened again', { skip }, () => {
+  const run = (found, block) => sh(`set -eu; . '${lib('i18n.sh')}'; . '${lib('disk.sh')}'
+    findmnt() { ${found}; }; is_block() { ${block}; }; umount() { echo "umount $*"; }; mount() { echo "mount $*"; }
+    BACKUP_LOCAL=1 BACKUP_MOUNT=/home BACKUP_REPO=/nowhere; mount_again`).stdout;
+  assert.equal(run('echo /dev/sda2', 'true'), '');
+  assert.equal(run('echo nas:/share', 'false'), '');
+  assert.equal(run('echo /dev/sdb1', 'false'), 'umount -l /home\nmount /home\n');
+  assert.equal(run('return 1', 'false'), 'mount /home\n');
+});
+
+test('a disk that cannot be read is not said to be empty, nor formatted', { skip }, () => {
+  const f = fs.readFileSync(lib('disk.sh'), 'utf8').match(/^format_disk\(\)[^]*?^}/m)[0].replace('[ -t 0 ]', 'true');
+  const r = sh(`set -eu; . '${lib('i18n.sh')}'; . '${lib('disk.sh')}'; die() { echo "$1"; exit 1; }; mkfs.ext4() { echo FORMATTED; }; ${f}\nformat_disk /dev/none 2000000000 x </dev/null`);
+  assert.match(r.stdout, /cannot be read/); assert.doesNotMatch(r.stdout, /looks empty|FORMATTED/); assert.notEqual(r.status, 0);
+});
+
+test('new address of a box with a name: said only when AdGuard or Tailscale keep the former one', { skip }, () => {
+  const src = fs.readFileSync(new URL('../box/box', import.meta.url), 'utf8').match(/^check_address\(\)[^]*?^}/m)[0];
+  const run = (name, apps) => sh(`set -eu; . '${lib('i18n.sh')}'; ip() { if [ "$2" = -o ]; then echo '2: eth0 inet 192.168.1.20/24 x'; else echo '1.1.1.1 src 192.168.1.20 uid 0'; fi; }
+    env_of() { case $1 in BOX_IP) echo 192.168.1.10 ;; BOX_NAME) echo '${name}' ;; COMPOSE_PROFILES) echo '${apps}' ;; esac; }\n${src}\ncheck_address`);
+  assert.equal(run('maison', 'paperless,wallos').stderr, '');
+  assert.match(run('maison', 'paperless,adguard').stderr, /new address \(192\.168\.1\.20, before: 192\.168\.1\.10\).*maison\.local/);
+  assert.match(run('', 'paperless').stderr, /no longer an address/);
+});
+
+test('--name: a name refused stops before any setting is written, and never stops a box that has it already', { skip }, () => {
+  const src = fs.readFileSync(SCRIPT, 'utf8'), main = src.match(/^main\(\)[^]*?^}/m)[0];
+  const at = (s) => main.lastIndexOf(`\n  ${s}`);
+  assert.ok(at('announce ') > 0 && at('announce ') < at('secrets\n') && at('secrets\n') < at('render\n'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'avahi-')), conf = path.join(dir, 'conf').replaceAll('\\', '/');
+  const f = src.match(/^announce\(\)[^]*?^}/m)[0].replace('/etc/avahi/avahi-daemon.conf', conf);
+  const run = (before, state, got) => { fs.writeFileSync(conf, before); return sh(`set -euo pipefail; . '${lib('i18n.sh')}'; INSTALL_DIR='${dir}/box'; LOCAL_NAME=maison; BOX_IP=192.168.1.10
+    avahi-daemon() { :; }; sleep() { :; }; systemctl() { ${state === '' ? 'return 1' : ':'}; }; busctl() { case "$*" in *GetState) echo '${state}' ;; *) echo 's "${got}"' ;; esac; }
+    ${f}\nannounce`); };
+  const fresh = '[server]\n#host-name=foo\n[publish]\n', named = '[server]\nhost-name=maison\n[publish]\n';
+  assert.equal(run(fresh, 'i 2', 'maison').status, 0); assert.match(fs.readFileSync(conf, 'utf8'), /^host-name=maison$/m);
+  assert.ok(fs.existsSync(path.join(dir, 'box', 'avahi-daemon.conf.before'))); fs.rmSync(path.join(dir, 'box'), { recursive: true });
+  for (const [state, got] of [['i 2', 'maison-2'], ['', '']]) {
+    const r = run(fresh, state, got); assert.notEqual(r.status, 0); assert.match(r.stderr, /did not take the name/); assert.equal(fs.readFileSync(conf, 'utf8'), fresh);
+    assert.ok(!fs.existsSync(path.join(dir, 'box')), 'nothing left that would refuse the next try');
+    const kept = run(named, state, got); assert.equal(kept.status, 0, kept.stderr); assert.match(kept.stderr, /WARNING/); fs.rmSync(path.join(dir, 'box'), { recursive: true });
   }
   fs.rmSync(dir, { recursive: true, force: true });
 });

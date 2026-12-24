@@ -204,12 +204,17 @@ longer tell you: another machine would have to watch it.
 
 ## Back up and restore
 
-`sudo box backup setup --to /mnt/usb-disk/hearthold` chooses a folder on **another disk**: a USB disk, or a NAS already mounted.
+Plug in a USB disk, then type `sudo box backup setup`: it shows the disks plugged in and asks which one to use.
+The files already on that disk stay. A new, empty disk is prepared after you confirm; the disk of the system is never offered.
+The chosen disk then opens by itself at each start.
+
+For a NAS already mounted, give its folder: `sudo box backup setup --to /mnt/nas/hearthold`.
 For remote storage, give its address in the format of [restic](https://restic.readthedocs.io/) and its keys in a file:
 `sudo box backup setup --repo s3:https://… --env-file keys.env`.
 
 **Write the password that is displayed somewhere other than the box** (paper, phone). The backups are encrypted: without it,
-nobody can read them, not even you.
+nobody can read them, not even you. `sudo box backup password` shows it again; `sudo box status` reminds you until you have
+confirmed that it is written down.
 
 - The box then backs itself up every night at about 3:30, without stopping. `box status` gives the date of the last successful
   backup and warns after two days without one.
@@ -223,14 +228,10 @@ nobody can read them, not even you.
 set aside in a `.replaced-…` folder of the data folder, not deleted. There must be room for both, and no disk mounted inside the
 data folder.
 
-**Machine lost?** Install the box on a new machine, with the same applications and a version at least as recent, then:
+**Machine dead or lost?** Follow [My box is dead](box-morte.en.md): on a new machine, `sudo box restore` finds the disk and asks for
+the password you wrote down.
 
-```sh
-sudo box backup setup --to /mnt/usb-disk/hearthold    # asks for the password you wrote down
-sudo box restore
-```
-
-For remote storage, write that password in a file and add `--password-file FILE`.
+For a NAS or remote storage, first run `sudo box backup setup` with the same address, then `sudo box restore`.
 Passwords and certificate are the former ones. If the address has changed, correct it on your devices.
 
 ## If the address of the machine has changed
@@ -241,6 +242,19 @@ and offers two solutions:
 - **give the machine its former address back** (reservation on the router), then `sudo box up`: nothing to change on your devices;
 - **move the box to the new address**: run `sudo box setup`. Data, settings, passwords and root
   certificate are kept; what remains is to correct the address on your devices, or the names of your domain.
+
+### Give the box a name (on trial)
+
+`sudo box setup --name hearthold`: the box also answers to `https://hearthold.local`, and that name stays right when its address
+changes. Links, QR codes and applications then use the name; the numeric address goes on working. After this change, connect the
+phones, the calendars and the AI assistant again.
+
+Windows, macOS, iPhone and desktop Linux find that name by themselves, with nothing to set. So does Android, in its recent
+versions; this is still to be checked on real phones. The name works on the home network only, so not through Tailscale. To go
+back: `sudo box setup --name none`.
+
+For this, the box installs `avahi-daemon` and listens on every address of the machine. It still refuses anything that does not
+come from a private network.
 
 ## First steps
 
