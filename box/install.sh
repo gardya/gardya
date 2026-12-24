@@ -204,9 +204,9 @@ own_data_dir() {
 own_install_dir() {
   absolute_dir "$INSTALL_DIR" || die '--install-dir must be an absolute path other than /'
   INSTALL_DIR=${INSTALL_DIR%/}
-  # An installation stopped early (name refused, Ctrl+C) left these two only: they are its own, the next one goes on.
+  # An installation stopped early (name refused, Ctrl+C) is known by its first secret, whatever it wrote next: go on.
   local others; others=$(find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 ! -name avahi-daemon.conf.before -printf '%f\n' 2>/dev/null) || true
-  [ "$others" != secrets ] || [ ! -e "$INSTALL_DIR/secrets/paperless_db_password" ] || others=""
+  [ ! -e "$INSTALL_DIR/secrets/paperless_db_password" ] || others=""
   if [ -n "$others" ] && [ ! -e "$INSTALL_DIR/state.env" ]; then
     die '%s already holds files not made by the box: choose another --install-dir' "$INSTALL_DIR"
   fi
