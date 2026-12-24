@@ -10,6 +10,8 @@ toujours installé. Viendront ensuite les photos, les mots de passe et le blocag
 - Debian 12 ou plus récent, ou Ubuntu 22.04 ou plus récent, en amd64 ou arm64 ;
 - 3 Go de mémoire (2 Go au minimum, mais ce sera lent) et 20 Go libres pour les données ;
 - les ports 80, 443 et 8443 à 8447 libres sur l'adresse de la machine ;
+- une adresse qui ne change pas : dans l'interface de votre box internet, réservez l'adresse de la machine (« bail fixe »,
+  « bail statique » ou « réservation DHCP ») **avant** d'installer. Les applications ne répondent qu'à cette adresse ;
 - Docker : s'il manque, l'installation propose de l'installer depuis le dépôt officiel de Docker.
 
 ## Installer
@@ -87,6 +89,17 @@ sudo box uninstall --purge    # supprimer aussi les papiers, réglages et secret
 
 `--purge` n'efface que ce que la box a créé (les dossiers `paperless`, `caddy` et `hearthold` du dossier de données,
 marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). Elle refuse un dossier sans ce marqueur.
+
+## Si l'adresse de la machine a changé
+
+Sans bail fixe, la box internet peut donner une autre adresse à la machine : plus rien ne répond alors. `sudo box status` le
+signale et propose deux solutions :
+
+- **rendre l'ancienne adresse à la machine** (bail fixe sur la box internet), puis `sudo box up` : rien à changer sur vos
+  appareils ;
+- **passer la box à la nouvelle adresse** : relancez `install.sh` avec la commande affichée. Reprenez-la en entier :
+  l'installation ne retient pas ses options (dossier de données, applications, domaine). Les données, les mots de passe et
+  le certificat racine sont gardés ; il reste à corriger l'adresse sur vos appareils, ou les noms de votre domaine.
 
 ## Premiers pas
 

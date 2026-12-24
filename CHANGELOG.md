@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+- Box : `box status` et `box up` signalent une adresse de machine qui a changé depuis l'installation, avec la commande complète pour réparer ; bail fixe ajouté aux prérequis (docs/box.md).
+
 ### Modifié
 - Box : image Hearthold 0.7.0-alpha.1 figée dans `box/versions.lock` (agendas, budget et abonnements fonctionnent avec l'image publiée).
 

@@ -24,12 +24,40 @@ url_of() {
   esac
 }
 
+env_of() { sed -n "s/^$1=//p" "$BOX_DIR/.env"; }
+
+# Caddy listens on the address found at installation (BOX_IP) only. If the router gave the machine another one since,
+# nothing answers any more, and Docker cannot even start Caddy: say so, with the way out.
+check_address() {
+  local ip addrs now domain apps cmd
+  ip=$(env_of BOX_IP)
+  addrs=$(ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $4}') || return 0
+  if [ -z "$ip" ] || [ -z "$addrs" ] || printf '%s\n' "$addrs" | grep -qxF -- "$ip"; then return 0; fi
+  now=$( { ip -4 route get 1.1.1.1 2>/dev/null || true; } | awk '{for (i=1;i<NF;i++) if ($i=="src") {print $(i+1); exit}}')
+  domain=$(env_of BOX_DOMAIN)
+  # install.sh does not remember its options: without them it would start again with an empty data folder.
+  apps=${APPS#paperless}; apps=${apps# }; apps=${apps// /,}
+  cmd="install.sh --data-dir $(printf %q "$DATA_DIR") --lang $(env_of BOX_LANG) --apps ${apps:-none}"
+  [ -z "$domain" ] || cmd="$cmd --domain $domain"
+  grep -q 'import local_only' "$BOX_DIR/caddy/Caddyfile" || cmd="$cmd --public"
+  {
+    printf '\nWARNING: the box was installed on %s, which is no longer an address of this machine (now: %s).\n' "$ip" "${now:-unknown}"
+    echo "Its applications cannot be reached. Either:"
+    echo "  - give $ip back to this machine (fixed lease, or DHCP reservation, on your router), then: sudo box up"
+    echo "  - or move the box to the new address (data and passwords are kept), from the folder of install.sh:"
+    echo "      sudo ./$cmd"
+    if [ -n "$domain" ]; then echo "    then point the names under $domain to the new address."
+    else echo "    then change the address on your devices (calendars, AI assistant, bookmarks); the certificate stays the same."; fi
+  } >&2
+}
+
 status() {
   printf '%-22s %-10s %-34s %s\n' SERVICE STATE ADDRESS VERSION
   compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.Image}}' | sort | while IFS='|' read -r svc state health image; do
     local ref=${image%@*} tag; tag=${ref##*:}
     printf '%-22s %-10s %-34s %s\n' "$svc" "${health:-$state}" "$(url_of "$svc")" "$tag"
   done
+  check_address
 }
 
 secrets_show() {
@@ -71,7 +99,7 @@ uninstall() {
 
 case "${1:-}" in
   status) status ;;
-  up) compose up -d --wait ;;
+  up) check_address; compose up -d --wait ;;
   down) compose down ;;
   logs) shift; compose logs --tail 100 "$@" ;;
   secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
