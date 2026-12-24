@@ -352,7 +352,6 @@ IMG_HEARTHOLD=$IMG_HEARTHOLD
 EOF
 
   cat > "$INSTALL_DIR/state.env" <<EOF
-BOX_VERSION=0.6.0-dev
 APPS="$APPS"
 DATA_DIR=$(printf %q "$DATA_DIR")
 URL_HOME=$URL_HOME
@@ -509,7 +508,7 @@ $(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual.
 $(enabled wallos && printf '<a class="app" href="%s"><b>Subscriptions</b><small>Wallos. User and password: box secrets show subscriptions</small></a>' "$URL_WALLOS")
 <a class="app" href="https://github.com/hearthold-app/hearthold#readme"><b>Hearthold</b><small>For your AI assistant (MCP): $URL_HEARTHOLD</small></a>
 $cert
-<p><small>No automatic backup yet (version 0.7): copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.</small></p>
+<p><small>No automatic backup yet: copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.</small></p>
 </body></html>
 EOF
   chmod 644 "$INSTALL_DIR/home/index.html"
@@ -644,7 +643,7 @@ $(enabled wallos && printf '  Subscriptions  %s   user and password: box secrets
   State          box status
   Phones         box pair   (QR codes)
 
-No automatic backup yet (version 0.7): copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.
+No automatic backup yet: copy $DATA_DIR and $INSTALL_DIR/secrets somewhere else.
 To remove the box and keep the data: box uninstall
 EOF
 }

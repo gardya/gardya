@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.8.0-alpha.1] - 2026-12-24
+
+La box se règle sur un téléphone par QR code, crée le compte Wallos elle-même et signale quand son adresse a changé.
+
 ### Ajouté
 - Box : `box status` et `box up` signalent une adresse de machine qui a changé depuis l'installation, et comment réparer ; bail fixe ajouté aux prérequis (docs/box.md).
 - Box : `box pair` affiche dans le terminal des QR codes pour régler un téléphone : page d'accueil (certificat, liens), puis agendas dans DAVx5 avec adresse, compte et mot de passe déjà remplis (Android). Générateur de QR codes sans dépendance (`src/qr.mjs`).
