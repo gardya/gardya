@@ -109,7 +109,7 @@ Nothing installed at home yet? The box puts Hearthold and the household apps on 
 git clone https://github.com/hearthold-app/hearthold && cd hearthold && sudo box/install.sh
 ```
 
-This is a preview: keep your data somewhere else too. Requirements and details (in French): [docs/box.md](docs/box.md).
+This is a preview: keep your data somewhere else too. Requirements and details: [docs/box.en.md](docs/box.en.md).
 
 ## Roadmap
 

@@ -1,5 +1,7 @@
 # La box (préversion)
 
+[English version](box.en.md)
+
 La box installe sur une seule machine les applications du foyer et Hearthold, déjà reliés entre eux, en une commande.
 Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements), Vaultwarden (mots
 de passe), Immich (photos) et Hearthold, derrière Caddy (HTTPS). `--apps` choisit parmi `radicale`, `actual`, `wallos`,
