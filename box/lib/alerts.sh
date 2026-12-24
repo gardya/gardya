@@ -12,7 +12,8 @@ UNIT=/etc/systemd/system/hearthold-box-alerts
 
 say()  { printf '%s\n' "$*"; }
 die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-compose() { docker compose --project-directory "$BOX_DIR" -f "$BOX_DIR/compose.yaml" --env-file "$BOX_DIR/.env" "$@"; }
+# Everything has a time limit: a check that hangs would be a silence taken for good news.
+compose() { timeout 60 docker compose --project-directory "$BOX_DIR" -f "$BOX_DIR/compose.yaml" --env-file "$BOX_DIR/.env" "$@"; }
 setting() { sed -n "s/^$1=//p" "$BOX_DIR/.env" | head -n 1; }
 
 [ "$(id -u)" = 0 ] || die "run it as root: sudo box ${BOX_COMMAND:-alerts}"
@@ -23,30 +24,37 @@ setting() { sed -n "s/^$1=//p" "$BOX_DIR/.env" | head -n 1; }
 # One problem a line: KEY|text. The key tells the same problem from one time to the next.
 low_disk() { # KEY FOLDER: less than 5 GB, or less than 10 % and 50 GB
   local free total
-  read -r total free < <(df -Pm "$2" 2>/dev/null | awk 'NR == 2 {print $2, $4}') || return 0
+  read -r total free < <(timeout 20 df -Pm "$2" 2>/dev/null | awk 'NR == 2 {print $2, $4}') || return 0
   if [ "$free" -lt 5120 ] || { [ "$free" -lt 51200 ] && [ $((free * 10)) -lt "$total" ]; }; then
     printf '%s|the disk of %s is almost full: %s GB free\n' "$1" "$2" $((free / 1024))
   fi
 }
 problems() {
-  local svc all line last age when rc root ip
-  if [ ! -e "$DATA_DIR/.hearthold-box" ]; then printf 'data|the data of the box is not in %s: is its disk connected?\n' "$DATA_DIR"; else low_disk disk "$DATA_DIR"; fi
+  local svc services all line last age when rc root ip
+  if ! timeout 20 test -e "$DATA_DIR/.hearthold-box"; then printf 'data|the data of the box is not in %s: is its disk connected?\n' "$DATA_DIR"; else low_disk disk "$DATA_DIR"; fi
   if ! root=$(timeout 60 docker info -f '{{.DockerRootDir}}' 2>/dev/null); then
     printf 'docker|Docker does not answer: nothing of the box works\n'
   else
-    if [ -d "$root" ] && [ "$(stat -c %d "$root")" != "$(stat -c %d "$DATA_DIR" 2>/dev/null)" ]; then low_disk system "$root"; fi
-    all=$(compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}' 2>/dev/null) || all=""
-    for svc in $(compose config --services 2>/dev/null); do
-      line=$(printf '%s\n' "$all" | grep -m1 "^$svc|" || true)
-      case "$line" in "$svc|running|"|"$svc|running|healthy"|"$svc|running|starting") ;; *) printf 'app-%s|%s does not work: box logs %s\n' "$svc" "$svc" "$svc" ;; esac
-    done
+    if [ -d "$root" ] && [ "$(stat -c %d "$root")" != "$(timeout 20 stat -c %d "$DATA_DIR" 2>/dev/null)" ]; then low_disk system "$root"; fi
+    # Not being able to look is a problem too, never « all is well ».
+    if ! services=$(compose config --services 2>/dev/null) || [ -z "$services" ]; then printf 'config|the settings of the box cannot be read: run install.sh again\n'
+    elif ! all=$(compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}' 2>/dev/null); then printf 'docker|Docker does not answer: the applications cannot be checked\n'
+    elif [ -z "$all" ] && [ -e "$BOX_DIR/stopped" ]; then :    # « box down »: wanted
+    else
+      for svc in $services; do
+        line=$(printf '%s\n' "$all" | grep -m1 "^$svc|" || true)
+        case "$line" in "$svc|running|"|"$svc|running|healthy"|"$svc|running|starting") ;; *) printf 'app-%s|%s does not work: box logs %s\n' "$svc" "$svc" "$svc" ;; esac
+      done
+    fi
   fi
   ip=$(setting BOX_IP)
   if [ -n "$ip" ] && ! ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $4}' | grep -xF -- "$ip" >/dev/null; then
     printf 'address|the address of the machine has changed, it was %s: box status says what to do\n' "$ip"
   fi
   if [ -s "$BOX_DIR/backup.env" ]; then
-    last=$(cat "$BOX_DIR/backup.last" 2>/dev/null || stat -c %Y "$BOX_DIR/backup.env"); age=$((($(date +%s) - last) / 86400))
+    last=$(cat "$BOX_DIR/backup.last" 2>/dev/null) || true
+    case "$last" in ''|*[!0-9]*) last=$(stat -c %Y "$BOX_DIR/backup.env") ;; esac
+    age=$((($(date +%s) - last) / 86400))
     [ "$age" -le 2 ] || printf 'backup|no backup for %s days: sudo box backup, to see why\n' "$age"
   fi
   if [ -s "$BOX_DIR/.update/phase" ]; then printf 'update|an update was interrupted: sudo box update\n'
@@ -90,7 +98,7 @@ turn_on() {
 }
 timer() {
   [ -d /run/systemd/system ] || die "no systemd here: run « box check » yourself"
-  printf '[Unit]\nDescription=Check of the Hearthold box\nAfter=docker.service network-online.target\nWants=network-online.target\n[Service]\nType=oneshot\nEnvironment=BOX_DIR=%s\nExecStart=/usr/local/bin/box alerts watch\n' "$BOX_DIR" > "$UNIT.service"
+  printf '[Unit]\nDescription=Check of the Hearthold box\nAfter=docker.service network-online.target\nWants=network-online.target\n[Service]\nType=oneshot\nEnvironment=BOX_DIR=%s\nExecStart=/usr/local/bin/box alerts watch\nTimeoutStartSec=5min\n' "$BOX_DIR" > "$UNIT.service"
   printf '[Unit]\nDescription=Check of the Hearthold box, every 15 minutes\n[Timer]\nOnBootSec=15min\nOnUnitActiveSec=15min\n[Install]\nWantedBy=timers.target\n' > "$UNIT.timer"
   chmod 644 "$UNIT.service" "$UNIT.timer"
   systemctl daemon-reload
