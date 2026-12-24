@@ -74,5 +74,6 @@ Si `caldav.write` est activé, un membre ne reçoit l'outil `create_reminder` qu
 
 - Le périmètre repose sur votre rangement : un papier tagué au mauvais nom sera vu par la mauvaise personne. `hearthold check` et le journal d'audit aident à vérifier.
 - Les montants budgétés d'Actual concernent tout le foyer : ils ne sont montrés aux membres que si `members_unassigned` vaut `"shared"`.
-- Recherche dans les papiers : Paperless renvoie les 30 meilleurs résultats du foyer, puis Hearthold garde ceux du membre. Si les papiers des autres occupent ces 30 places, un document du membre peut manquer : préciser la recherche le fait remonter. (Un filtrage côté Paperless est prévu.)
+- Un papier qui porte une étiquette que le compte de Hearthold ne peut pas lire (elle appartient à un autre compte Paperless) est masqué aux membres, même avec `"shared"`, sauf s'il leur est attribué autrement. Dans Paperless, retirez le propriétaire de cette étiquette ou donnez à ce compte le droit de la voir ; `hearthold check` compte ces papiers.
+- Recherche dans les papiers : Hearthold parcourt jusqu'à 1 000 résultats du foyer pour trouver ceux du membre. Au-delà, une recherche plus précise les fait remonter.
 - Un virement entre le compte d'un membre et le compte commun est un virement interne au budget : il n'apparaît dans les dépenses de personne.

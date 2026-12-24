@@ -245,7 +245,8 @@ async function fakePaperless(t, { docs, tags }) {
   t.after(() => s.close());
   const policy = new Policy({ documents: { deadline_field: 'Échéance' } });
   const documents = new Paperless({ url: `http://127.0.0.1:${s.address().port}`, token: 'x' }, policy);
-  return (unassigned) => scopeSources({ policy, documents }, parseMembers([{ id: 'camille', paperless_tags: ['Camille'] }, { id: 'dominique', paperless_tags: ['Dominique'] }], {}, unassigned), 'camille').documents;
+  const scoped = (unassigned) => scopeSources({ policy, documents }, parseMembers([{ id: 'camille', paperless_tags: ['Camille'] }, { id: 'dominique', paperless_tags: ['Dominique'] }], {}, unassigned), 'camille').documents;
+  return Object.assign(scoped, { warnings: () => ambiguities({ documents }) });
 }
 const paper = (id, ...tags) => ({ id, title: `papier ${id}`, tags, content: 'facture', custom_fields: [{ field: 7, value: '2027-01-05' }] });
 const CAMILLE = { id: 1, name: 'Camille' }, DOMINIQUE = { id: 2, name: 'Dominique' };
@@ -254,7 +255,8 @@ test('a tag that cannot be read never makes a document everybody\'s', async (t) 
   const docs = [paper(100, 2), paper(10, 1), paper(20)];
   const ids = async (d) => [(await d.search('facture')).documents, await d.withDeadlines()].map((l) => l.map((x) => x.id));
   for (const [tags, seen] of [[[CAMILLE, DOMINIQUE], [10, 20]], [[CAMILLE], [10, 20]], [null, [20]]]) {
-    const d = (await fakePaperless(t, { docs, tags }))('shared');
+    const p = await fakePaperless(t, { docs, tags }), d = p('shared');
+    assert.match((await p.warnings()).join() || 'none', tags?.length === 2 ? /^none$/ : tags ? /^1 Paperless document has a tag/ : /^2 Paperless documents have a tag/);
     assert.deepEqual(await ids(d), [seen, seen]);
     assert.equal(await d.document(100), null);
   }

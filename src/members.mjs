@@ -159,11 +159,15 @@ export function scopeSources(sources, cfg, memberId, { log = () => {} } = {}) {
   return s;
 }
 
-/** Ambiguous names, for `hearthold check`: calendars or accounts that share a name. */
+/** What cannot be assigned, for `hearthold check`: calendars or accounts that share a name, papers with an unreadable tag. */
 export async function ambiguities(sources) {
   const out = [];
   if (sources.calendar) for (const [n, k] of await calendarDuplicates(sources.calendar)) out.push(`${k} calendars are named "${n}": give their path in members/shared (e.g. "camille/${n}")`);
   if (sources.finances) for (const [n, k] of accountDuplicates(await sources.finances.snapshot())) out.push(`${k} Actual accounts are named "${n}": rename them, otherwise they are assigned to nobody`);
+  if (sources.documents?.inventory) {
+    const n = (await sources.documents.inventory().catch(() => [])).filter((d) => d.tags_unknown).length; // Paperless away: said elsewhere by check
+    if (n) out.push(`${n} Paperless document${n > 1 ? 's have' : ' has'} a tag that Hearthold's account cannot read: hidden from members unless assigned in another way (in Paperless, remove the owner of the tag or let this account view it)`);
+  }
   return out;
 }
 
