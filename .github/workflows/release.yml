@@ -69,7 +69,7 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           a=$(box/scripts/bundle.sh "$v" "ghcr.io/$GITHUB_REPOSITORY:$v@$DIGEST" dist)
           cosign=$(awk '$1 == "COSIGN" {print $2}' box/versions.lock)
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+          docker run --rm --user "$(id -u):$(id -g)" --tmpfs /tmp:mode=1777 -e HOME=/tmp -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
             -v "$PWD/dist:/dist" "$cosign" sign-blob --yes --bundle "/$a.sigstore.json" "/$a"
           box/lib/verify-bundle.sh "$a" "$v" "$cosign"
       - name: Attach to the release
