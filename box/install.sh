@@ -21,7 +21,8 @@ DRY=0
 INSTALL_DOCKER=ask
 HEARTHOLD_IMAGE=""
 DEFAULT_APPS="radicale actual wallos vaultwarden immich"
-OPTIONAL_APPS="$DEFAULT_APPS adguard"   # AdGuard only when asked for: a home whose DNS stops has no Internet
+# Only when asked for: AdGuard (a home whose DNS stops has no Internet) and Tailscale (a third party, and a door to the outside)
+OPTIONAL_APPS="$DEFAULT_APPS adguard tailscale"
 APPS="paperless $DEFAULT_APPS"   # Paperless is always there; --apps chooses among the others
 HEARTHOLD_UID=1000        # user « node » of the Hearthold image
 RADICALE_UID=2999         # user « radicale » of the Radicale image
@@ -43,7 +44,7 @@ Options:
   --local                back to the local network only, after --public
   --public               also answer outside the local network (default: local network only, even with a domain)
   --lang fr|en           language of the starter document types (default: from the system locale)
-  --apps LIST            applications besides Paperless, among radicale,actual,wallos,vaultwarden,immich,adguard (default: all but adguard, immich on 8 GB machines only; « none » for none)
+  --apps LIST            applications besides Paperless, among radicale,actual,wallos,vaultwarden,immich,adguard,tailscale (default: all but adguard and tailscale, immich on 8 GB machines only; « none » for none)
   --no-install-docker    never install Docker (stop if it is missing)
   --dry-run              write the files only (no root, no Docker); with --install-dir and --ip
   --install-dir DIR      where the box files go (default /opt/hearthold-box)
@@ -83,7 +84,7 @@ choose_apps() {
   APPS=paperless
   local a
   for a in $(printf '%s' "$APPS_OPT" | tr ',' ' '); do
-    case "$a" in none|paperless) ;; radicale|actual|wallos|vaultwarden|immich|adguard) APPS="$APPS $a" ;; *) die "--apps: unknown application « $a » (radicale, actual, wallos, vaultwarden, immich, adguard)" ;; esac
+    case "$a" in none|paperless) ;; radicale|actual|wallos|vaultwarden|immich|adguard|tailscale) APPS="$APPS $a" ;; *) die "--apps: unknown application « $a » (radicale, actual, wallos, vaultwarden, immich, adguard, tailscale)" ;; esac
   done
 }
 absolute_dir() { case "$1" in /*) [ "$1" != / ] ;; *) return 1 ;; esac; }
@@ -221,6 +222,23 @@ check_previous_data() {
   die "the data of the box is in $PREVIOUS_DATA: stop it (box down), move that folder (with its $MARKER file) to $DATA_DIR, then run this again"
 }
 
+# The databases need a Linux disk of this machine: owners and locks do not exist, or not reliably, on a network share or a
+# Windows disk, and the data ends up damaged. Said here rather than by an application that does not start.
+check_disk_type() { # EXISTING FOLDER
+  local type why
+  type=$(stat -f -c %T "$1" 2>/dev/null) || type=unknown
+  case "$type" in
+    ext2/ext3|ext4|xfs|btrfs|zfs|f2fs|bcachefs) return 0 ;;
+    tmpfs|ramfs) why="in memory only ($type): everything would be lost when the machine stops" ;;
+    # 7366746e: the ntfs3 driver of Linux, that stat has no name for
+    nfs*|smb*|cifs|fuse*|msdos|exfat|ntfs*|*7366746e*|v9fs|ceph|afs|vboxsf|vmhgfs) why="on a network share, a Windows disk, or a shared or pooled folder ($type): the databases would be damaged" ;;
+    *) if ! enabled immich; then warn "$DATA_DIR is on a kind of disk that is not tested ($type)"; return 0; fi
+       why="on a kind of disk the photos (Immich) refuse ($type)" ;;
+  esac
+  # A box already there must still be repaired and updated.
+  if [ -e "$DATA_DIR/$MARKER" ]; then warn "$DATA_DIR is $why. Move it to a Linux disk of this machine"; return 0; fi
+  die "$DATA_DIR is $why. Choose a folder on a disk of this machine in ext4, btrfs or xfs with --data-dir (a NAS or a USB disk is fine for « box backup »)"
+}
 check_disk() {
   check_previous_data
   own_data_dir
@@ -247,6 +265,7 @@ check_disk() {
       fi
     fi
   fi
+  check_disk_type "$p"
   local need=20; [ ! -e "$DATA_DIR/$MARKER" ] || need=2   # already installed: a box filled over the years must still be repaired and updated
   [ "$avail_gb" -ge "$need" ] || die "${avail_gb} GB free for $DATA_DIR: $need GB at least"
   say "data: $DATA_DIR (${avail_gb} GB free)"
@@ -316,8 +335,8 @@ settings() {
     valid_domain "$DOMAIN" || die "--domain: a domain name is expected (like maison.example.org), not « $DOMAIN »"
   fi
   if [ "$PUBLIC" = 1 ]; then
-    warn "--public: Paperless and Hearthold will answer anyone who reaches this machine, from the Internet too if a port is open."
-    warn "Their passwords and tokens are then all that protects your papers."
+    warn "--public: every application but the administration of AdGuard will answer anyone who reaches this machine, from the Internet too if a port is open."
+    warn "Their passwords and tokens are then all that protects your papers, photos and other data."
   fi
   choose_apps
   if [ -n "$DOMAIN" ]; then URL_HOME="https://$DOMAIN"; else URL_HOME="https://$BOX_IP"; fi
@@ -416,6 +435,7 @@ IMG_ACTUAL=$IMG_ACTUAL
 IMG_WALLOS=$IMG_WALLOS
 IMG_VAULTWARDEN=$IMG_VAULTWARDEN
 IMG_ADGUARD=$IMG_ADGUARD
+IMG_TAILSCALE=$IMG_TAILSCALE
 IMG_IMMICH=$IMG_IMMICH
 URL_VAULTWARDEN=$URL_VAULTWARDEN
 IMG_IMMICHML=$IMG_IMMICHML
@@ -449,6 +469,10 @@ $(local_only_snippet)
 $DOMAIN {
 $(local_only_import)
 	root * /srv/home
+	@profile path /pair/*
+	root @profile /srv
+	header @profile Content-Type application/x-apple-aspen-config
+	header @profile Cache-Control no-store
 	file_server
 }
 $(app_sites)
@@ -466,6 +490,10 @@ https://$BOX_IP:443, https://localhost:443 {
 $(local_only_import)
 	tls internal
 	root * /srv/home
+	@profile path /pair/*
+	root @profile /srv
+	header @profile Content-Type application/x-apple-aspen-config
+	header @profile Cache-Control no-store
 	file_server
 }
 $(app_sites)
@@ -479,7 +507,7 @@ EOF
   if [ -s "$INSTALL_DIR/hearthold/extra.json" ] && [ ! -e "$INSTALL_DIR/hearthold/written.json" ]; then cp -p "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/hearthold/written.json"; fi
   render_extra > "$INSTALL_DIR/hearthold/extra.json"
   render_radicale
-  chmod 644 "$INSTALL_DIR/compose.yaml" "$INSTALL_DIR/.env" "$INSTALL_DIR/state.env" "$INSTALL_DIR/caddy/Caddyfile" "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/lib/"*
+  chmod 644 "$INSTALL_DIR/compose.yaml" "$INSTALL_DIR/versions.lock" "$INSTALL_DIR/.env" "$INSTALL_DIR/state.env" "$INSTALL_DIR/caddy/Caddyfile" "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/lib/"*
   chmod 755 "$INSTALL_DIR" "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
   say "in $INSTALL_DIR"
 }
@@ -490,7 +518,8 @@ app_sites() {
   while read -r name port sub upstream; do
     enabled "$name" || continue
     if [ -n "$DOMAIN" ]; then printf '%s.%s {\n' "$sub" "$DOMAIN"; else printf 'https://%s:%s {\n' "$BOX_IP" "$port"; fi
-    local_only_import; [ "$PUBLIC" = 1 ] || printf '\n'
+    if [ "$name" = adguard ]; then printf '\timport local_only\n'   # the DNS of the home is never managed from outside
+    else local_only_import; [ "$PUBLIC" = 1 ] || printf '\n'; fi
     [ -z "$DOMAIN" ] && printf '\ttls internal\n'
     [ "$name" = vaultwarden ] && printf '\t@admin path /admin /admin/*\n\trespond @admin 404\n'
     printf '\treverse_proxy %s\n}\n' "$upstream"
@@ -545,23 +574,47 @@ user: .+
 collection: {user}/[^/]+
 permissions: rw
 EOF
+  # Passwords: for Radicale alone, and created that way (umask gives way to rights inherited from the folder, default ACL).
+  install -m 600 /dev/null "$INSTALL_DIR/radicale/users"
   { printf '%s:%s\n' "$CAL_USER" "$(cat "$INSTALL_DIR/secrets/radicale_family_password")"
     printf 'hearthold:%s\n' "$(cat "$INSTALL_DIR/secrets/radicale_hearthold_password")"; } > "$INSTALL_DIR/radicale/users"
   chmod 644 "$INSTALL_DIR/radicale/config" "$INSTALL_DIR/radicale/rights"
-  chmod 640 "$INSTALL_DIR/radicale/users"
-  [ "$DRY" = 1 ] || chown "root:$RADICALE_UID" "$INSTALL_DIR/radicale/users"
+  [ "$DRY" = 1 ] || chown "$RADICALE_UID:$RADICALE_UID" "$INSTALL_DIR/radicale/users"
   chmod 755 "$INSTALL_DIR/radicale"
 }
 
 # Local network only, unless --public: anything from outside the private ranges is cut before reaching an application.
 local_only_snippet() {
-  [ "$PUBLIC" = 1 ] && return 0
+  [ "$PUBLIC" = 1 ] && ! enabled adguard && return 0
   printf '(local_only) {\n\t@outside not remote_ip private_ranges\n\tabort @outside\n}\n'
 }
 local_only_import() { [ "$PUBLIC" = 1 ] || printf '\timport local_only'; }  # its own line in the template
 
 render_home() {
-  local cert=""
+  local cert="" state=""
+  # Filled in from status.json, written every 15 minutes by lib/alerts.sh; not on a box open to the Internet.
+  [ "$PUBLIC" = 1 ] || state=$(cat <<'EOF'
+<div id="state" role="status" hidden></div>
+<script>
+fetch('status.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((s) => {
+  if (!s) return;
+  const box = document.getElementById('state'), minutes = Math.max(0, Math.round((Date.now() / 1000 - s.checked) / 60));
+  const old = minutes > 60, bad = old || s.problems.length > 0, title = document.createElement('b');
+  title.textContent = old ? 'The box has not checked itself for ' + (minutes < 2880 ? Math.round(minutes / 60) + ' hours' : Math.round(minutes / 1440) + ' days')
+    : bad ? 'Something needs your attention' : 'All is well';
+  box.append(title);
+  if (!old) box.append(' (checked ' + (minutes < 1 ? 'just now' : minutes + ' min ago') + ')');
+  if (s.problems.length) {
+    const list = document.createElement('ul');
+    for (const p of s.problems) { const li = document.createElement('li'); li.textContent = p; list.append(li); }
+    box.append(list);
+  }
+  box.className = bad ? 'bad' : '';
+  box.hidden = false;
+}).catch(() => {});
+</script>
+EOF
+)
   [ -z "$DOMAIN" ] && cert=$(cat <<'EOF'
 <section>
 <h2>Install the certificate of the box (once per device)</h2>
@@ -581,9 +634,11 @@ EOF
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hearthold box</title>
 <style>body{font-family:system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#1d2b2a}
 a.app{display:block;padding:1rem;margin:.5rem 0;border:1px solid #cdd8d6;border-radius:.6rem;text-decoration:none;color:inherit}
-a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}</style></head>
+a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}
+#state{padding:.6rem 1rem;border-radius:.6rem;background:#e6f2ec}#state.bad{background:#fdecd8}#state ul{margin:.3rem 0;padding-left:1.2rem}</style></head>
 <body>
 <h1>Hearthold box</h1>
+$state
 <a class="app" href="$URL_PAPERLESS"><b>Paperless</b><small>Household papers: scan, search, deadlines</small></a>
 $(enabled radicale && printf '<a class="app" href="%s"><b>Calendars</b><small>On phones: DAVx5 (Android) or Settings → Calendar → Accounts (iPhone), address %s, user « %s », password: box secrets show agenda</small></a>' "$URL_RADICALE" "$URL_RADICALE" "$CAL_USER")
 $(enabled actual && printf '<a class="app" href="%s"><b>Budget</b><small>Actual. Server password: box secrets show budget</small></a>' "$URL_ACTUAL")
@@ -602,8 +657,15 @@ EOF
 # ---------------------------------------------------------------- 5. start and wire
 start() {
   step "Starting (the first time takes a few minutes: images to download)"
+  # Closed to the other accounts of the machine when created, whatever the folder above hands down. One opened since on
+  # purpose (a scanner that drops its files in paperless/consume) stays as it is.
+  local d
+  mkdir -p "$DATA_DIR"
+  for d in paperless caddy hearthold radicale actual wallos vaultwarden adguard tailscale immich; do
+    [ -d "$DATA_DIR/$d" ] || mkdir -m 700 "$DATA_DIR/$d"
+  done
   mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold" \
-    "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos" "$DATA_DIR/vaultwarden" "$DATA_DIR"/adguard/{conf,work} "$DATA_DIR"/immich/{library,db,models,cache}
+    "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos" "$DATA_DIR/vaultwarden" "$DATA_DIR"/adguard/{conf,work} "$DATA_DIR/tailscale" "$DATA_DIR"/immich/{library,db,models,cache}
   chown "$RADICALE_UID:$RADICALE_UID" "$DATA_DIR/radicale"
   chmod 755 "$DATA_DIR/immich/db"   # its Postgres leaves root, then goes through here to its own private folder (db/19)
   chown -R "$HEARTHOLD_UID:$HEARTHOLD_UID" "$DATA_DIR/actual"
@@ -654,6 +716,7 @@ wire() {
   # shellcheck disable=SC2016
   local PAPERLESS_SHELL='export PAPERLESS_SECRET_KEY="$(cat "$PAPERLESS_SECRET_KEY_FILE")" PAPERLESS_DBPASS="$(cat "$PAPERLESS_DBPASS_FILE")" BOX_ADMIN_PASSWORD="$(cat /run/secrets/paperless_admin_password)"; if command -v s6-setuidgid >/dev/null; then exec s6-setuidgid paperless python3 manage.py shell; else exec setpriv --reuid=paperless --regid=paperless --init-groups python3 manage.py shell; fi'
   # Two marked lines come back: the read-only token (kept) and an administrator token (used just below, then deleted).
+  install -m 600 /dev/null "$errlog"
   compose exec -T paperless bash -c "$PAPERLESS_SHELL" < "$INSTALL_DIR/lib/paperless-chat-ro.py" > "$tmp" 2> "$errlog" || true
   sed -n 's/^HEARTHOLD_BOX_ADMIN_TOKEN //p' "$tmp" > "$admin_token"
   sed -n 's/^HEARTHOLD_BOX_TOKEN //p' "$tmp" > "$tmp.ro"
@@ -753,6 +816,7 @@ $(enabled actual && printf '  Budget         %s   server password: box secrets s
 $(enabled wallos && printf '  Subscriptions  %s   user and password: box secrets show subscriptions\n' "$URL_WALLOS")
 $(enabled vaultwarden && printf '  Passwords      %s   open an account: sudo box invite you@example.org\n' "$URL_VAULTWARDEN")
 $(enabled adguard && printf '  Ad blocking    %s   user and password: box secrets show dns\n                 nothing changes at home until your router gives %s as DNS server\n' "$URL_ADGUARD" "$BOX_IP")
+$(enabled tailscale && printf '  From outside   sudo box remote   (connects the box to your Tailscale account, then says what is left to do)\n')
 $(enabled immich && printf '  Photos         %s   e-mail and password: box secrets show photos\n' "$URL_IMMICH")
   State          box status
   Phones         box pair   (QR codes)
@@ -794,6 +858,13 @@ main() {
   start
   wire
   if [ -s "$INSTALL_DIR/backup.env" ]; then BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/backup.sh" timer; fi
+  rm -f -- "$INSTALL_DIR/stopped"
+  # The state of the box on its home page, and the alerts if they are on.
+  if [ -d /run/systemd/system ]; then
+    BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/alerts.sh" timer || warn "the box will not check itself: see above"
+    # Not in the middle of « box update », which is a problem of its own until it ends: the timer comes after it.
+    [ -s "$INSTALL_DIR/.update/phase" ] || BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/alerts.sh" check >/dev/null || warn "something does not work: sudo box check"
+  fi
   summary
 }
 

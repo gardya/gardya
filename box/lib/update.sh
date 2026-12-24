@@ -17,10 +17,13 @@ PROJECT=hearthold-box
 # rewrites its small marker files.
 LINKED="paperless/media paperless/consume paperless/export immich/library"
 SKIPPED="immich/models immich/cache"    # downloaded or computed again
-YES=0 CHECK=0 FORCE=0 SKIP_BACKUP=0 ARCHIVE="" UNSIGNED=0
+UNIT=/etc/systemd/system/hearthold-box-update
+WAIT_DAYS=3    # automatic updates: a bad release has time to be withdrawn
+AUTO=0 AUTO_SET="" YES=0 CHECK=0 FORCE=0 SKIP_BACKUP=0 ARCHIVE="" UNSIGNED=0
 
 usage() { cat <<'EOT'
 box update             install the latest release: backup, installation, checks; everything is put back if a check fails
+  auto on | off        by itself, at night, 3 days after a release (needs « box backup setup »); box status tells the result
   --check              only say whether a newer release exists
   --yes                no question
   --force              even if an application is not healthy now (the update may be the repair)
@@ -116,7 +119,7 @@ copy_data() {
   done < "$WORK/data.all"
 }
 copy_box() {
-  mkdir -p "$WORK/before"
+  mkdir -p "$WORK/before"; chmod 700 "$WORK/before"
   box_names > "$WORK/box.old"
   while IFS= read -r d; do cp -a -- "$BOX_DIR/$d" "$WORK/before/"; done < "$WORK/box.old"
 }
@@ -132,7 +135,7 @@ copied_size_mb() {
 # run again: a name still in BEFORE is not restored yet.
 put_back() { # ROOT BEFORE FAILED OLD_NAMES ALL_NAMES
   local n
-  mkdir -p "$3" || return 1
+  mkdir -p "$3" && chmod 700 "$3" || return 1
   while IFS= read -r n; do
     if [ -e "$2/$n" ]; then
       if [ -e "$1/$n" ]; then mv -T -- "$1/$n" "$3/$n" || return 1; fi
@@ -202,27 +205,112 @@ recover() {
 }
 
 on_exit() {
-  local rc=$?
+  local rc=$? undone=0
   trap '' INT TERM HUP; trap - EXIT; set +e
   if [ -n "$(phase)" ]; then
     [ ! -s "$WORK/update.log" ] || [ "$(phase)" != installing ] || { say "--- end of the installation log"; tail -n 30 "$WORK/update.log" >&2 2>/dev/null; say "---"; }
-    recover; [ "$rc" != 0 ] || rc=1
+    # Stopped by a person or a shutdown: the version is not to blame.
+    if [ "$(phase)" = installing ] && [ "$rc" != 130 ] && [ "$rc" != 143 ]; then undone=1; printf '%s\n' "$TO" >> "$WORK/auto.refused"; fi
+    recover; [ "$undone" = 0 ] || auto_notice; [ "$rc" != 0 ] || rc=1
     printf 'ERROR: the update was not done\n' >&2 2>/dev/null
   else rm -rf -- "$WORK/new" "$WORK/download"; fi
+  auto_result "$rc"
   exit "$rc"
 }
 
 # ---------------------------------------------------------------- new version
-latest() { # newest release holding a signed archive; pre-releases only for a box already on one
-  local list v best=""
-  list=$(curl -fsSL --proto '=https' --max-time 30 "https://api.github.com/repos/$REPO/releases?per_page=30") || die "cannot reach GitHub to look for a new release"
+# Not reached, or a download cut: no version is to blame and nothing was changed. The nights tell about it after a week only.
+OFFLINE=75
+offline() { printf 'ERROR: %s\n' "$*" >&2; exit "$OFFLINE"; }
+releases() { # releases holding a signed archive; pre-releases only for a box already on one
+  local list v
+  list=$(curl -sSL --proto '=https' --max-time 30 -w '\n%{http_code}' "https://api.github.com/repos/$REPO/releases?per_page=30") || offline "cannot reach GitHub to look for a new release"
+  case "${list##*$'\n'}" in
+    200) : > "$WORK/auto.online" ;;
+    403|429) offline "GitHub limits the requests coming from this connection (often shared with others): try again in an hour" ;;
+    *) offline "GitHub does not answer as expected (${list##*$'\n'}): try again later" ;;
+  esac
   list=$(printf '%s' "$list" | grep -oE '"browser_download_url": *"[^"]+"' | sed -E 's/.*"([^"]+)"$/\1/') || true
   for v in $(printf '%s\n' "$list" | sed -nE "s#^https://github.com/$REPO/releases/download/v([0-9][0-9A-Za-z.-]*)/hearthold-box-\1\.tar\.gz\$#\1#p"); do
     printf '%s\n' "$list" | grep -qxF "https://github.com/$REPO/releases/download/v$v/hearthold-box-$v.tar.gz.sigstore.json" || continue
     case "$v:$FROM" in *-*:*-*|*-*:) ;; *-*:*) continue ;; esac
-    if [ -z "$best" ] || newer "$v" "$best"; then best=$v; fi
+    printf '%s\n' "$v"
   done
+}
+latest() {
+  local list v best=""
+  list=$(releases) || exit $?
+  for v in $list; do if [ -z "$best" ] || newer "$v" "$best"; then best=$v; fi; done
   printf '%s' "$best"
+}
+
+# ---------------------------------------------------------------- automatic updates
+# Nobody is watching: only with a backup, and a version undone here is never tried again by itself. Each release has its own
+# wait, so that releases close to each other do not put everything off; one withdrawn meanwhile is not in the list any more.
+auto_pick() { # RELEASES → TO, empty when nothing is due
+  local v since now best=""
+  now=$(date +%s)
+  : > "$WORK/auto.seen.new"
+  for v in $1; do
+    if [ -n "$FROM" ] && ! newer "$v" "$FROM"; then continue; fi
+    since=$(awk -v v="$v" '$1 == v {print $2; exit}' "$WORK/auto.seen" 2>/dev/null) || true
+    since=${since:-$now}
+    printf '%s %s\n' "$v" "$since" >> "$WORK/auto.seen.new"
+    if grep -qxF -- "$v" "$WORK/auto.refused" 2>/dev/null; then say "Version $v was undone on this box: not tried again by itself. To try: sudo box update"
+    elif [ $((now - since)) -lt $((WAIT_DAYS * 86400)) ]; then say "Version $v will be installed $WAIT_DAYS days after $(date -d "@$since" '+%Y-%m-%d')."
+    elif [ -z "$best" ] || newer "$v" "$best"; then best=$v; fi
+  done
+  mv "$WORK/auto.seen.new" "$WORK/auto.seen"
+  TO=$best
+}
+# Cut half-way: once may be a power failure. Twice, this version may be what brings the machine down: not by itself any more.
+auto_cut() {
+  if [ "$(cat "$WORK/auto.cut" 2>/dev/null)" = "$TO" ]; then printf '%s\n' "$TO" >> "$WORK/auto.refused"
+  else printf '%s\n' "$TO" > "$WORK/auto.cut"; fi
+}
+auto_result() {
+  [ "$AUTO" = 1 ] || return 0
+  if [ "$1" = "$OFFLINE" ] && [ -n "$(find "$WORK/auto.online" -mtime -7 2>/dev/null)" ]; then return 0; fi
+  printf '%s %s\n' "$(date +%s)" "$1" > "$WORK/auto.last" || true
+}
+auto_notice() { # on the home page, until an update works: nobody reads the logs of the night
+  local page="$BOX_DIR/home/index.html"
+  [ "$AUTO" = 1 ] && [ -f "$page" ] || return 0
+  sed -i -e '/class="notice"/d' -e "s|^<h1>.*|&\n<p class=\"notice\"><b>The update to version $TO did not work</b> and was undone on $(date '+%Y-%m-%d'). The box runs as before. Details: sudo box status</p>|" "$page" || true
+}
+auto() {
+  local u data
+  case "$1" in
+    on)
+      [ -s "$BOX_DIR/backup.env" ] || die "automatic updates need a backup: sudo box backup setup"
+      [ -d /run/systemd/system ] || die "no systemd here: automatic updates are not possible"
+      data=$(setting DATA_DIR)
+      # The second service repairs, when the machine starts, an update cut by a power failure: the box may be closed.
+      for u in "$UNIT" "$UNIT-repair"; do
+        {
+          printf '[Unit]\nDescription=Update of the Hearthold box\nWants=network-online.target\nAfter=docker.service network-online.target hearthold-box-backup.service\n'
+          printf 'RequiresMountsFor="%s"\n' "${data//%/%%}"
+          if [ "$u" != "$UNIT" ]; then printf 'ConditionFileNotEmpty=%s\n' "$WORK/phase"; fi
+          printf '[Service]\nType=oneshot\nEnvironment=BOX_DIR=%s\nExecStart=/usr/local/bin/box update --auto\nSuccessExitStatus=75\nTimeoutStopSec=15min\n' "$BOX_DIR"
+          if [ "$u" != "$UNIT" ]; then printf '[Install]\nWantedBy=multi-user.target\n'; fi
+        } > "$u.service"
+      done
+      printf '[Unit]\nDescription=Update of the Hearthold box, at night when a release is ready\n[Timer]\nOnCalendar=*-*-* 04:30\nRandomizedDelaySec=30min\n[Install]\nWantedBy=timers.target\n' > "$UNIT.timer"
+      chmod 644 "$UNIT.service" "$UNIT-repair.service" "$UNIT.timer"
+      rm -f -- "$WORK/auto.last"; : > "$WORK/auto.online"
+      systemctl daemon-reload
+      if ! systemctl enable "${UNIT##*/}-repair.service" >/dev/null 2>&1 || ! systemctl enable --now "${UNIT##*/}.timer" >/dev/null 2>&1; then die "could not start the timer (systemctl status ${UNIT##*/}.timer)"; fi
+      say "Automatic updates are on: at night, $WAIT_DAYS days after the box first sees a release. « box status » tells the result."
+      say "The box is unavailable for a few minutes then."
+      # shellcheck disable=SC1091
+      if has_word "$(. "$BOX_DIR/state.env"; printf '%s' "$APPS")" adguard; then warn "AdGuard stops too: if your router gives the box as DNS, the home has no Internet during these minutes"; fi ;;
+    off)
+      systemctl disable --now "${UNIT##*/}.timer" "${UNIT##*/}-repair.service" >/dev/null 2>&1 || true
+      rm -f -- "$UNIT.service" "$UNIT-repair.service" "$UNIT.timer" "$WORK/auto.last" "$WORK/auto.online"
+      systemctl daemon-reload 2>/dev/null || true
+      say "Automatic updates are off." ;;
+    *) usage >&2; exit 2 ;;
+  esac
 }
 
 unpack() {
@@ -287,7 +375,13 @@ main() {
     [ -f "$ARCHIVE" ] || die "no such file: $ARCHIVE"
     a=${ARCHIVE##*/}; TO=${a#hearthold-box-}; TO=${TO%.tar.gz}
     [ "$a" = "hearthold-box-$TO.tar.gz" ] || die "--archive: a file named hearthold-box-VERSION.tar.gz is expected"
-  else TO=$(latest); fi
+  elif [ "$AUTO" = 0 ]; then TO=$(latest); fi
+  if [ "$AUTO" = 1 ]; then
+    [ -s "$BOX_DIR/backup.env" ] || die "automatic updates need a backup: sudo box backup setup"
+    if [ -n "$ARCHIVE" ]; then a=$TO; else a=$(releases); fi
+    auto_pick "$a"
+    [ -n "$TO" ] || { say "Nothing to install by itself now (installed: ${FROM:-unknown})."; return 0; }
+  fi
   if [ -z "$TO" ] || { [ -n "$FROM" ] && ! newer "$TO" "$FROM"; }; then say "The box is up to date (version ${FROM:-unknown})."; return 0; fi
   say "Version $TO is available (installed: ${FROM:-unknown})."
   say "What changes: https://github.com/$REPO/releases/tag/v$TO"
@@ -306,7 +400,7 @@ main() {
     mkdir -p "$WORK/download"
     ARCHIVE="$WORK/download/hearthold-box-$TO.tar.gz"
     for a in "" .sigstore.json; do
-      curl -fsSL --proto '=https' --max-time 300 -o "$ARCHIVE$a" "https://github.com/$REPO/releases/download/v$TO/hearthold-box-$TO.tar.gz$a" || die "download failed: nothing was changed"
+      curl -fsSL --proto '=https' --max-time 300 -o "$ARCHIVE$a" "https://github.com/$REPO/releases/download/v$TO/hearthold-box-$TO.tar.gz$a" || offline "download failed: nothing was changed"
     done
   fi
   unpack
@@ -322,7 +416,7 @@ main() {
   step "Downloading the new images (the box keeps running)"
   for a in 10 20 40 0; do # a registry that limits its traffic stops the download at once; what is there is kept
     new_compose pull -q --policy missing && break
-    [ "$a" != 0 ] || die "download failed: nothing was changed"
+    [ "$a" != 0 ] || offline "download failed: nothing was changed"
     say "download interrupted, trying again in $a seconds"; sleep "$a"
   done
   step "Backup"
@@ -349,7 +443,8 @@ main() {
 
   set_phase opening
   unset BOX_BIND
-  recover || { trap - EXIT; exit 1; }
+  recover || { trap - EXIT; auto_result 1; exit 1; }
+  rm -f -- "$WORK/auto.refused" "$WORK/auto.seen" "$WORK/auto.cut"
   for a in $old_images; do grep -qF -- "=$a" "$BOX_DIR/.env" || docker image rm "$a" >/dev/null 2>&1 || true; done
   say ""; say "The box is up to date: version $TO."
   # The installation wrote to its log only: what it warned about must not stay there.
@@ -359,6 +454,8 @@ main() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    auto) AUTO_SET=${2:-help}; [ $# -lt 2 ] || shift ;;
+    --auto) AUTO=1 YES=1 ;;    # what the timer runs
     --yes|-y) YES=1 ;; --check) CHECK=1 ;; --force) FORCE=1 ;; --skip-backup) SKIP_BACKUP=1 ;; --unsigned) UNSIGNED=1 ;;
     --archive) ARCHIVE=$(realpath -- "${2:?}"); shift ;;
     -h|--help) usage; exit 0 ;;
@@ -370,13 +467,17 @@ done
 [ "$(id -u)" = 0 ] || die "run it as root: sudo box update"
 [ -f "$BOX_DIR/versions.lock" ] || [ -n "$(phase)" ] || die "no box in $BOX_DIR"
 
+if [ -n "$AUTO_SET" ]; then mkdir -p "$WORK"; chmod 755 "$WORK"; auto "$AUTO_SET"; exit 0; fi
+
 # The installation replaces the scripts of the box, and bash reads a script as it goes: run from a copy.
 if [ "$(realpath -- "${BASH_SOURCE[0]}")" != "$(realpath -m -- "$WORK/update.sh")" ]; then
   mkdir -p "$WORK"; chmod 755 "$WORK"
   args=(); [ "$YES" = 0 ] || args+=(--yes); [ "$CHECK" = 0 ] || args+=(--check); [ "$FORCE" = 0 ] || args+=(--force)
   [ "$SKIP_BACKUP" = 0 ] || args+=(--skip-backup); [ -z "$ARCHIVE" ] || args+=(--archive "$ARCHIVE"); [ "$UNSIGNED" = 0 ] || args+=(--unsigned)
+  [ "$AUTO" = 0 ] || args+=(--auto)
   exec 9> "$LOCK"
-  flock -n 9 || { echo "ERROR: another command is working on the box (installation, backup or update)" >&2; exit 4; }
+  if [ "$AUTO" = 1 ]; then flock -w 7200 9 || { say "another command is working on the box: another night"; exit 0; }   # the backup may still run
+  elif ! flock -n 9; then echo "ERROR: another command is working on the box (installation, backup or update)" >&2; exit 4; fi
   if [ -z "$(phase)" ]; then install -m 600 "${BASH_SOURCE[0]}" "$WORK/update.sh"; fi
   export BOX_DIR BOX_LOCK_HELD=1
   exec bash "$WORK/update.sh" "${args[@]}"
@@ -392,7 +493,10 @@ if [ -n "$(phase)" ]; then # cut by a power failure or a kill
   . "$WORK/journal"
   say "The last update (to version $TO) was interrupted."
   trap '' INT TERM HUP
-  recover || exit 1
+  was=$(phase)
+  recover || { auto_result 1; exit 1; }
+  [ "$was" != installing ] || auto_cut
+  auto_result 0
   say "To update: sudo box update"
   exit 0
 fi

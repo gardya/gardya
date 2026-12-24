@@ -5,8 +5,8 @@
 La box installe sur une seule machine les applications du foyer et Hearthold, déjà reliés entre eux, en une commande.
 Elle contient Paperless (papiers), Radicale (agendas), Actual (budget), Wallos (abonnements), Vaultwarden (mots
 de passe), Immich (photos) et Hearthold, derrière Caddy (HTTPS). `--apps` choisit parmi `radicale`, `actual`, `wallos`,
-`vaultwarden`, `immich` et `adguard` (`--apps actual,wallos`, ou `--apps none`) ; Paperless est toujours installé. Le blocage
-des pubs (`adguard`) n'est installé que si vous le demandez, voir « Bloquer les pubs ».
+`vaultwarden`, `immich`, `adguard` et `tailscale` (`--apps actual,wallos`, ou `--apps none`) ; Paperless est toujours installé. Le blocage
+des pubs (`adguard`) et l'accès depuis l'extérieur (`tailscale`) ne sont installés que si vous les demandez.
 
 ## Ce qu'il faut
 
@@ -49,7 +49,9 @@ L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
 Si les données sont sur le disque système et qu'il reste moins de 100 Go, l'installation propose les autres disques. Mettez
 tout le dossier de données sur le grand disque (`--data-dir`), pas `immich/library` seul.
 `--data-dir` choisit le dossier directement. Si ce dossier contient déjà autre chose, ou si c'est un disque entier, la box
-crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers avec les vôtres.
+crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers avec les vôtres. **Il faut un disque de la machine
+elle-même, au format Linux** (ext4, btrfs, xfs) : sur un partage réseau (NAS) ou un disque Windows (NTFS, exFAT), les bases de
+données s'abîmeraient, et l'installation refuse. Un NAS ou un disque USB convient très bien pour `box backup`.
 
 Relancer `install.sh` ne casse rien : les secrets, les données et la configuration de Hearthold déjà présents sont gardés.
 Les réglages aussi (dossier de données, domaine, langue, applications, `--public`) : redonnez seulement l'option à changer.
@@ -76,8 +78,9 @@ Sans domaine, tout passe par l'adresse de la machine sur le réseau local :
 | Blocage des pubs (AdGuard Home), si demandé | `https://<adresse>:8450` |
 
 **La box ne répond qu'au réseau local** : une connexion venant d'une adresse publique est coupée avant d'atteindre
-Paperless ou Hearthold, même si un port est ouvert sur la box internet. `--public` lève cette limite (avec un
-avertissement) : les mots de passe et les jetons restent alors la seule protection de vos papiers.
+les applications, même si un port est ouvert sur la box internet. `--public` lève cette limite pour toutes, sauf pour
+l'administration d'AdGuard (avec un avertissement) : les mots de passe et les jetons restent alors la seule protection de
+vos papiers, de vos photos et du reste.
 
 Les certificats viennent d'une autorité propre à la box. La page d'accueil propose son certificat racine et explique
 comment l'installer une fois par appareil (Android, iPhone et iPad, Windows, macOS). Sans lui, les navigateurs préviennent
@@ -101,7 +104,8 @@ box secrets show budget       # mot de passe du serveur Actual
 box secrets show subscriptions  # compte et mot de passe de Wallos
 box secrets show photos       # adresse e-mail et mot de passe d'Immich
 box secrets show dns          # compte et mot de passe d'AdGuard
-box pair                      # QR codes pour régler un téléphone
+sudo box remote               # accès depuis l'extérieur : connexion, puis ce qu'il reste à faire
+box pair                      # QR codes pour régler un téléphone (sudo box pair --iphone pour un iPhone)
 sudo box invite lea@example.org  # laisser une personne ouvrir son compte dans Vaultwarden
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
@@ -138,6 +142,11 @@ ne peut pas toujours être relue par l'ancienne. L'état raté est mis de côté
   protège d'un déplacement ou d'une suppression, pas d'une réécriture sur place. Seule une vraie sauvegarde couvre ce cas.
 - Une fois la mise à jour réussie, il n'y a pas de retour en arrière : il effacerait ce que vous avez ajouté depuis.
 - Une nouvelle version majeure de PostgreSQL est refusée tant que la box ne sait pas la convertir.
+- Une nouvelle version peut s'installer toute seule la nuit : `sudo box update auto on` (`off` pour arrêter). C'est éteint au
+  départ, et il faut d'abord régler les sauvegardes. La box attend 3 jours après avoir vu une version, le temps qu'une mauvaise
+  soit retirée. Si l'installation échoue, l'ancienne version revient, cette version n'est plus retentée toute seule, et la page
+  d'accueil de la box le dit. Après une coupure de courant en pleine mise à jour, la box se répare au redémarrage ; au deuxième
+  arrêt brutal avec la même version, elle ne la retente plus toute seule.
 - Votre box date d'avant cette commande (0.8 ou plus ancienne) ? Une dernière fois, à la main, sans option : les données, les
   réglages et les mots de passe sont gardés. Il n'y a pas de retour en arrière automatique dans ce cas : faites d'abord une copie
   de `/opt/hearthold-box` et du dossier de données, box arrêtée (`box down`).
@@ -145,6 +154,21 @@ ne peut pas toujours être relue par l'ancienne. L'état raté est mis de côté
   - Box installée depuis une archive : téléchargez `hearthold-box-<version>.tar.gz` depuis la
     [page des versions](https://github.com/hearthold-app/hearthold/releases), puis `tar -xzf hearthold-box-<version>.tar.gz` et
     `sudo ./hearthold-box-<version>/install.sh`.
+
+## Être prévenu quand quelque chose ne va pas
+
+La box se contrôle toutes les 15 minutes, et sa page d'accueil dit si tout va bien ou ce qui ne va pas (sauf sur une box ouverte à
+Internet : n'importe qui le lirait). Pour recevoir aussi un message :
+
+`sudo box alerts on` demande où envoyer les messages : un sujet [ntfy](https://ntfy.sh) (`https://ntfy.sh/un-nom-long-et-imprevisible`,
+à ouvrir dans l'application ntfy du téléphone) ou un webhook Discord. Un message d'essai part aussitôt. C'est éteint au départ.
+
+Elle prévient si une application ne marche plus, si le disque est presque plein ou absent,
+si la sauvegarde a plus de deux jours, si l'adresse de la machine a changé, ou si une mise à jour a échoué. **Un seul message** par
+problème, seulement s'il dure, puis un autre quand tout est rentré dans l'ordre. `sudo box check` fait le contrôle tout de suite.
+
+Les messages nomment des applications et des dossiers de la box, jamais un papier, une personne ou un montant. Si la machine
+entière s'arrête, elle ne peut plus prévenir : il faudrait qu'une autre la surveille.
 
 ## Sauvegarder et restaurer
 
@@ -191,6 +215,9 @@ signale et propose deux solutions :
 - **Téléphones** : `box pair` affiche deux QR codes à scanner avec l'appareil photo, téléphone sur le Wi-Fi de la maison. Le
   premier ouvre la page d'accueil (certificat à installer, liens vers tout). Le second, pour Android, ouvre DAVx5 avec
   l'adresse, le compte et le mot de passe des agendas déjà remplis : il contient ce mot de passe, ne le montrez qu'au foyer.
+  Sur iPhone et iPad, `sudo box pair --iphone` propose à la place un profil à installer (Réglages → Profil téléchargé) :
+  installez **et approuvez** d'abord le certificat de la page d'accueil. Le profil est gardé en mémoire 5 minutes au plus, jamais sur le disque.
+  Si l'adresse de la box change, supprimez l'ancien profil de l'iPhone avant d'installer le nouveau.
 - **Agendas** : sans QR code, sur Android, DAVx5 → « Connexion avec une URL et un nom d'utilisateur » ; sur iPhone, Réglages →
   Calendrier → Comptes → Autre → Compte CalDAV. Adresse, compte et mot de passe : `box secrets show agenda`. Hearthold
   lit tous les agendas du foyer et n'y écrit jamais.
@@ -231,12 +258,30 @@ La box le règle pour un foyer : il ne répond qu'au réseau local, garde un jou
 chez AdGuard) et interroge DNS4EU, un service européen, avec Cloudflare en secours. Tout se change dans AdGuard, l'installation
 n'y revient pas. Hearthold et l'assistant IA n'ont pas accès à cet historique.
 
+## Accéder à la box depuis l'extérieur (Tailscale)
+
+Sans ouvrir de port sur votre box internet, et sans nom de domaine. Les téléphones gardent les **mêmes adresses** qu'à la
+maison : rien à régler deux fois.
+
+1. Ajoutez `tailscale` aux applications : `sudo ./install.sh --apps …,tailscale` (avec la liste complète de celles voulues).
+2. `sudo box remote` affiche un QR code : connectez-vous à Tailscale, ou créez un compte (une offre gratuite existe).
+3. Relancez `sudo box remote` : il dit quoi cocher sur le site de Tailscale pour ouvrir le chemin vers la box.
+4. Sur chaque téléphone, installez l'application Tailscale avec le même compte.
+
+Si la box change d'adresse, relancez `sudo box remote` : la nouvelle est à accepter de la même façon, l'ancienne ne sert plus.
+
+À savoir : **cet accès dépend d'un service tiers et d'un compte chez lui**, l'entreprise canadienne Tailscale. Si elle s'arrête
+ou change ses conditions, vous perdez l'accès depuis l'extérieur ; à la maison, la box continue sans elle. Les échanges sont chiffrés de bout en bout, elle ne voit pas vos papiers,
+mais elle connaît vos appareils et leurs adresses internet. **Qui entre dans ce compte atteint votre box** : protégez-le par
+une double authentification. Les mots de passe des applications restent demandés. Toute la machine est atteignable à cette
+adresse, SSH compris, mais pas les autres appareils de la maison. Pour arrêter : relancez l'installation sans `tailscale`, puis
+retirez « hearthold-box » sur le site. Cette connexion n'est pas dans la sauvegarde : après une restauration sur une autre
+machine, relancez `sudo box remote`.
+
 ## Ce qui manque encore
 
-- Une sauvegarde qui échoue ne prévient pas encore toute seule : regardez `box status` de temps en temps.
 - Les mises à jour ne se lancent pas toutes seules : `sudo box update`, quand vous le voulez.
-- Pas d'accès depuis l'extérieur ni de connexion unique pour l'instant.
-- Sur iPhone, le compte des agendas se saisit encore à la main (le QR code des agendas est pour DAVx5, sur Android).
+- Pas de connexion unique pour l'instant.
 
 ## Ce que contient la box
 

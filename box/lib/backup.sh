@@ -7,7 +7,7 @@
 set -euo pipefail
 umask 077   # not enough alone: rights inherited from a folder (default ACL) win over it, so what is private also gets its mode
 BOX_DIR=${BOX_DIR:-/opt/hearthold-box}
-CONF="$BOX_DIR/backup.env"            # BACKUP_REPO (and BACKUP_LOCAL=1 for a folder); no secret
+CONF="$BOX_DIR/backup.env"            # BACKUP_REPO (and BACKUP_LOCAL=1 for a folder); an address may hold a password (rest:https://user:…)
 LAST="$BOX_DIR/backup.last"           # date of the last backup that worked, seconds
 CHECKED="$BOX_DIR/backup.checked"     # same, for the weekly check
 UNIT=/etc/systemd/system/hearthold-box-backup
@@ -123,6 +123,7 @@ setup() {
   mv -- "$pw.new" "$pw"
   [ ! -f "$BOX_DIR/secrets/backup_env.new" ] || mv -- "$BOX_DIR/secrets/backup_env.new" "$BOX_DIR/secrets/backup_env"
   NEW=""
+  install -m 600 /dev/null "$CONF"
   printf 'BACKUP_REPO=%q\nBACKUP_LOCAL=%q\n' "$BACKUP_REPO" "$BACKUP_LOCAL" > "$CONF"
   say "Password of the backups: $(cat "$pw")"
   say "WRITE IT DOWN OUTSIDE THE BOX (paper, phone): without it, nobody can read the backups, not even you."
@@ -328,7 +329,10 @@ restore() {
     case " backup $installed " in *" $a "*) case " paperless hearthold $APPS " in *" $a "*) ;; *) continue ;; esac ;; esac
     cp -a -- "$f" "$BOX_DIR/secrets/"
   done
-  if has radicale && [ -d "$FROM/box/radicale" ]; then cp -a -- "$FROM/box/radicale/." "$BOX_DIR/radicale/"; fi
+  if has radicale && [ -d "$FROM/box/radicale" ]; then
+    cp -a -- "$FROM/box/radicale/." "$BOX_DIR/radicale/"
+    chown --reference="$ASIDE/box/radicale/users" "$BOX_DIR/radicale/users"; chmod 600 "$BOX_DIR/radicale/users"   # wider in a backup of the 0.9
+  fi
   if [ -d "$FROM/box/hearthold" ]; then
     # extra.json holds the addresses of the machine: this one's stay. written.json tells which addresses in the
     # configuration were written by the box, so that they follow this machine and those changed by hand stay.

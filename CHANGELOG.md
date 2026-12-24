@@ -6,6 +6,20 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ### Ajouté
 - La documentation de la box existe en anglais ([docs/box.en.md](docs/box.en.md)).
+- Box : **mises à jour automatiques**, éteintes au départ (`sudo box update auto on`) : la nuit, seulement si une sauvegarde est réglée, 3 jours après la sortie d'une version ; une version annulée n'est pas retentée toute seule (docs/box.md).
+- Box : `sudo box alerts on` prévient sur le téléphone (ntfy ou Discord) quand une application ne marche plus, que le disque est presque plein ou que la sauvegarde est en retard ; `box check` fait le contrôle tout de suite (docs/box.md).
+- Box : la page d'accueil dit si tout va bien, ou ce qui ne va pas (contrôle toutes les 15 minutes).
+- Box : `sudo box pair --iphone` règle les agendas d'un iPhone ou d'un iPad par QR code (profil de configuration, proposé cinq minutes au plus, puis effacé).
+- Box : **accès depuis l'extérieur (Tailscale)**, seulement si demandé (`--apps …,tailscale`) : aucun port à ouvrir, mêmes adresses qu'à la maison. `sudo box remote` affiche le QR code de connexion, puis ce qu'il reste à faire.
+
+### Sécurité
+- Box : chaque application n'atteint plus que ce dont elle a besoin. Les bases de données ne sont joignables que par leur application, et Vaultwarden seulement par la page web de la box. Avant, toutes les applications partageaient un même réseau.
+- Box : `--public` n'ouvre plus l'administration d'AdGuard, et son avertissement dit qu'il ouvre toutes les autres applications (il ne citait que Paperless et Hearthold).
+- Box : sur une machine dont les dossiers transmettent leurs droits (ACL par défaut sur `/opt` ou `/srv`), les mots de passe de l'agenda, les dossiers de données et quelques fichiers de la box pouvaient s'ouvrir à d'autres comptes de la machine. Leurs droits sont maintenant fixés à la création. Un dossier de données déjà créé n'est pas modifié : `sudo ls -ld /srv/hearthold-box/*` montre ses droits.
+
+### Corrigé
+- Box : sur une machine lente, l'installation et les mises à jour n'attendent plus deux minutes de trop le démarrage de Wallos.
+- Box : l'installation refuse un dossier de données sur un partage réseau ou un disque Windows, et dit pourquoi ; avant, la base des photos ne démarrait pas, sans explication.
 
 ## [0.9.0-alpha.1] - 2026-12-24
 

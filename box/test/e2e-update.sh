@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # End-to-end test of « box update » on a real installation, run by CI on a fresh machine (as root):
-#   box/test/e2e-update.sh IMAGE [SCENARIO…]   (a local build of Hearthold, e.g. hearthold:ci; scenarios: refused failed papers cut good)
+#   box/test/e2e-update.sh IMAGE [SCENARIO…]   (a local build of Hearthold, e.g. hearthold:ci; scenarios: refused failed papers cut auto good)
 # CI runs one scenario per machine, all at once; they do not depend on each other. « good » purges the box: keep it last.
 # The new versions are archives made here from this folder, some of them broken on purpose.
 set -euo pipefail
 IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci}
-shift; [ $# -gt 0 ] || set -- refused failed papers cut good
+shift; [ $# -gt 0 ] || set -- refused failed papers cut auto good
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 BOX=/opt/hearthold-box
 T=$(mktemp -d)
@@ -151,6 +151,77 @@ box update --yes >"$T/out" 2>&1 || fail "the interrupted update was not undone"
 intact "$FIRST" "interrupted update"
 rm -rf "$DATA_DIR/.update" "$BOX"/.update/failed-*
 ok "interrupted update: closed meanwhile, then undone by the next box update"
+}
+
+# Automatic updates: never without a backup, not before three days, never twice a version that was undone.
+scenario_auto() {
+auto() { box update --auto --unsigned --archive "$A" >"$T/out" 2>&1; }
+seen_long_ago() { printf '%s %s\n' "$1" "$(($(date +%s) - 4 * 86400))" > "$BOX/.update/auto.seen"; }
+status() { box status >"$T/st" 2>&1 || true; }
+box update auto on >"$T/out" 2>&1 && fail "automatic updates without a backup"
+grep -q 'need a backup' "$T/out" || fail "automatic updates without a backup: unexpected message"
+box backup setup --yes --to /var/tmp/box-backups >"$T/out" 2>&1 || fail "backup setup"
+BEFORE=$(secrets_sum)   # with the password of the backups
+box update auto on >"$T/out" 2>&1 || fail "automatic updates: on"
+systemctl is-active --quiet hearthold-box-update.timer || fail "the timer does not run"
+systemctl is-enabled --quiet hearthold-box-update-repair.service || fail "no repair when the machine starts"
+systemd-analyze verify /etc/systemd/system/hearthold-box-update*.service /etc/systemd/system/hearthold-box-update.timer >"$T/out" 2>&1 || fail "units refused by systemd"
+
+archive 90.0.0-alpha.7 "exit 1"
+IDS=$(started)
+auto || fail "a release just out: reported as an error"
+grep -q 'alpha.7 will be installed 3 days after' "$T/out" || fail "a release just out: unexpected message"
+seen_long_ago 90.0.0-alpha.1; auto || fail "waiting for another version"
+grep -q 'alpha.7 will be installed 3 days after' "$T/out" || fail "the wait of another version counted for this one"
+[ "$(started)" = "$IDS" ] || fail "the wait touched the containers"
+# Something fails before the box is touched: tried again the next night.
+seen_long_ago 90.0.0-alpha.7
+box update --auto --archive "$A" >"$T/out" 2>&1 && fail "archive without signature installed by itself"
+[ ! -e "$BOX/.update/auto.refused" ] || fail "a version never installed is refused for good"
+status; grep -q 'the automatic update of .* did not work' "$T/st" || fail "box status does not tell about the failed night"
+auto && fail "a failed automatic update reported as a success"
+intact "$FIRST" "failed automatic update"
+curl -fsS "${CA[@]}" "https://$IP/" > "$T/home"; grep -q 'update to version 90.0.0-alpha.7 did not work' "$T/home" || fail "the home page does not tell about the failed update"
+IDS=$(started); auto || fail "a version undone: reported as an error every night"
+grep -q 'alpha.7 was undone on this box' "$T/out" || fail "a version undone: unexpected message"
+[ "$(started)" = "$IDS" ] || fail "a version undone is tried again by itself"
+
+# GitHub out of reach, or limiting the requests: nothing to blame on a version, and told only after a week.
+rm -f "$BOX/.update/auto.last"; : > "$BOX/.update/auto.online"
+rc=0; https_proxy=http://127.0.0.1:1 box update --auto >"$T/out" 2>&1 || rc=$?
+[ "$rc" = 75 ] || fail "GitHub out of reach: code $rc instead of 75"
+status; grep -q WARNING "$T/st" && fail "one night without GitHub is told as a failure"
+mkdir -p "$T/limited"; printf '#!/bin/sh\nprintf "{}\\n403"\n' > "$T/limited/curl"; chmod +x "$T/limited/curl"
+rc=0; PATH="$T/limited:$PATH" box update --auto >"$T/out" 2>&1 || rc=$?
+[ "$rc" = 75 ] || fail "GitHub limits the requests: code $rc instead of 75"
+grep -q 'try again in an hour' "$T/out" || fail "GitHub limits the requests: unexpected message"
+touch -d '8 days ago' "$BOX/.update/auto.online"
+https_proxy=http://127.0.0.1:1 box update --auto >"$T/out" 2>&1 && fail "GitHub out of reach: reported as a success"
+status; grep -q 'for more than a week' "$T/st" || fail "box status does not tell that GitHub is out of reach for long"
+
+# Cut during the installation, then the machine starts: repaired without anybody. The second time, the version is left aside.
+archive 90.0.0-alpha.8 "compose exec -T paperless-db psql -U paperless -d paperless -c 'ALTER TABLE documents_document RENAME TO converted' </dev/null
+kill -9 \$PPID; exit 1"
+for n in 1 2; do
+  seen_long_ago 90.0.0-alpha.8; auto && fail "cut $n: reported as a success"
+  [ "$(cat "$BOX/.update/phase")" = installing ] || fail "cut $n: the installation was not cut"
+  systemctl start hearthold-box-update-repair.service || { journalctl -u hearthold-box-update-repair -n 40 --no-pager >&2; fail "cut $n: the repair at start failed"; }
+  intact "$FIRST" "cut $n, repaired at start"
+  if grep -qx 90.0.0-alpha.8 "$BOX/.update/auto.refused"; then refused=1; else refused=0; fi
+  [ "$refused" = $((n - 1)) ] || fail "cut $n: version left aside: $refused"
+  rm -rf "$DATA_DIR/.update" "$BOX"/.update/failed-*
+done
+
+archive 90.0.0-alpha.9; seen_long_ago 90.0.0-alpha.9
+auto || fail "automatic update"
+intact 90.0.0-alpha.9 "automatic update"
+curl -fsS "${CA[@]}" "https://$IP/" > "$T/home"; grep -q 'class="notice"' "$T/home" && fail "the home page still tells about the failed update"
+systemctl is-active --quiet hearthold-box-update.timer || fail "the update stopped the timer"
+status; grep -q 'Automatic updates: on, last check' "$T/st" || fail "box status does not tell about automatic updates"
+box update auto off >/dev/null
+for u in update.timer update.service update-repair.service; do [ ! -e "/etc/systemd/system/hearthold-box-$u" ] || fail "automatic updates off: $u is still there"; done
+rm -rf "$DATA_DIR/.update" "$BOX"/.update/failed-*
+ok "automatic updates: backup required, three days, a version undone only once, repair at start, a version cut twice left aside, then a good one"
 }
 
 # 5. A good version.

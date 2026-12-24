@@ -1,8 +1,10 @@
 // Internal command used by the box installer (box/install.sh), not by people: `hearthold box-wire <app>`.
 // It prepares an application the box has just installed, through its API, so that `hearthold init --yes` finds
 // something sensible. Secrets are read from files (never from arguments, which `ps` shows) and never printed.
+import { calendarProfile } from './apple.mjs';
 import fs from 'node:fs';
 import dns from 'node:dns/promises';
+import { qrTerminal } from './qr.mjs';
 
 const SEED = {
   fr: {
@@ -221,6 +223,26 @@ export async function wireAdguard({ url, user, passwordFile, fetchImpl = fetch, 
   return { configured: factory, resolves: ok };
 }
 
+/** « box remote »: from the state Tailscale gives, what is done and what is left to do. */
+export function remoteSteps(status, ip, { now = new Date() } = {}) {
+  const url = String(status.AuthURL || '');
+  if (status.BackendState !== 'Running') {
+    if (!/^https:\/\/login\.tailscale\.com\/[\w/-]+$/.test(url)) return `Tailscale is not ready yet (${status.BackendState || 'no answer'}). Try again in a minute; if it stays so: box logs tailscale\n`;
+    return `1. Scan this code, or open ${url}\n   Sign in to Tailscale (or open an account) and accept « hearthold-box ».\n\n${qrTerminal(url)}\n2. Then run again: sudo box remote\n`;
+  }
+  const self = status.Self || {}, route = `${ip}/32`;
+  const approved = [...(self.PrimaryRoutes || []), ...(self.AllowedIPs || [])].includes(route);
+  const out = ['The box is connected to your Tailscale account.'];
+  if (!approved) {
+    out.push('', `Left to do, on https://login.tailscale.com/admin/machines : « hearthold-box » → menu « … » → Edit route settings → tick ${route}.`,
+      'Then run again: sudo box remote');
+    return out.join('\n') + '\n';
+  }
+  out.push(`Phones signed in to the same account (Tailscale app) reach it from anywhere, at the same addresses as at home: https://${ip}`);
+  if (self.KeyExpiry) out.push('', `It will be signed out on ${new Date(self.KeyExpiry).toISOString().slice(0, 10)}${new Date(self.KeyExpiry) < now ? ' (already past)' : ''}. To avoid it, on the same page: « hearthold-box » → menu « … » → Disable key expiry.`);
+  return out.join('\n') + '\n';
+}
+
 /**
  * Add to an existing Hearthold configuration the blocks of applications installed since, and follow a new address or domain
  * of the box; nothing else changes. `writtenFile` holds the blocks as the box last wrote them: a public_url still equal to
@@ -262,6 +284,10 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
     }
     case 'adguard':
       return wireAdguard({ url: env.BOX_ADGUARD_URL || 'http://adguard:80', user: env.BOX_ADGUARD_USER, passwordFile: env.BOX_ADGUARD_PASSWORD_FILE, fetchImpl, log });
+    case 'iphone-calendars': // the password comes on standard input
+      return process.stdout.write(calendarProfile({ url: env.BOX_CALENDARS_URL, user: env.BOX_CALENDARS_USER, password: fs.readFileSync(0, 'utf8').trim() }));
+    case 'remote':
+      return process.stdout.write(remoteSteps(JSON.parse(fs.readFileSync(0, 'utf8')), env.BOX_IP));
     case 'vault-invite':
       return inviteToVault({ url: env.BOX_VAULTWARDEN_URL || 'http://vaultwarden:80', email: env.BOX_VAULT_EMAIL, tokenFile: env.BOX_VAULT_TOKEN_FILE, fetchImpl, log });
     case 'config':

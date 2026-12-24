@@ -7,6 +7,7 @@ IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci, or release}
 IMG_FLAG=(); [ "$IMAGE" = release ] || IMG_FLAG=(--hearthold-image "$IMAGE")
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 BOX=/opt/hearthold-box
+OUT=$(mktemp)
 fail() { echo "FAIL: $*" >&2; docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" logs --tail 60 >&2 || true; exit 1; }
 ok() { echo "ok - $*"; }
 
@@ -19,6 +20,7 @@ CA=(--cacert "$BOX/home/hearthold-box-root.crt")
 # Secrets: files in mode 600, never in the logs of the installation.
 [ "$(stat -c %a "$BOX/secrets")" = 700 ] || fail "secrets directory not 700"
 for f in "$BOX"/secrets/*; do [ "$(stat -c %a "$f")" = 600 ] || fail "$f not 600"; done
+[ "$(stat -c %a "$BOX/radicale/users")" = 600 ] || fail "radicale/users not 600"
 ok "secrets in 600"
 
 # Home page over HTTPS with the box's own authority.
@@ -139,10 +141,93 @@ curl -fsS "${CA[@]}" -H "Authorization: Bearer $IMTOK" "$IM/system-config" | gre
 docker exec "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=immich)" curl -fsS -m 10 http://immich-ml:3003/ping | grep -q pong || fail "Immich does not reach its search service"
 ok "photos: household account made by the box, a photo stored, Hearthold's key reads only"
 
+# Each application reaches only what it needs: not the databases of the others, nor Vaultwarden.
+cid() { docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter "label=com.docker.compose.service=$1"; }
+reaches() { # SERVICE HOST PORT, tried from the network of SERVICE
+  docker run --rm --network "container:$(cid "$1")" "$(sed -n 's/^IMG_REDIS=//p' "$BOX/.env")" nc -z -w 3 "$2" "$3" 2>/dev/null
+}
+for t in "paperless paperless-redis 6379" "immich immich-db 5432" "hearthold paperless 8000" "caddy vaultwarden 80"; do
+  # shellcheck disable=SC2086  # three words
+  reaches $t || fail "out of reach, and needed: $t"
+done
+for t in "wallos paperless-redis 6379" "wallos paperless-db 5432" "immich paperless-db 5432" "paperless immich-redis 6379" "hearthold vaultwarden 80" "wallos vaultwarden 80"; do
+  # shellcheck disable=SC2086
+  reaches $t && fail "within reach, and not needed: $t"
+done
+ok "each application reaches only what it needs"
+
 codes=$(box pair </dev/null) || fail "box pair"
 [ "$(echo "$codes" | grep -c '▀')" -gt 20 ] || fail "box pair shows no QR code: $codes"
 echo "$codes" | grep -qF -- "$CALPW" && fail "box pair prints the calendar password in clear"
 ok "box pair: QR codes for the home page and the calendars"
+
+# The home page tells the state of the box. The timer is stopped here: its own checks would come between those of the test.
+systemctl is-active -q hearthold-box-alerts.timer || fail "the box does not check itself"
+systemctl stop hearthold-box-alerts.timer
+state() { curl -fsS "${CA[@]}" "https://$IP/status.json"; }
+state > "$OUT"; grep -q '"problems":\[\]' "$OUT" || { cat "$OUT"; fail "the home page does not say that all is well"; }
+
+# Alerts: told once, when it lasts, then once more when all is well.
+MSG=$(mktemp); python3 - "$MSG" <<'EOF' &
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers['Content-Length'])).decode()
+        with open(sys.argv[1], 'a') as f: f.write(self.path + ' ' + body.replace('\n', ' / ') + '\n')
+        self.send_response(200); self.end_headers()
+    def log_message(self, *a): pass
+http.server.HTTPServer(('127.0.0.1', 18999), H).serve_forever()
+EOF
+LISTENER=$!; sleep 1
+messages() { grep -c . "$MSG" || true; }
+box check >"$OUT" 2>&1 || fail "box check sees a problem on a sound box"
+box alerts on --to http://example.org/topic >"$OUT" 2>&1 && fail "an address in clear on the Internet is accepted"
+box alerts on --to http://127.0.0.1:18998/topic >"$OUT" 2>&1 && fail "an address that does not answer is accepted"
+[ ! -e "$BOX/secrets/alert_url" ] || fail "an address that does not answer is kept"
+box alerts on --to http://127.0.0.1:18999/topic >"$OUT" 2>&1 || fail "box alerts on"
+[ "$(messages)" = 1 ] || fail "no test message"
+systemctl is-active -q hearthold-box-alerts.timer || fail "the timer of the alerts does not run"
+systemctl stop hearthold-box-alerts.timer
+[ "$(stat -c %a "$BOX/secrets/alert_url")" = 600 ] || fail "the address of the alerts can be read by others ($(stat -c %A "$BOX/secrets/alert_url"))"
+docker stop "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=wallos)" >/dev/null
+box check >"$OUT" 2>&1 && fail "box check does not see a stopped application"
+grep -q 'wallos does not work' "$OUT" || fail "box check: unexpected message"
+state > "$OUT"; grep -q '"wallos does not work' "$OUT" || fail "the home page does not tell about the stopped application"
+box alerts watch; [ "$(messages)" = 1 ] || fail "told at once, before it lasts"
+box alerts watch; box alerts watch
+[ "$(messages)" = 2 ] || fail "a problem that lasts: $(messages) messages instead of 2"
+grep -q 'wallos does not work' "$MSG" || fail "the message does not name the application"
+box down >"$OUT" 2>&1 || fail "box down"
+box check >"$OUT" 2>&1 || fail "box check complains about a box stopped on purpose"
+box up >"$OUT" 2>&1 || fail "box up"
+box alerts watch; box alerts watch
+[ "$(messages)" = 3 ] || fail "all is well again: $(messages) messages instead of 3"
+tail -n 1 "$MSG" | grep -q 'All is well again' || fail "all is well again: not told"
+mv "$BOX/compose.yaml" "$OUT.yaml"; echo '{' > "$BOX/compose.yaml"; box check >"$OUT" 2>&1 && fail "box check: all is well with settings that cannot be read"
+mv "$OUT.yaml" "$BOX/compose.yaml"; grep -q 'settings of the box cannot be read' "$OUT" || fail "unreadable settings: unexpected message"
+box alerts off >/dev/null
+[ ! -e "$BOX/secrets/alert_url" ] || fail "alerts off: the address is still there"
+box alerts watch; [ "$(messages)" = 3 ] || fail "a message was sent with the alerts off"
+state > "$OUT"; grep -q '"problems":\[\]' "$OUT" || fail "the home page does not say that all is well again"
+systemctl start hearthold-box-alerts.timer
+kill "$LISTENER"
+ok "alerts: told once when it lasts, then when all is well"
+
+# iPhone: the profile is offered while the command waits, with the type Safari expects, and to nobody afterwards.
+CADDY=$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=caddy)
+sleep 25 | box pair --iphone >"$OUT" 2>&1 & PAIR=$!
+P=""; for _ in $(seq 20); do P=$(docker exec "$CADDY" find /srv/pair -name '*.mobileconfig' -size +0 | head -n 1); [ -n "$P" ] && break; sleep 1; done
+[ -n "$P" ] || { cat "$OUT"; fail "box pair --iphone makes no profile"; }
+PURL="https://$IP/${P#/srv/}"
+curl -fsS "${CA[@]}" -o "$OUT.profile" -w '%{content_type}' "$PURL" | grep -qx 'application/x-apple-aspen-config' || fail "the profile has not the type Safari expects"
+grep -qF "<string>$CALPW</string>" "$OUT.profile" || fail "the profile has not the password of the calendars"
+rm -f "$OUT.profile"
+wait "$PAIR" || fail "box pair --iphone"
+grep -qF -- "$CALPW" "$OUT" && fail "box pair --iphone prints the calendar password in clear"
+grep -qF -- "$(basename "$(dirname "$P")")" "$OUT" && fail "box pair --iphone prints the address of the profile in clear"
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "$PURL"); [ "$code" = 404 ] || fail "the profile is still offered afterwards ($code)"
+[ -z "$(find "$BOX" "$DATA_DIR" -name "*.mobileconfig")" ] || fail "the profile was written on the disk"
+ok "box pair --iphone: calendar profile offered for the time of the command only"
 
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
@@ -259,7 +344,6 @@ root_only() {
 }
 
 # A data folder that already holds other files: the box uses a subfolder, and its purge leaves the rest.
-OUT=$(mktemp)
 NAS="/srv/family nas"   # a space in the name, on purpose
 mkdir -p "$NAS" && echo family > "$NAS/photos.txt"
 "$HERE/install.sh" --yes --lang en --apps actual "${IMG_FLAG[@]}" --data-dir "$NAS" >/dev/null
@@ -287,7 +371,7 @@ unlink "$BOX/hearthold/extra.json"; mv "$BOX/hearthold/extra.bak" "$BOX/hearthol
 root_only
 ok "the settings of the box belong to root alone, a link put there is refused"
 # An application added later is served, and read by Hearthold.
-"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps radicale,actual,wallos,adguard >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "applications added later"; }
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps radicale,actual,wallos,adguard,tailscale >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "applications added later"; }
 TOKEN=$(cat "$BOX/secrets/hearthold_token")
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -u "family:$(cat "$BOX/secrets/radicale_family_password")" -X PUT -H 'Content-Type: text/calendar' --data-binary "$EVENT" "https://$IP:8445/family/family/e2e.ics")
 [ "$code" = 201 ] || fail "calendars added later are not served ($code)"
@@ -305,6 +389,13 @@ case "$blocked" in *'Address: 0.0.0.0'*) ;; *) fail "advertising is not blocked:
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "https://$IP:8450/control/status"); [ "$code" = 401 ] || fail "AdGuard does not ask for a password ($code)"
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -u "family:$(cat "$BOX/secrets/adguard_password")" "https://$IP:8450/control/status"); [ "$code" = 200 ] || fail "AdGuard refuses the household account ($code)"
 curl -s -o /dev/null -m 3 "http://$IP:3000/" && fail "the first-run page of AdGuard is published"
+# Access from outside: not signed in here, so only the link is checked, and the way it would take to the box.
+for _ in $(seq 20); do link=$(box remote 2>&1 || true); case "$link" in *https://login.tailscale.com/*) break ;; esac; sleep 3; done
+case "$link" in *https://login.tailscale.com/*) ;; *) fail "box remote gives no sign-in link: $link" ;; esac
+TSC=$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=tailscale)
+docker exec "$TSC" wget -q --no-check-certificate -T 10 -O /dev/null "https://$IP/" || fail "Tailscale does not reach the box by its address"
+docker exec "$TSC" wget -q -T 5 -O /dev/null http://paperless:8000/ 2>/dev/null && fail "Tailscale reaches Paperless without going through Caddy"
+ok "access from outside: sign-in link, reaches the box through Caddy only"
 "$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps actual >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "AdGuard cannot be taken out"; }
 grep -q 'AdGuard is taken out' "$OUT" || fail "no warning when AdGuard is taken out"
 [ -z "$(ss -Hlnu "src $IP and sport = :53")" ] || fail "port 53 still open without AdGuard"
