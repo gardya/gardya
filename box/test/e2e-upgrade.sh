@@ -52,6 +52,14 @@ st=$(box status 2>&1 || true); echo "$st" | grep -q '^paperless .*healthy' || fa
 [ -z "$(find "$BOX/hearthold" ! -user root)" ] || fail "hearthold/ still belongs to another account"
 ok "upgraded: papers, calendar, accounts, passwords, certificate and applications are the same"
 
+# Up to 0.9 everything shared one network: nothing of the databases stays there.
+left=$(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' hearthold-box_default)
+echo "$left" | grep -q 'hearthold-box-paperless-1' || fail "Paperless is not on the common network: $left"
+for s in paperless-db paperless-redis paperless-tika paperless-gotenberg immich-db immich-redis immich-ml vaultwarden; do
+  case " $left" in *" hearthold-box-$s-1 "*) fail "$s is still on the network of all the applications" ;; esac
+done
+ok "the databases have left the network of all the applications"
+
 # The first real « box update » can now find the releases.
 box update --check >"$T/out" 2>&1 || fail "box update --check"
 grep -qE 'up to date|is available' "$T/out" || fail "box update --check: unexpected answer"
