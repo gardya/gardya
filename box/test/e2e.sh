@@ -252,6 +252,12 @@ if [ -e "$DATA_DIR/paperless" ] || [ -e "$DATA_DIR/.hearthold-box" ]; then fail 
 [ ! -e "$BOX" ] || fail "purge left $BOX"
 ok "purge deletes the box's folders only"
 
+# Root alone writes in the folders of the box: a link put there by another account would be followed by root.
+root_only() {
+  local f; f=$(find "$BOX" -path "$BOX/secrets" -prune -o \( ! -user root -o -perm /022 \) ! -type l -print | grep -v "^$BOX/radicale/users$" | head -3)
+  [ -z "$f" ] || fail "not root's alone: $f"
+}
+
 # A data folder that already holds other files: the box uses a subfolder, and its purge leaves the rest.
 OUT=$(mktemp)
 NAS="/srv/family nas"   # a space in the name, on purpose
@@ -269,6 +275,17 @@ curl -fsS "${CA[@]}" -o /dev/null "https://$IP/" || fail "a refused installation
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status with a space in the data folder: $st"
 ok "settings are remembered by a re-run"
+root_only
+# As left by the 0.8: the folder given to uid 1000, which puts a link in it.
+echo keep > /root/e2e-canary; chmod 600 /root/e2e-canary
+chown -R 1000:1000 "$BOX/hearthold"; mv "$BOX/hearthold/extra.json" "$BOX/hearthold/extra.bak"; ln -s /root/e2e-canary "$BOX/hearthold/extra.json"
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" >"$OUT" 2>&1 && fail "a link in hearthold/ was accepted"
+grep -q 'is not a plain file' "$OUT" || fail "a link in hearthold/: unexpected message"
+[ "$(cat /root/e2e-canary) $(stat -c %a /root/e2e-canary)" = "keep 600" ] || fail "root followed a link of another account"
+unlink "$BOX/hearthold/extra.json"; mv "$BOX/hearthold/extra.bak" "$BOX/hearthold/extra.json"
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "installation over a folder that belonged to uid 1000"; }
+root_only
+ok "the settings of the box belong to root alone, a link put there is refused"
 # An application added later is served, and read by Hearthold.
 "$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps radicale,actual,wallos,adguard >"$OUT" 2>&1 || { tail -30 "$OUT"; fail "applications added later"; }
 TOKEN=$(cat "$BOX/secrets/hearthold_token")

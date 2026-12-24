@@ -17,6 +17,10 @@ La box garde aussi les photos et les mots de passe, bloque les pubs si on le dem
 - Box : `sudo box backup setup` choisit un dossier (disque USB, NAS monté) ou un stockage distant, puis la box se sauvegarde chaque nuit, chiffrée, sans s'arrêter (restic). `sudo box restore` remet une sauvegarde en place, sur la même box ou sur une nouvelle ; ce que la box contenait est mis de côté. Sur une machine à une autre adresse, les liens donnés par l'assistant suivent (docs/box.md).
 - Box : **blocage des pubs (AdGuard Home)**, seulement si demandé (`--apps …,adguard`). Réglé pour un foyer : réseau local seulement, un jour d'historique au lieu de 90, serveur DNS européen avec un secours. Rien ne change à la maison tant que la box internet ne l'utilise pas comme DNS.
 
+### Sécurité
+- Box : le dossier `/opt/hearthold-box/hearthold` appartient maintenant à root seul. Depuis la 0.6, il appartenait au compte de numéro 1000 (souvent le premier créé sur la machine), qui pouvait y placer un lien et faire écraser un fichier du système au prochain `install.sh`. Il fallait déjà un compte sur la machine ; rien n'était possible par le réseau. Relancer `install.sh` en 0.9 corrige une box existante.
+- Box : `box restore` prépare tout dans un dossier fermé aux autres comptes avant de le mettre en place, pour la même raison.
+
 ### Corrigé
 - Box : après une mise à jour coupée, `box update` refuse de remettre en ordre une box dont le disque de données n'est pas monté (elle repartait vide).
 - Box : une machine de 3 Go n'est plus signalée comme trop petite (elle annonce un peu moins de 3 Go utilisables).

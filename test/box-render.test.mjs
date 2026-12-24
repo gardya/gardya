@@ -185,3 +185,14 @@ test('run again without options: the settings of the box are kept; --local, --do
   assert.match(bad.stderr, /are not accepted/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('dry run: a link in hearthold/ is refused, what it points to is neither read nor written', { skip: skip || (process.platform === 'win32' && 'no symbolic links on Windows') }, () => {
+  const { dir } = dryRun();
+  const target = path.join(dir, 'outside'), extra = path.join(dir, 'hearthold', 'extra.json');
+  fs.writeFileSync(target, 'keep', { mode: 0o600 });
+  fs.renameSync(extra, extra + '.old'); fs.symlinkSync(target, extra);
+  const r = spawnSync('bash', [SCRIPT, '--dry-run', '--install-dir', dir, '--ip', '192.168.1.10'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0); assert.match(r.stderr, /is not a plain file/);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'keep'); assert.equal(fs.statSync(target).mode & 0o777, 0o600);
+  assert.ok(!fs.existsSync(path.join(dir, 'hearthold', 'written.json')));
+});

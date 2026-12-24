@@ -366,10 +366,22 @@ secrets() {
 
 owned_by_hearthold() { [ "$DRY" = 1 ] || chown "$HEARTHOLD_UID:$HEARTHOLD_UID" "$@"; }
 
+# hearthold/ belongs to root alone: root writes there, and would follow a link put by the account that has the uid of the
+# Hearthold user (often the first one created on the machine). Up to 0.8 the folder was given to that uid.
+root_only() {
+  local d="$INSTALL_DIR/hearthold" odd
+  [ -d "$d" ] || return 0
+  [ "$DRY" = 1 ] || { chown -h root:root "$d"; chown -Rh root:root "$d"; }
+  odd=$(find "$d" \( ! -type f ! -type d \) -o \( -type f -links +1 \) | head -1)
+  [ -z "$odd" ] || die "$odd is not a plain file: it does not come from the box. Look at it, remove it, then run install.sh again"
+  chmod -R u=rwX,go=rX "$d"   # no secret here, and Hearthold must read it
+}
+
 # ---------------------------------------------------------------- 4. files
 render() {
   step "Files"
   if [ "$DRY" = 0 ] && [ -f "$INSTALL_DIR/.env" ]; then PENDING=1; fi
+  root_only
   mkdir -p "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold/config" "$INSTALL_DIR/radicale"
   # Without the ports of applications left out (or of all of them, with a domain): something else may use them.
   local port unused=(-e "") used; used=" $(box_ports) "
@@ -469,7 +481,6 @@ EOF
   render_radicale
   chmod 644 "$INSTALL_DIR/compose.yaml" "$INSTALL_DIR/.env" "$INSTALL_DIR/state.env" "$INSTALL_DIR/caddy/Caddyfile" "$INSTALL_DIR/hearthold/extra.json" "$INSTALL_DIR/lib/"*
   chmod 755 "$INSTALL_DIR" "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
-  owned_by_hearthold "$INSTALL_DIR/hearthold" "$INSTALL_DIR/hearthold/config"
   say "in $INSTALL_DIR"
 }
 
@@ -664,16 +675,20 @@ wire() {
   fi
   wire_others
   render_extra > "$INSTALL_DIR/hearthold/extra.json"   # again: the Immich key is known now
+  # As root in the container, without any capability: hearthold/ is root's. Root cannot read there a secret kept for the
+  # Hearthold user, hence the copy for « init ».
   if [ -s "$INSTALL_DIR/hearthold/config/hearthold.json" ]; then
     # Kept as it is; only the blocks of applications installed since are added, and the addresses of the box follow it.
-    compose run --rm --no-deps -T -v "$INSTALL_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
+    compose run --rm --no-deps -T --user 0:0 -v "$INSTALL_DIR/hearthold:/out" -e BOX_CONFIG=/out/config/hearthold.json -e BOX_EXTRA=/out/extra.json \
       -e BOX_WRITTEN=/out/written.json hearthold box-wire config
   else
-    compose run --rm --no-deps -T -v "$INSTALL_DIR/hearthold:/out" hearthold \
-      init --yes --paperless-url http://paperless:8000 --out /out --extra /out/extra.json --no-env
-    chmod 644 "$INSTALL_DIR/hearthold/config/"*.json
+    local ro="$INSTALL_DIR/secrets/.chat_ro_for_init"
+    cat "$INSTALL_DIR/secrets/paperless_chat_ro" > "$ro"
+    compose run --rm --no-deps -T --user 0:0 -v "$INSTALL_DIR/hearthold:/out" -v "$ro:/run/box/token:ro" -e HEARTHOLD_PAPERLESS_TOKEN_FILE=/run/box/token hearthold \
+      init --yes --paperless-url http://paperless:8000 --out /out --extra /out/extra.json --no-env || { rm -f "$ro"; die "could not write the configuration of Hearthold"; }
+    rm -f "$ro"
   fi
-  owned_by_hearthold -R "$INSTALL_DIR/hearthold"
+  root_only
   compose up -d --wait
   CLOSED=0
   # The certificate of the box's authority, offered on the home page (it is public).
