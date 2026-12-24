@@ -11,6 +11,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Box : la page d'accueil dit si tout va bien, ou ce qui ne va pas (contrôle toutes les 15 minutes).
 - Box : `sudo box pair --iphone` règle les agendas d'un iPhone ou d'un iPad par QR code (profil de configuration, proposé cinq minutes au plus, puis effacé).
 - Box : **accès depuis l'extérieur (Tailscale)**, seulement si demandé (`--apps …,tailscale`) : aucun port à ouvrir, mêmes adresses qu'à la maison. `sudo box remote` affiche le QR code de connexion, puis ce qu'il reste à faire.
+- Triage : `triage.schedule` lance le triage chaque jour à heure fixe depuis `hearthold serve --http`, éteint par défaut, avec un plafond de documents par passage. Toujours des propositions seulement (docs/triage.md).
 
 ### Sécurité
 - Box : chaque application n'atteint plus que ce dont elle a besoin. Les bases de données ne sont joignables que par leur application, et Vaultwarden seulement par la page web de la box. Avant, toutes les applications partageaient un même réseau.
@@ -20,6 +21,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ### Corrigé
 - Box : sur une machine lente, l'installation et les mises à jour n'attendent plus deux minutes de trop le démarrage de Wallos.
 - Box : l'installation refuse un dossier de données sur un partage réseau ou un disque Windows, et dit pourquoi ; avant, la base des photos ne démarrait pas, sans explication.
+- Triage : un seul passage à la fois, et un passage coupé compte dans les plafonds du jour.
 
 ## [0.9.0-alpha.1] - 2026-12-24
 
