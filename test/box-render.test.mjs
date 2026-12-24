@@ -148,6 +148,11 @@ test('run again without options: the settings of the box are kept; --local, --do
   run('--local');
   assert.match(read('caddy/Caddyfile'), /import local_only/);
   assert.match(read('.env'), /^BOX_DOMAIN=maison\.example\.org$/m);
+  run('--lang', 'fr', '--apps', 'radicale,actual');
+  assert.match(read('.env'), /^BOX_LANG=fr$/m);
+  assert.match(read('state.env'), /^CAL_USER=family$/m);
+  assert.match(read('radicale/users'), /^family:/m, 'the household account keeps its name in another language');
+  assert.doesNotMatch(read('radicale/users'), /^famille:/m);
   run('--domain', 'none', '--apps', 'none');
   assert.match(read('.env'), /^BOX_DOMAIN=$/m);
   assert.match(read('.env'), /^COMPOSE_PROFILES=paperless$/m);

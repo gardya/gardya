@@ -151,6 +151,7 @@ own_install_dir() {
 
 # Settings of the box already installed, for the options not given this time. .env holds them (and no secret).
 PREVIOUS_DATA=""
+CAL_USER=""
 remember() {
   local f="$INSTALL_DIR/.env" ip addrs
   if [ -f "$f" ]; then
@@ -171,6 +172,8 @@ remember() {
       addrs=$(ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $4}') || addrs=""
       if [ -z "$addrs" ] || printf '%s\n' "$addrs" | grep -qxF -- "$ip"; then BOX_IP=$ip; else say "$ip is no longer an address of this machine"; fi
     fi
+    # The household account keeps its name whatever the language: phones, Wallos and hearthold.json use it.
+    [ ! -f "$INSTALL_DIR/state.env" ] || CAL_USER=$(sed -n 's/^CAL_USER=//p' "$INSTALL_DIR/state.env" | head -1)
     say "box already installed: its settings are kept, except those given now"
   fi
   [ "$DOMAIN" != none ] || DOMAIN=""
@@ -276,7 +279,7 @@ settings() {
   if [ -n "$DOMAIN" ]; then URL_HOME="https://$DOMAIN"; else URL_HOME="https://$BOX_IP"; fi
   URL_PAPERLESS=$(app_url paperless); URL_HEARTHOLD="$(app_url hearthold)/mcp"
   URL_RADICALE=$(app_url radicale); URL_ACTUAL=$(app_url actual); URL_WALLOS=$(app_url wallos)
-  if [ "$BOX_LANG" = fr ]; then CAL_USER=famille; else CAL_USER=family; fi
+  if [ -z "$CAL_USER" ]; then if [ "$BOX_LANG" = fr ]; then CAL_USER=famille; else CAL_USER=family; fi; fi
   while read -r name image _; do
     case "$name" in ''|'#'*) continue ;; esac
     printf -v "IMG_$name" '%s' "$image"

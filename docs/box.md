@@ -46,7 +46,9 @@ Relancer `install.sh` ne casse rien : les secrets, les données et la configurat
 Les réglages aussi (dossier de données, domaine, langue, applications, `--public`) : redonnez seulement l'option à changer.
 `--local` annule `--public` et `--domain none` retire le domaine. Pour changer de dossier de données, déplacez-le d'abord :
 l'installation refuse de repartir sur un dossier vide.
-Une application ajoutée plus tard (`--apps`) est seulement ajoutée à la configuration existante.
+`--apps` remplace la liste : pour ajouter une application, redonnez aussi celles que vous gardez
+(`--apps radicale,actual,wallos`). Une application absente de la liste n'est plus accessible, mais ses données restent.
+Le compte du foyer (`famille` ou `family`) garde son nom si vous changez de langue.
 
 ## Adresses
 
