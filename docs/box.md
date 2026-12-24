@@ -47,7 +47,7 @@ Les réglages aussi (dossier de données, domaine, langue, applications, `--publ
 `--local` annule `--public` et `--domain none` retire le domaine. Pour changer de dossier de données, déplacez-le d'abord :
 l'installation refuse de repartir sur un dossier vide.
 `--apps` remplace la liste : pour ajouter une application, redonnez aussi celles que vous gardez
-(`--apps radicale,actual,wallos`). Une application absente de la liste n'est plus accessible, mais ses données restent.
+(`--apps radicale,actual,wallos`). Une application absente de la liste est arrêtée, mais ses données restent.
 Le compte du foyer (`famille` ou `family`) garde son nom si vous changez de langue.
 
 ## Adresses

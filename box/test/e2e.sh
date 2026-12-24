@@ -90,7 +90,7 @@ ok "budget: server password set by the box, Hearthold waits for a first budget"
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' "https://$IP:8447/")
 case "$code" in 200|302) ;; *) fail "Wallos answered $code" ;; esac
 # The household account exists before anyone can reach Wallos: a visitor is sent to the login page and cannot register.
-wallos_login() { curl -s "${CA[@]}" -o /dev/null -w '%{http_code} %{redirect_url}' -c /dev/null --data-urlencode "username=famille" --data-urlencode "password=$1" "https://$IP:8447/login.php"; }
+wallos_login() { curl -s "${CA[@]}" -o /dev/null -w '%{http_code} %{redirect_url}' -c /dev/null --data-urlencode "username=${2:-famille}" --data-urlencode "password=$1" "https://$IP:8447/login.php"; }
 to=$(curl -s "${CA[@]}" -o /dev/null -w '%{redirect_url}' "https://$IP:8447/registration.php")
 case "$to" in */login.php) ;; *) fail "Wallos lets a visitor register ($to)" ;; esac
 curl -s "${CA[@]}" -o /dev/null -d 'username=intrus&email=i@example.org&password=intrus-pw&confirm_password=intrus-pw&main_currency=EUR&language=fr' "https://$IP:8447/registration.php"
@@ -147,6 +147,36 @@ grep -c 'import local_only' "$DOM/caddy/Caddyfile" | grep -qx 6 || fail "a site 
 rm -rf "$DOM"
 ok "Caddyfile with a domain: valid, local network only"
 
+# Settings changed on a running box reach the running containers: --public opens, --local closes again.
+outside() { # HTTP code a client outside the local network gets from Paperless (000: cut off)
+  local id; id=$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=caddy)
+  docker network create --subnet 203.0.113.0/24 e2e-outside >/dev/null
+  docker network connect --ip 203.0.113.10 e2e-outside "$id"
+  docker run --rm --network e2e-outside --ip 203.0.113.20 curlimages/curl:8.11.1 -sk -o /dev/null -w '%{http_code}' \
+    --resolve "$IP:8443:203.0.113.10" "https://$IP:8443/api/" || true
+  docker network disconnect e2e-outside "$id" >/dev/null; docker network rm e2e-outside >/dev/null
+}
+"$HERE/install.sh" --yes --public "${IMG_FLAG[@]}" >/dev/null
+out=$(outside); case "$out" in ''|000) fail "--public on a running box: still closed ($out)" ;; esac
+# An application taken out stops, and is not served any more; its data stays.
+"$HERE/install.sh" --yes --local --apps radicale,actual "${IMG_FLAG[@]}" >/dev/null
+out=$(outside); [ "$out" = 000 ] || fail "--local on a running box: still open to all ($out)"
+[ -z "$(docker ps -aq --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=wallos)" ] || fail "Wallos still there after --apps without it"
+curl -s "${CA[@]}" -o /dev/null --max-time 10 "https://$IP:8447/" && fail "Wallos still served after --apps without it"
+[ -s "$DATA_DIR/wallos/db/wallos.db" ] || fail "data of Wallos deleted by --apps without it"
+"$HERE/install.sh" --yes --apps radicale,actual,wallos "${IMG_FLAG[@]}" >/dev/null
+case "$(wallos_login "$(cat "$BOX/secrets/wallos_password")")" in 302*) ;; *) fail "Wallos put back by --apps: the household account does not work" ;; esac
+ok "--public, --local and --apps apply to a running box"
+
+# An installation that fails half-way leaves the box closed and says so; running it again repairs it. (An image that is
+# not Hearthold makes the wiring fail.)
+said=$("$HERE/install.sh" --yes --hearthold-image "$(sed -n 's/^IMG_REDIS=//p' "$BOX/.env")" 2>&1 >/dev/null) && fail "installed with an image that is not Hearthold"
+echo "$said" | grep -q 'the box is closed' || fail "a failed installation does not say that the box is closed: $said"
+curl -s "${CA[@]}" -o /dev/null --max-time 10 "https://$IP/" && fail "the box is open after a failed installation"
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" >/dev/null
+curl -fsS "${CA[@]}" -o /dev/null "https://$IP/" || fail "home page after the repair"
+ok "a failed installation leaves the box closed, the next one repairs it"
+
 # Re-run: same secrets, configuration kept.
 sum() { cat "$BOX"/secrets/* "$BOX/hearthold/config/privacy.json" | sha256sum; }
 before=$(sum)
@@ -187,9 +217,19 @@ for l in "DATA_DIR=$NAS/hearthold-box" BOX_LANG=en COMPOSE_PROFILES=paperless,ac
 done
 "$HERE/install.sh" --yes "${IMG_FLAG[@]}" --data-dir /srv/elsewhere >/dev/null 2>&1 && fail "a box in use restarted on an empty folder"
 [ ! -e /srv/elsewhere ] || fail "a refused --data-dir was created"
+curl -fsS "${CA[@]}" -o /dev/null "https://$IP/" || fail "a refused installation stopped the box"
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status with a space in the data folder: $st"
 ok "settings are remembered by a re-run"
+# An application added later is served, and read by Hearthold.
+"$HERE/install.sh" --yes "${IMG_FLAG[@]}" --apps radicale,actual,wallos >/dev/null
+TOKEN=$(cat "$BOX/secrets/hearthold_token")
+code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -u "family:$(cat "$BOX/secrets/radicale_family_password")" -X PUT -H 'Content-Type: text/calendar' --data-binary "$EVENT" "https://$IP:8445/family/family/e2e.ics")
+[ "$code" = 201 ] || fail "calendars added later are not served ($code)"
+events=$(mcp upcoming_events '{"days":7}')
+echo "$events" | grep -q 'Rendez-vous e2e' || fail "Hearthold does not see calendars added later: $events"
+case "$(wallos_login "$(cat "$BOX/secrets/wallos_password")" family)" in 302*) ;; *) fail "Wallos added later: no household account" ;; esac
+ok "applications added later are served, with their account, and read by Hearthold"
 echo supprimer | box uninstall --purge >/dev/null
 if [ ! -f "$NAS/photos.txt" ] || [ -e "$NAS/hearthold-box" ]; then fail "purge of a subfolder box"; fi
 ok "a non-empty --data-dir gets a subfolder, left clean by purge"

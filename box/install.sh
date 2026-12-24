@@ -20,7 +20,8 @@ YES=0
 DRY=0
 INSTALL_DOCKER=ask
 HEARTHOLD_IMAGE=""
-APPS="paperless radicale actual wallos"   # Paperless is always there; --apps chooses among the others
+OPTIONAL_APPS="radicale actual wallos"
+APPS="paperless $OPTIONAL_APPS"   # Paperless is always there; --apps chooses among the others
 HEARTHOLD_UID=1000        # user « node » of the Hearthold image
 RADICALE_UID=2999         # user « radicale » of the Radicale image
 # Applications behind Caddy: name, port without a domain, sub-domain with one, upstream.
@@ -525,8 +526,23 @@ start() {
   chmod 755 "$DATA_DIR"
   owned_by_hearthold "$DATA_DIR/hearthold"
   compose pull -q --policy missing   # an image already there (a local test build) is not pulled again
+  close_box
   compose up -d --wait paperless
   say "paperless: up"
+}
+
+# On a box already running: « compose up » does not restart a container when only the content of its files changed, so
+# Caddy would go on with the old addresses and access rules (after --local, still open to all). What reads the rendered
+# files is stopped here and started again at the end of « wire »: if something fails in between, the box stays closed.
+CLOSED=0
+close_box() {
+  local a
+  CLOSED=1
+  compose stop caddy hearthold
+  if enabled radicale; then compose stop radicale; fi
+  for a in $OPTIONAL_APPS; do  # taken out by --apps: no container left running; the data stays
+    enabled "$a" || compose --profile "$a" rm --stop --force "$a"
+  done
 }
 
 wire() {
@@ -570,6 +586,7 @@ wire() {
   fi
   owned_by_hearthold -R "$INSTALL_DIR/hearthold"
   compose up -d --wait
+  CLOSED=0
   # The certificate of the box's authority, offered on the home page (it is public).
   if [ -z "$DOMAIN" ]; then
     local crt="$DATA_DIR/caddy/caddy/pki/authorities/local/root.crt"
@@ -582,7 +599,7 @@ wire() {
 # Calendars, budget and subscriptions: started, then prepared, secrets read from files.
 wire_others() {
   local apps=() a
-  for a in radicale actual wallos; do enabled "$a" && apps+=("$a"); done
+  for a in $OPTIONAL_APPS; do enabled "$a" && apps+=("$a"); done
   [ ${#apps[@]} = 0 ] && return 0
   compose up -d --wait "${apps[@]}"
   if enabled radicale; then
@@ -632,7 +649,13 @@ To remove the box and keep the data: box uninstall
 EOF
 }
 
+# Not « box up »: it would open applications whose account is perhaps not created yet.
+closed_notice() {
+  [ "$CLOSED" = 0 ] || printf '\nThe installation did not finish: the box is closed (nothing answers), its data is intact.\nFix the error above, then run install.sh again: it opens the box when everything is ready.\n' >&2
+}
+
 main() {
+  trap closed_notice EXIT
   own_install_dir
   remember
   if [ "$DRY" = 1 ]; then
