@@ -100,7 +100,11 @@ grep -q 'adguard/conf/AdGuardHome.yaml' "$T/ls" || fail "the settings of AdGuard
 grep -qE 'adguard/work/data/(querylog|stats|sessions)' "$T/ls" && fail "the backup holds who asked for which site"
 for _ in $(seq 1 10); do
   restic_test check --read-data >/dev/null 2>&1 & CHECK=$!
-  while kill -0 "$CHECK" 2>/dev/null; do cp "$REPO"/locks/* "$T/lock/" 2>/dev/null && break; done
+  # Not a lock still being written (« …-tmp-… »): restic ignores it. It may also vanish during the copy.
+  while kill -0 "$CHECK" 2>/dev/null; do
+    find "$REPO/locks" -type f ! -name '*-tmp-*' -exec cp -t "$T/lock" {} + 2>/dev/null || true
+    [ -z "$(ls -A "$T/lock")" ] || break
+  done
   wait "$CHECK" || true
   [ -z "$(ls -A "$T/lock")" ] || break
 done
