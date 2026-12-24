@@ -13,6 +13,7 @@ export function parseSchedule(raw) {
   for (const k of Object.keys(raw)) if (!KEYS.includes(k)) throw new Error(`triage.schedule.${k}: unknown setting (${KEYS.join(', ')})`);
   const s = { timezone: 'Europe/Paris', max_docs: 10, ...raw };
   if (typeof s.at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.at)) throw new Error('triage.schedule.at: a time such as "03:00"');
+  if (s.at > '23:55') throw new Error('triage.schedule.at: 23:55 at the latest (later, a slow minute would skip the day)');
   if (!(Number.isInteger(s.max_docs) && s.max_docs >= 1 && s.max_docs <= 1000)) throw new Error('triage.schedule.max_docs: integer in 1..1000');
   try { localTime(new Date(0), s.timezone); } catch { throw new Error('triage.schedule.timezone: unknown time zone'); }
   return s;

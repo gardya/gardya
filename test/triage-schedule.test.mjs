@@ -21,7 +21,7 @@ const state = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'triage', 'stat
 test('schedule: off by default, validated', () => {
   assert.equal(parseTriage({}).schedule, null);
   assert.deepEqual(parseSchedule({ at: '03:00' }), { at: '03:00', timezone: 'Europe/Paris', max_docs: 10 });
-  for (const bad of [{}, { at: '3:00' }, { at: '24:00' }, { at: 3 }, { at: '03:00', max_docs: 0 }, { at: '03:00', timezone: 'Mars/Base' }, { at: '03:00', write: true }, true, []]) {
+  for (const bad of [{}, { at: '3:00' }, { at: '24:00' }, { at: '23:56' }, { at: 3 }, { at: '03:00', max_docs: 0 }, { at: '03:00', timezone: 'Mars/Base' }, { at: '03:00', write: true }, true, []]) {
     assert.throws(() => parseTriage({ schedule: bad }), /triage\.schedule/, JSON.stringify(bad));
   }
 });

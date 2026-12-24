@@ -112,7 +112,7 @@ Le journal d'audit ne reçoit que des identifiants : quels documents ont été e
 | `write` | `false` | `true` pour permettre `--apply` / `--undo` (avec le jeton d'écriture) |
 | `untyped` | `"deny"` | `"send"` pour envoyer les documents sans type |
 | `fields` | titre, type, correspondant, échéance | champs à proposer |
-| `schedule` | `null` | passage quotidien : `at` (« 03:00 »), `timezone` (`Europe/Paris`), `max_docs` (10) |
+| `schedule` | `null` | passage quotidien : `at` (« 03:00 », 23:55 au plus tard), `timezone` (`Europe/Paris`), `max_docs` (10) |
 | `max_docs_per_day`, `max_tokens_per_day` | 20, 200 000 | |
 | `max_chars` | 3 000 | taille de l'extrait envoyé |
 | `since_days` | 7 | premier passage : documents des N derniers jours |
