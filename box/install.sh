@@ -779,6 +779,7 @@ main() {
   start
   wire
   if [ -s "$INSTALL_DIR/backup.env" ]; then BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/backup.sh" timer; fi
+  if [ -s "$INSTALL_DIR/secrets/alert_url" ]; then BOX_DIR="$INSTALL_DIR" bash "$INSTALL_DIR/lib/alerts.sh" timer; fi
   summary
 }
 

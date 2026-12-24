@@ -144,6 +144,43 @@ codes=$(box pair </dev/null) || fail "box pair"
 echo "$codes" | grep -qF -- "$CALPW" && fail "box pair prints the calendar password in clear"
 ok "box pair: QR codes for the home page and the calendars"
 
+# Alerts: told once, when it lasts, then once more when all is well.
+MSG=$(mktemp); python3 - "$MSG" <<'EOF' &
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers['Content-Length'])).decode()
+        with open(sys.argv[1], 'a') as f: f.write(self.path + ' ' + body.replace('\n', ' / ') + '\n')
+        self.send_response(200); self.end_headers()
+    def log_message(self, *a): pass
+http.server.HTTPServer(('127.0.0.1', 18999), H).serve_forever()
+EOF
+LISTENER=$!; sleep 1
+messages() { grep -c . "$MSG" || true; }
+box check >"$OUT" 2>&1 || fail "box check sees a problem on a sound box"
+box alerts on --to http://example.org/topic >"$OUT" 2>&1 && fail "an address in clear on the Internet is accepted"
+box alerts on --to http://127.0.0.1:18998/topic >"$OUT" 2>&1 && fail "an address that does not answer is accepted"
+[ ! -e "$BOX/secrets/alert_url" ] || fail "an address that does not answer is kept"
+box alerts on --to http://127.0.0.1:18999/topic >"$OUT" 2>&1 || fail "box alerts on"
+[ "$(messages)" = 1 ] || fail "no test message"
+systemctl is-active -q hearthold-box-alerts.timer || fail "the timer of the alerts does not run"
+[ "$(stat -c %a "$BOX/secrets/alert_url")" = 600 ] || fail "the address of the alerts can be read by others"
+docker stop "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=wallos)" >/dev/null
+box check >"$OUT" 2>&1 && fail "box check does not see a stopped application"
+grep -q 'wallos does not work' "$OUT" || fail "box check: unexpected message"
+box alerts watch; [ "$(messages)" = 1 ] || fail "told at once, before it lasts"
+box alerts watch; box alerts watch
+[ "$(messages)" = 2 ] || fail "a problem that lasts: $(messages) messages instead of 2"
+grep -q 'wallos does not work' "$MSG" || fail "the message does not name the application"
+box up >"$OUT" 2>&1 || fail "box up"
+box alerts watch; box alerts watch
+[ "$(messages)" = 3 ] || fail "all is well again: $(messages) messages instead of 3"
+tail -n 1 "$MSG" | grep -q 'All is well again' || fail "all is well again: not told"
+box alerts off >/dev/null
+[ ! -e /etc/systemd/system/hearthold-box-alerts.timer ] || fail "alerts off: the timer is still there"
+kill "$LISTENER"
+ok "alerts: told once when it lasts, then when all is well"
+
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
 echo "$st" | grep -q 'no longer an address' && fail "box status: false alarm on the address: $st"
