@@ -61,7 +61,7 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8443"/);
   assert.match(home, /hearthold-box-root\.crt/);
   assert.match(home, /Android.*iPhone.*Windows.*macOS/s);
-  assert.match(home, /No automatic backup yet: copy/);
+  assert.match(home, /sudo box backup setup/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

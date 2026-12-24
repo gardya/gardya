@@ -102,6 +102,9 @@ sudo box invite lea@example.org  # laisser une personne ouvrir son compte dans V
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
 sudo box update               # installer la dernière version (--check : seulement regarder s'il y en a une)
+sudo box backup setup         # choisir où vont les sauvegardes, et les lancer chaque nuit
+sudo box backup               # sauvegarder maintenant (list : sauvegardes disponibles)
+sudo box restore              # remettre une sauvegarde en place
 sudo box uninstall            # tout retirer en gardant les données et les secrets
 sudo box uninstall --purge    # supprimer aussi les papiers, réglages et secrets de la box (confirmation tapée)
 ```
@@ -132,6 +135,36 @@ convertie par une nouvelle version ne peut pas toujours être relue par l'ancien
 - Une nouvelle version majeure de PostgreSQL est refusée tant que la box ne sait pas la convertir.
 - Votre box date d'avant cette commande (0.8 ou plus ancienne) ? Une dernière fois : `git pull` dans le dossier `hearthold`, puis
   `sudo box/install.sh`.
+
+## Sauvegarder et restaurer
+
+`sudo box backup setup --to /mnt/disque-usb/hearthold` choisit un dossier sur **un autre disque** : disque USB ou NAS déjà monté.
+Pour un stockage distant, donnez son adresse au format de [restic](https://restic.readthedocs.io/) et ses clés dans un fichier :
+`sudo box backup setup --repo s3:https://… --env-file cles.env`.
+
+**Notez le mot de passe affiché ailleurs que sur la box** (papier, téléphone). Les sauvegardes sont chiffrées : sans lui,
+personne ne peut les relire, vous non plus.
+
+- La box se sauvegarde ensuite chaque nuit vers 3 h 30, sans s'arrêter. `box status` donne la date de la dernière sauvegarde réussie
+  et prévient au-delà de deux jours.
+- Sont sauvegardés : papiers, photos, agendas, budget, abonnements, coffres de mots de passe (Vaultwarden), réglages, mots de passe et certificat de la box.
+- Sont gardées : 7 sauvegardes quotidiennes, 4 hebdomadaires, 12 mensuelles. Une vérification a lieu chaque semaine.
+- Un dossier de sauvegarde ne sert qu'à une seule box.
+- Disque débranché ? La sauvegarde échoue et n'écrit rien à la place.
+
+`sudo box restore` revient à la dernière sauvegarde (`--snapshot` pour une autre, voir `sudo box backup list`). Ce que la box contenait
+est mis de côté dans un dossier `.replaced-…` du dossier de données, pas effacé. Il faut la place de garder les deux, et
+aucun disque monté à l'intérieur du dossier de données.
+
+**Machine perdue ?** Installez la box sur une nouvelle machine, avec les mêmes applications et une version au moins aussi récente, puis :
+
+```sh
+sudo box backup setup --to /mnt/disque-usb/hearthold    # le mot de passe noté est demandé
+sudo box restore
+```
+
+Pour un stockage distant, écrivez ce mot de passe dans un fichier et ajoutez `--password-file FICHIER`.
+Les mots de passe et le certificat sont ceux d'avant. Si l'adresse a changé, corrigez-la sur vos appareils.
 
 ## Si l'adresse de la machine a changé
 
@@ -168,18 +201,9 @@ signale et propose deux solutions :
   tournent ensuite chez vous. Si elle ne finit jamais, un filtre DNS (Pi-hole, AdGuard Home…) bloque sans doute
   `us.aws.cdn.hf.co` ou `xethub.hf.co` : autorisez-les.
 
-## Ce qu'il faut sauvegarder
-
-Tout est dans le dossier de données. À garder absolument : `paperless`, `radicale`, `actual`, `wallos`, `hearthold`, et pour les
-photos `immich/library/{upload,library,profile}` (les originaux) avec `immich/db` (sans elle, les originaux restent mais
-albums, personnes et dates corrigées sont perdus). Copier une base pendant qu'elle tourne ne donne pas une copie sûre :
-arrêtez la box, ou prenez l'export quotidien d'Immich dans `immich/library/backups`. Se recréent tout seuls :
-`immich/models`, `immich/cache`, et, en relançant les tâches dans Immich, `immich/library/{thumbs,encoded-video}`.
-
 ## Ce qui manque encore
 
-- **Pas de sauvegarde automatique** (prévue dans la prochaine version) : copiez `/srv/hearthold-box` et
-  `/opt/hearthold-box/secrets` ailleurs.
+- Une sauvegarde qui échoue ne prévient pas encore toute seule : regardez `box status` de temps en temps.
 - Les mises à jour ne se lancent pas toutes seules : `sudo box update`, quand vous le voulez.
 - Pas d'accès depuis l'extérieur ni de connexion unique pour l'instant.
 - Sur iPhone, le compte des agendas se saisit encore à la main (le QR code des agendas est pour DAVx5, sur Android).

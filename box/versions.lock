@@ -15,4 +15,5 @@ IMMICHML   ghcr.io/immich-app/immich-machine-learning:v4.0.1@sha256:0d8d2f2fcb6d
 IMMICHDB   ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3              # https://github.com/immich-app/base-images (the one of its compose file)
 VALKEY     docker.io/valkey/valkey:9@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7                                    # https://hub.docker.com/r/valkey/valkey (the one of the Immich compose file)
 HEARTHOLD     ghcr.io/hearthold-app/hearthold:0.8.0-alpha.1@sha256:617ce671fbd18a42e71a86692bde3196f797d13bccf5e374cda00d35a3e274ff  # this repository
+RESTIC     docker.io/restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a                       # https://github.com/restic/restic (official image; « box backup », never stays running)
 COSIGN     ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d               # https://github.com/sigstore/cosign (checks the archives of « box update »; never stays running)
