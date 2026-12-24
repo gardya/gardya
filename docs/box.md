@@ -82,6 +82,7 @@ box secrets show hearthold    # jeton à donner à l'assistant IA
 box secrets show agenda       # compte et mot de passe des agendas (DAVx5 sur Android, Réglages → Calendrier → Comptes sur iPhone)
 box secrets show budget       # mot de passe du serveur Actual
 box secrets show subscriptions  # compte et mot de passe de Wallos
+box pair                      # QR codes pour régler un téléphone
 box logs paperless            # journaux
 box down / box up             # arrêter, redémarrer (les données restent)
 sudo box uninstall            # tout retirer en gardant les données et les secrets
@@ -104,7 +105,10 @@ signale et propose deux solutions :
 
 ## Premiers pas
 
-- **Agendas** : sur Android, DAVx5 → « Connexion avec une URL et un nom d'utilisateur » ; sur iPhone, Réglages →
+- **Téléphones** : `box pair` affiche deux QR codes à scanner avec l'appareil photo, téléphone sur le Wi-Fi de la maison. Le
+  premier ouvre la page d'accueil (certificat à installer, liens vers tout). Le second, pour Android, ouvre DAVx5 avec
+  l'adresse, le compte et le mot de passe des agendas déjà remplis : il contient ce mot de passe, ne le montrez qu'au foyer.
+- **Agendas** : sans QR code, sur Android, DAVx5 → « Connexion avec une URL et un nom d'utilisateur » ; sur iPhone, Réglages →
   Calendrier → Comptes → Autre → Compte CalDAV. Adresse, compte et mot de passe : `box secrets show agenda`. Hearthold
   lit tous les agendas du foyer et n'y écrit jamais.
 - **Budget** : ouvrez Actual, entrez le mot de passe du serveur, créez un budget (ou importez-en un). Hearthold le trouve
@@ -119,7 +123,7 @@ signale et propose deux solutions :
   `/opt/hearthold-box/secrets` ailleurs.
 - Pas de mise à jour automatique : les versions des images sont figées dans `box/versions.lock`.
 - Pas d'accès depuis l'extérieur ni de connexion unique pour l'instant.
-- Pas encore d'appairage du téléphone par QR code : les adresses et mots de passe se recopient à la main.
+- Sur iPhone, le compte des agendas se saisit encore à la main (le QR code des agendas est pour DAVx5, sur Android).
 
 ## Ce que contient la box
 

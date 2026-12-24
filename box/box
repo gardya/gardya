@@ -13,6 +13,7 @@ box status                     health, address and version of each application
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
 box secrets show APP           show a password or token (paperless, hearthold, agenda, budget, subscriptions), on this terminal only
+box pair                       QR codes to set up a phone: home page, then calendars (DAVx5), on this terminal only
 box uninstall [--purge]        remove the box; keeps the data and secrets unless --purge
 EOF
 }
@@ -73,6 +74,22 @@ secrets_show() {
   esac
 }
 
+# The text goes through standard input: a password never appears in the list of processes.
+qr() { compose run --rm --no-deps -T hearthold box-qr; }
+
+pair() {
+  check_address   # the codes would point to the old address
+  printf '1. Home page of the box: %s\n   Scan it with the camera of the phone, on the home Wi-Fi.%s\n\n' "$URL_HOME" \
+    "$([ -f "$BOX_DIR/home/hearthold-box-root.crt" ] && echo " Install the certificate offered there first.")"
+  printf '%s' "$URL_HOME" | qr
+  [ -n "${URL_RADICALE:-}" ] && [[ " $APPS " == *" radicale "* ]] || return 0
+  local pw; pw=$(cat "$BOX_DIR/secrets/radicale_family_password")
+  if [ -t 0 ]; then read -r -p $'\nEnter for the calendars (the next code holds their password: show it to the household only) ' _ || return 0; fi
+  printf '\n2. Calendars, on Android: install DAVx5, then scan this code with the camera: address, user and password are filled in.\n'
+  printf '   On iPhone, type them in Settings → Calendar → Accounts: box secrets show agenda\n\n'
+  printf 'davx5://%s:%s@%s/%s/' "$CAL_USER" "$pw" "${URL_RADICALE#https://}" "$CAL_USER" | qr
+}
+
 uninstall() {
   [ "$(id -u)" = 0 ] || { echo "run it as root: sudo box uninstall" >&2; exit 1; }
   local purge=0; [ "${1:-}" = --purge ] && purge=1
@@ -106,6 +123,7 @@ case "${1:-}" in
   down) compose down ;;
   logs) shift; compose logs --tail 100 "$@" ;;
   secrets) [ "${2:-}" = show ] || { usage; exit 2; }; secrets_show "${3:-}" ;;
+  pair) pair ;;
   uninstall) shift; uninstall "$@" ;;
   ''|-h|--help|help) usage ;;
   *) usage >&2; exit 2 ;;

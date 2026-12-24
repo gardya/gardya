@@ -6,6 +6,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ### Ajouté
 - Box : `box status` et `box up` signalent une adresse de machine qui a changé depuis l'installation, avec la commande complète pour réparer ; bail fixe ajouté aux prérequis (docs/box.md).
+- Box : `box pair` affiche dans le terminal des QR codes pour régler un téléphone : page d'accueil (certificat, liens), puis agendas dans DAVx5 avec adresse, compte et mot de passe déjà remplis (Android). Générateur de QR codes sans dépendance (`src/qr.mjs`).
 
 ### Modifié
 - Box : image Hearthold 0.7.0-alpha.1 figée dans `box/versions.lock` (agendas, budget et abonnements fonctionnent avec l'image publiée).
