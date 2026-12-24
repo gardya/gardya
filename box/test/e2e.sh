@@ -7,6 +7,7 @@ IMAGE=${1:?Hearthold image to test, e.g. hearthold:ci, or release}
 IMG_FLAG=(); [ "$IMAGE" = release ] || IMG_FLAG=(--hearthold-image "$IMAGE")
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 BOX=/opt/hearthold-box
+OUT=$(mktemp)
 fail() { echo "FAIL: $*" >&2; docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" logs --tail 60 >&2 || true; exit 1; }
 ok() { echo "ok - $*"; }
 
@@ -294,7 +295,6 @@ if [ -e "$DATA_DIR/paperless" ] || [ -e "$DATA_DIR/.hearthold-box" ]; then fail 
 ok "purge deletes the box's folders only"
 
 # A data folder that already holds other files: the box uses a subfolder, and its purge leaves the rest.
-OUT=$(mktemp)
 NAS="/srv/family nas"   # a space in the name, on purpose
 mkdir -p "$NAS" && echo family > "$NAS/photos.txt"
 "$HERE/install.sh" --yes --lang en --apps actual "${IMG_FLAG[@]}" --data-dir "$NAS" >/dev/null
