@@ -10,6 +10,7 @@ import path from 'node:path';
 import { zipRead } from '../zip.mjs';
 import { clean } from '../privacy.mjs';
 import { today } from '../dates.mjs';
+import { readPayments } from '../price-watch.mjs';
 
 const CACHE_MS = 60e3;
 const HISTORY_MONTHS = 25; // aggregates kept: this month and the 24 before
@@ -45,7 +46,12 @@ export class Actual {
     return pick[0];
   }
 
-  async snapshot() {
+  async snapshot() { return (await this.load()).totals; }
+
+  /** Each payment with its payee: for the subscription checks only, never handed to a model as it is. */
+  async payments() { return { payments: (await this.load()).payments, currency: this.currency }; }
+
+  async load() {
     const stat = (f) => { try { const s = fs.statSync(path.join(this.dir, f)); return `${s.size}:${s.mtimeMs}`; } catch { return '-'; } };
     const key = fs.readdirSync(this.dir).filter((f) => /^(file|group)-/.test(f)).sort().map((f) => f + stat(f)).join('|');
     if (this.cache.key === key && Date.now() - this.cache.at < CACHE_MS) return this.cache.value;
@@ -67,8 +73,8 @@ export class Actual {
       const db = new DatabaseSync(dbFile);
       try {
         const applied = b.meta.groupId ? this.applyMessages(DatabaseSync, db, tmp, b.meta) : { count: 0, last: null };
-        return { budget: clean(b.meta.budgetName || b.id, 80), currency: this.currency, link: this.link,
-          updated: (applied.last || b.meta.lastSyncedTimestamp || '').slice(0, 19) || null, ...aggregate(db) };
+        return { payments: readPayments(db), totals: { budget: clean(b.meta.budgetName || b.id, 80), currency: this.currency, link: this.link,
+          updated: (applied.last || b.meta.lastSyncedTimestamp || '').slice(0, 19) || null, ...aggregate(db) } };
       } finally { db.close(); }
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   }

@@ -7,12 +7,14 @@ import crypto from 'node:crypto';
 import { clean } from './privacy.mjs';
 import { addDays, isDate, today as todayUtc } from './dates.mjs';
 import { estimateTokens, LlmRefused } from './llm.mjs';
+import { parseSchedule } from './triage-schedule.mjs';
 
 export const TRIAGE_DEFAULTS = {
   enabled: false,
   write: false, // hearthold triage --apply/--undo: also needs HEARTHOLD_PAPERLESS_WRITE_TOKEN
   untyped: 'deny', // documents without a type are not sent unless set to 'send' (a local model is recommended)
   fields: ['title', 'type', 'correspondent', 'deadline'],
+  schedule: null, // { at: "03:00", timezone, max_docs }: run by « serve --http » once a day, proposals only
   max_docs_per_day: 20,
   max_tokens_per_day: 200000,
   max_chars: 3000,
@@ -47,6 +49,7 @@ export function parseTriage(raw = {}) {
   if (!Array.isArray(t.fields) || !t.fields.length || t.fields.some((f) => !FIELDS.includes(f))) throw new Error(`triage.fields: a list among ${FIELDS.join(', ')}`);
   const int = (k, lo, hi) => { if (!(Number.isInteger(t[k]) && t[k] >= lo && t[k] <= hi)) throw new Error(`triage.${k}: integer in ${lo}..${hi}`); };
   int('max_docs_per_day', 1, 10000); int('max_tokens_per_day', 1000, 100000000); int('max_chars', 200, 100000); int('since_days', 0, 3650); int('keep_runs_days', 1, 3650);
+  t.schedule = parseSchedule(t.schedule);
   const patterns = (k) => {
     if (!Array.isArray(t[k]) || t[k].some((s) => typeof s !== 'string' || s.length > 300)) throw new Error(`triage.${k}: list of patterns (300 characters max)`);
     try { return t[k].map((s) => new RegExp(s, 'i')); } catch (e) { throw new Error(`triage.${k}: ${e.message}`); }
@@ -168,12 +171,31 @@ function purge(dir, days, now) {
   return n;
 }
 
+const LOCK_STALE = 30 * 60000; // more than the longest model call (llm.timeout_s: 600 s, tried twice)
+/** One run at a time: two at once would each count the daily caps on their own. */
+function lock(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, 'lock');
+  try { if (Date.now() - fs.statSync(file).mtimeMs > LOCK_STALE) fs.unlinkSync(file); } catch { /* no lock */ }
+  try { fs.writeFileSync(file, '', { flag: 'wx', mode: 0o600 }); } catch (e) {
+    throw e.code === 'EEXIST' ? new Error('another triage is running (if it was cut, try again in 30 minutes)') : e;
+  }
+  return { touch: () => { const d = new Date(); try { fs.utimesSync(file, d, d); } catch { /* removed by hand */ } }, free: () => fs.rmSync(file, { force: true }) };
+}
+
 /**
  * One triage run. documents: a source with triageCandidates, triageText and triageLists. Nothing is written to
  * Paperless; the proposals go to <state_dir>/triage/<run>.json (mode 600) unless stateDir is null (demo).
+ * maxDocs: most documents sent to the model by this run, on top of the daily caps.
  */
-export async function runTriage({ documents, policy, triage: t, llm, stateDir = null, audit = null, since = null, now = new Date() }) {
-  if (!documents?.triageCandidates) throw new Error('triage needs Paperless (paperless.url)');
+export async function runTriage(opts) {
+  if (!opts.documents?.triageCandidates) throw new Error('triage needs Paperless (paperless.url)');
+  if (!opts.stateDir) return triageOnce(opts, null);
+  const held = lock(path.join(opts.stateDir, 'triage'));
+  try { return await triageOnce(opts, held); } finally { held.free(); }
+}
+
+async function triageOnce({ documents, policy, triage: t, llm, stateDir = null, audit = null, since = null, now = new Date(), maxDocs = Infinity, client = 'triage' }, held) {
   const today = now.toISOString().slice(0, 10);
   const dir = stateDir ? path.join(stateDir, 'triage') : null;
   const state = loadState(dir, today);
@@ -188,6 +210,7 @@ export async function runTriage({ documents, policy, triage: t, llm, stateDir = 
   const label = (doc, c) => (c.show || c.dateOnly ? doc.title : null);
   for (; i < cands.length; i++) {
     const doc = cands[i];
+    held?.touch();
     const asked = wanted(doc, t, lists);
     const done = () => { cursor = doc.added; };
     if (!asked.length) { done(); continue; }
@@ -198,7 +221,8 @@ export async function runTriage({ documents, policy, triage: t, llm, stateDir = 
       r.not_sent.push({ id: doc.id, title: label(doc, c), reason: c.reason }); withheld.push(doc.id); done(); continue;
     }
     // 2. Secrets and never_send, on the title and the whole text, before anything is sent.
-    const full = await documents.triageText(doc.id);
+    let full;
+    try { full = await documents.triageText(doc.id); } catch (e) { r.stopped = `stopped: ${e.message}`; break; } // what is done is kept
     const scan = `${doc.title || ''}\n${String(full).slice(0, 200000)}`;
     const block = policy.blockers.some((re) => re.test(scan)) ? 'looks like secrets (block_patterns)' : policy.isSensitive(scan) ? 'sensitive content (privacy.documents.sensitive_patterns)'
       : t.neverSend.some((re) => re.test(scan)) ? 'matches triage.never_send' : null;
@@ -211,6 +235,7 @@ export async function runTriage({ documents, policy, triage: t, llm, stateDir = 
     const messages = [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify(user) }];
     const est = estimateTokens(messages.map((m) => m.content).join('\n')) + MAX_OUT;
     // 4. Daily caps, checked before the call. The document is left for the next run.
+    if (r.calls >= maxDocs) { r.stopped = `limit of this run reached (${maxDocs} documents, triage.schedule.max_docs)`; break; }
     if (state.docs + 1 > t.max_docs_per_day) { r.stopped = `daily limit reached (${t.max_docs_per_day} documents, triage.max_docs_per_day)`; break; }
     if (state.tokens + est > t.max_tokens_per_day) { r.stopped = `daily limit reached (${t.max_tokens_per_day} tokens, triage.max_tokens_per_day)`; break; }
     let res;
@@ -222,6 +247,7 @@ export async function runTriage({ documents, policy, triage: t, llm, stateDir = 
     r.calls++; state.docs++; sent.push(doc.id);
     r.tokens.estimated += est;
     if (res.usage) { r.tokens.input += res.usage.input; r.tokens.output += res.usage.output; state.tokens += res.usage.input + res.usage.output; } else { r.tokens.unreported += est; state.tokens += est; }
+    if (dir) save(dir, 'state.json', { cursor: state.cursor, day: state.day, docs: state.docs, tokens: state.tokens }); // a run cut here still counts; its documents are taken again
     const v = validate(res.json, asked, lists, policy, today);
     const base = { id: doc.id, title: doc.title, link: doc.link, modified: doc.modified ?? null };
     if (v.rejected.length) r.invalid.push({ id: doc.id, rejected: v.rejected });
@@ -238,7 +264,7 @@ export async function runTriage({ documents, policy, triage: t, llm, stateDir = 
     if (r.proposals.length || r.invalid.length) r.file = save(dir, r.run + '.json', { run: r.run, created: r.created, proposals: r.proposals, invalid: r.invalid });
   }
   // Audit: identifiers only (sent = shown to the model). Titles and values stay in the run file.
-  audit?.record({ tool: 'triage', args: { run: r.run }, shown: sent, withheld, client: 'triage', ...(r.stopped ? { error: r.stopped } : {}) });
+  audit?.record({ tool: 'triage', args: { run: r.run }, shown: sent, withheld, client, ...(r.stopped ? { error: r.stopped } : {}) });
   return r;
 }
 

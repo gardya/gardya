@@ -2,22 +2,27 @@
 // Command line: hearthold serve [--stdio|--http] [--config file] [--demo] · hearthold audit [n] · hearthold check · hearthold token
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { createInterface } from 'node:readline/promises';
 import { loadConfig, secret } from './config.mjs';
 import { buildApp } from './app.mjs';
 import { createHttpServer } from './http.mjs';
-import { envSuffix, ambiguities } from './members.mjs';
+import { envSuffix, ambiguities, visibleTo } from './members.mjs';
 import { memberReport, exitPlan, formatReport, formatPlan } from './exit.mjs';
 import { serveStdio } from './stdio.mjs';
 import { runTriage, formatTriage, FakeLlm } from './triage.mjs';
 import { Llm } from './llm.mjs';
 import { runNotify } from './notify.mjs';
+import { createScheduler } from './triage-schedule.mjs';
+import { runRecap } from './recap.mjs';
+import { planDossier, writeDossier, formatDossier, privatePapers, addPrivate } from './dossier.mjs';
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { runInit } from './init.mjs';
 import { boxWire } from './box-wire.mjs';
 import { qrTerminal } from './qr.mjs';
-import { isDate } from './dates.mjs';
+import { isDate, today } from './dates.mjs';
 import { NAME, VERSION, ENV_PREFIX, HOMEPAGE } from './meta.mjs';
 
 const HELP = `${NAME} ${VERSION} — household data for your AI assistant, with privacy rules enforced in code.
@@ -32,7 +37,8 @@ Usage:
   ${NAME} member remove ID [--json] --config FILE  exit plan for a member who leaves: writes nothing anywhere
   ${NAME} triage [--since DATE] [--json] --config FILE  AI triage of new Paperless documents: proposals only, nothing written
   ${NAME} triage --apply RUN | --undo RUN --config FILE  write the proposals of a run (empty fields only), or put back the originals
-  ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once); --demo shows the message
+  ${NAME} notify [--dry-run] [--json] --config FILE  send the deadlines that reach their reminder date (each once), and last month's recap if notify.monthly_recap is on; --demo shows the messages
+  ${NAME} dossier [NAME] [--for PERSON | --member ID] [--year YEAR] [--out FILE] [--dry-run] [--with-private [--yes]] --config FILE  the papers of a rental, loan… file in one ZIP, and what is missing
   ${NAME} token                                    print a new random access token
 
 Secrets (environment, or NAME_FILE pointing to a file):
@@ -53,7 +59,7 @@ process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); thr
 
 async function main(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' },
+    stdio: { type: 'boolean' }, http: { type: 'boolean' }, demo: { type: 'boolean' }, config: { type: 'string', short: 'c' }, member: { type: 'string' }, json: { type: 'boolean' }, since: { type: 'string' }, apply: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean', short: 'y' }, force: { type: 'boolean' }, 'paperless-url': { type: 'string' }, 'accept-write-token': { type: 'boolean' }, extra: { type: 'string' }, 'no-env': { type: 'boolean' }, undo: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'with-private': { type: 'boolean' }, for: { type: 'string' }, year: { type: 'string' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
   const cmd = positionals[0];
   if (values.version) return console.log(VERSION);
@@ -94,6 +100,7 @@ async function main(argv) {
     for (const t of cfg.policy.rules.documents.trusted_types.filter((x) => !cfg.policy.allowed.has(x))) console.log(`WARNING: trusted type "${t}" is not in allowed_types: it stays withheld`);
     console.log(cfg.notify.enabled ? `notify: on, ${cfg.notify.format}, titles ${cfg.notify.titles ? 'sent' : 'hidden'}, URL set` : 'notify: off');
     console.log(cfg.triage.enabled ? `triage: on, model "${cfg.llm?.model ?? 'demo'}", documents without a type ${cfg.triage.untyped === 'send' ? 'SENT' : 'not sent'}, ${cfg.triage.max_docs_per_day} documents / ${cfg.triage.max_tokens_per_day} tokens a day` : 'triage: off');
+    if (cfg.triage.enabled && cfg.triage.schedule) console.log(`triage schedule: every day at ${cfg.triage.schedule.at} (${cfg.triage.schedule.timezone}), ${cfg.triage.schedule.max_docs} documents at most, proposals only (serve --http)`);
     if (sources.finances) { // open the budget now, so that a wrong folder or budget name shows up before serving
       let s = null;
       try { s = await sources.finances.snapshot(); } catch (e) {
@@ -137,14 +144,45 @@ async function main(argv) {
     if (r.refused) process.exit(3);
     return;
   }
+  if (cmd === 'dossier') {
+    const id = positionals[1];
+    if (!id) { for (const d of cfg.dossiers.values()) console.log(`${d.id}: ${d.title} (${d.papers.map((p) => p.name).join(', ')})`); return; }
+    const dossier = cfg.dossiers.get(id);
+    if (!dossier) throw new Error(`unknown dossier "${id}": ${[...cfg.dossiers.keys()].join(', ')}`);
+    if (values.member && !cfg.household.members.some((m) => m.id === values.member)) throw new Error(`unknown member: ${values.member}`);
+    const { audit, sources: { documents } } = buildApp(cfg, { log });
+    let plan = await planDossier({ documents, policy: cfg.policy, dossier, person: values.for ?? null, year: values.year ?? null, ...(values.member ? { sees: (d) => visibleTo(cfg.household, values.member, 'document', d) } : {}) });
+    const listOnly = demo || values['dry-run'], extra = values['with-private'] ? privatePapers(plan) : [];
+    if (extra.length) {
+      log('--with-private adds these papers, kept out by the privacy rules:');
+      for (const x of extra) log(`  ${x.paper.name}: ${x.doc.created || 'no date'}  ${x.doc.title} (${x.reason})`);
+      if (!listOnly && !values.yes) {
+        if (!process.stdin.isTTY) throw new Error('--with-private asks for a confirmation: run it in a terminal, or add --yes');
+        const rl = createInterface({ input: process.stdin, output: process.stderr });
+        const answer = await rl.question('Put them in the file? [y/N] ').finally(() => rl.close());
+        if (!/^(y|yes|o|oui)$/i.test(answer.trim())) throw new Error('stopped: no file written');
+      }
+      plan = addPrivate(plan);
+    }
+    const result = listOnly ? null : await writeDossier({ documents, plan, file: path.resolve(values.out || `dossier-${id}-${today()}.zip`), audit });
+    const lines = plan.lines.map(({ paper, found, withheld, ...l }) => ({ paper: paper.name, asked: paper.count, found: found.map((d) => ({ id: d.id, title: d.title, created: d.created, link: d.link, private: !!d.private, ...d.item })),
+      withheld: withheld.map(({ doc, ...w }) => w), ...l }));
+    console.log(values.json ? JSON.stringify({ ...plan, lines, file: result?.file ?? null }, null, 2) : formatDossier(plan, result));
+    return;
+  }
   if (cmd === 'notify') {
     if (!cfg.notify.enabled && !demo) throw new Error('notify is disabled: set notify.enabled to true (see docs/notifications.md)');
     const dryRun = demo || !!values['dry-run'];
-    const { audit, sources: { documents, subscriptions } } = buildApp(cfg, { log });
-    const r = await runNotify({ documents, subscriptions, policy: cfg.policy, notify: cfg.notify, url: cfg.notify.url, stateFile: demo ? null : cfg.notify.state_file, dryRun, audit });
-    if (values.json) console.log(JSON.stringify(r, null, 2));
-    else if (!r.text) console.log('nothing to announce today');
+    const { audit, sources: { documents, subscriptions, finances } } = buildApp(cfg, { log });
+    const opts = { documents, subscriptions, policy: cfg.policy, notify: cfg.notify, url: cfg.notify.url, stateFile: demo ? null : cfg.notify.state_file, dryRun, audit };
+    const r = await runNotify(opts);
+    // The deadlines first: a budget that cannot be read must not keep them from being sent.
+    const recap = cfg.notify.monthly_recap || demo ? await runRecap({ ...opts, finances }).catch((e) => { process.exitCode = 1; log(`recap: ${e.message}`); return { sent: 0, text: null, error: e.message }; }) : null;
+    if (values.json) { console.log(JSON.stringify(recap ? { ...r, recap } : r, null, 2)); return; }
+    if (!r.text) console.log('nothing to announce today');
     else console.log(`${r.text}\n\n${dryRun ? '(dry run: nothing sent, nothing remembered)' : `sent: ${r.sent}${r.pending ? `, ${r.pending} left for the next run` : ''}`}`);
+    if (recap?.text) console.log(`\n--- monthly recap\n${recap.text}\n\n${dryRun ? '(dry run: nothing sent, nothing remembered)' : 'sent'}`);
+    else if (recap?.waiting) console.log(`monthly recap: waiting, ${recap.waiting}`);
     return;
   }
   if (cmd === 'audit') {
@@ -155,7 +193,7 @@ async function main(argv) {
   }
   if (cmd !== 'serve') { console.error(HELP); process.exit(2); }
 
-  const { server, sources, principals } = buildApp(cfg, { log });
+  const { server, sources, principals, audit } = buildApp(cfg, { log });
   if (values.stdio || !values.http) {
     const who = values.member ? principals.find((p) => p.id === values.member) : principals[0];
     if (!who) throw new Error(`unknown member: ${values.member}`);
@@ -177,6 +215,13 @@ async function main(argv) {
   }
   const srv = createHttpServer({ server, token, calendarToken, sources, members, cfg, log });
   srv.listen(cfg.http.port, cfg.http.host, () => log(`${VERSION} ready on http://${cfg.http.host}:${cfg.http.port}/mcp${demo ? ' (demo household)' : ''}`));
+  const { schedule } = cfg.triage;
+  if (cfg.triage.enabled && schedule && !demo) {
+    const llm = new Llm(cfg.llm);
+    createScheduler({ schedule, stateDir: cfg.triage.state_dir, log,
+      run: (now) => runTriage({ documents: sources.documents, policy: cfg.policy, triage: cfg.triage, llm, stateDir: cfg.triage.state_dir, audit, now, maxDocs: schedule.max_docs, client: 'triage-schedule' }) }).start();
+    log(`triage scheduled every day at ${schedule.at} (${schedule.timezone}), proposals only`);
+  }
   const stop = () => srv.close(() => process.exit(0));
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

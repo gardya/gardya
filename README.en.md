@@ -86,6 +86,7 @@ Phone calendar: subscribe to `https://your-host/calendar.ics?key=<HEARTHOLD_CALE
 | `upcoming_deadlines` | deadlines from papers and subscription payments, overdue included |
 | `list_subscriptions` | active subscriptions, monthly cost, next payment, total |
 | `spending_by_category` | per month: spent and budgeted per category, income, remainder; sensitive categories or groups merged into one masked line |
+| `check_subscriptions` | if you turn it on: price increases, double payments, subscriptions declared twice, regular payments without a declared subscription |
 | `upcoming_events` | upcoming appointments and tasks (overdue first); private events only show as "busy" |
 | `search_photos` | photos and videos by description and dates: date, town, link; never an image, caption, GPS coordinates or file name |
 | `create_reminder` | adds a reminder to the calendar, **only if** `caldav.write` is enabled |
