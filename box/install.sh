@@ -692,6 +692,7 @@ $cert
 <li>$(t 'Get the passwords: on the machine of the box, type %s. They open on a page, with buttons to copy them.' '<code>sudo box secrets share</code>')</li>
 <li>$(t 'Add a first paper: open « Papers » below (user « admin »), and drop a PDF or a photo on the page. A minute later, open it: choose its type, and fill in « Deadline » if it has one.')</li>
 <li>$(t 'Connect your phone: %s. It shows the week, and the deadlines of the next 30 days.' '<code>box devices add</code>')</li>
+<li>$(t 'Keep this address: in the settings of your router, reserve %s for the box (« static lease » or « DHCP reservation »). Otherwise, one day, nothing answers any more.' "<code>$BOX_IP</code>")</li>
 <li>$(t 'Plug in another disk, then: %s. Until then, nothing is backed up.' '<code>sudo box backup setup</code>')</li>
 </ol>
 <p><small>$(t 'The commands are typed on the machine of the box, on its own screen or from your computer with %s.' "<code>ssh $(t 'your-name')@$BOX_IP</code>")</small></p>

@@ -43,7 +43,8 @@ L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
 3. crée les types de documents de départ (en français si la langue du système est le français, sinon en anglais ;
    `--lang` pour choisir) et les champs « Échéance » et « Échéance – objet » ;
 4. ajoute dans Paperless une règle (un « workflow ») qui donne au compte en lecture seule le droit de voir chaque nouveau
-   document. Sans elle, Paperless ne montre un document qu'au compte qui l'a ajouté ;
+   document. Sans elle, Paperless ne montre un document qu'au compte qui l'a ajouté. Une autre règle pose le champ « Échéance »,
+   vide, sur chaque nouveau document, prêt à être rempli (vous n'en voulez pas ? désactivez-la dans Paperless, sans la supprimer) ;
 5. crée dans Radicale le compte du foyer (`famille`, ou `family` en anglais) avec un premier agenda, et un compte
    `hearthold` qui ne peut que lire ; choisit le mot de passe du serveur Actual et crée le compte du foyer dans Wallos (sinon, le premier
    visiteur le ferait, et serait administrateur). Même chose pour Immich, avec en plus une clé pour Hearthold qui ne peut

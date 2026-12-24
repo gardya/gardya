@@ -75,6 +75,17 @@ ok "Hearthold MCP over HTTPS, payslips withheld"
 # Calendars, budget and subscriptions, as a family would use them, then read by Hearthold.
 mcp() { curl -fsS "${CA[@]}" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" "https://$IP:8444/mcp"; }
+# The first paper, as the home page tells to: its deadline is there, empty; once it is filled in, Hearthold announces it.
+paper() { curl -fsS "${CA[@]}" -u "admin:$ADMIN" -H 'Content-Type: application/json' "$@"; }
+FIELD=$(paper "https://$IP:8443/api/custom_fields/?name__iexact=%C3%89ch%C3%A9ance" | jq '.results[] | select(.name == "Échéance") | .id')
+DOC=""; for _ in $(seq 15); do
+  DOC=$(paper "https://$IP:8443/api/documents/?title__icontains=e2e-facture" | jq --argjson f "$FIELD" '.results[0] | select(any(.custom_fields[]; .field == $f and .value == null)) | .id'); [ -z "$DOC" ] || break; sleep 2; done
+[ -n "$DOC" ] || fail "a new paper has no deadline to fill in"
+mcp upcoming_deadlines '{"days":30}' | grep -q e2e-facture && fail "a paper without a deadline is announced"
+TYPE=$(paper "https://$IP:8443/api/document_types/?name__iexact=Facture" | jq '.results[0].id')
+paper -X PATCH -d "{\"document_type\":$TYPE,\"custom_fields\":[{\"field\":$FIELD,\"value\":\"$(date -d '+5 days' +%F)\"}]}" -o /dev/null "https://$IP:8443/api/documents/$DOC/" || fail "deadline refused by Paperless"
+mcp upcoming_deadlines '{"days":30}' | grep -q e2e-facture || fail "the deadline of the first paper is not announced"
+ok "first paper: a deadline to fill in, then announced by Hearthold"
 CALPW=$(cat "$BOX/secrets/radicale_family_password")
 DAY=$(date -u -d tomorrow +%Y%m%d)
 EVENT="BEGIN:VCALENDAR

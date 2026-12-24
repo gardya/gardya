@@ -42,7 +42,8 @@ The installer checks the machine before touching anything, then:
 3. creates the first document types (in French if the system language is French, otherwise in English; `--lang` to choose)
    and the two deadline fields;
 4. adds a rule to Paperless (a "workflow") that lets the read-only account see each new document. Without it, Paperless
-   shows a document only to the account that added it;
+   shows a document only to the account that added it. Another rule puts the field "Deadline",
+   empty, on each new document, ready to fill in (not wanted? disable it in Paperless, without deleting it);
 5. creates the household account in Radicale (`family`, or `famille` in French) with a first calendar, and a `hearthold`
    account that can only read; chooses the password of the Actual server and creates the household account in Wallos
    (otherwise the first visitor would, and would be its administrator). Same for Immich, with a key for Hearthold that can

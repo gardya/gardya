@@ -22,7 +22,7 @@ function paperless({ password = 'pw-admin', types = [], fields = [] } = {}) {
       return ok({ results: st.types.map((name, i) => ({ id: i + 1, name })) });
     }
     if (u.pathname === '/api/custom_fields/') {
-      if (m === 'POST') { st.fields.push(JSON.parse(opts.body)); return ok({}, 201); }
+      if (m === 'POST') { st.fields.push({ ...JSON.parse(opts.body), id: 31 + st.fields.length }); return ok({}, 201); }
       return ok({ results: st.fields });
     }
     if (u.pathname === '/api/users/') return ok({ results: [{ id: 7, username: 'chat-ro' }] });
@@ -43,10 +43,11 @@ const secretFile = (v) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-
 test('paperless: starter types and deadline fields, by language, idempotent', async () => {
   const p = paperless({ types: ['Facture'] });
   const r = await wirePaperless({ url: 'http://paperless:8000', adminTokenFile: secretFile('admintoken'), lang: 'fr_FR.UTF-8', fetchImpl: p.fetch, wait: { delayMs: 0 } });
-  assert.equal(r.created, seedFor('fr').types.length - 1 + 2 + 1);
+  assert.equal(r.created, seedFor('fr').types.length - 1 + 2 + 2);
   assert.deepEqual(p.flows[0].actions, [{ type: 1, assign_view_users: [7] }], 'the read-only account sees new documents');
+  assert.deepEqual(p.flows[1].actions, [{ type: 1, assign_custom_fields: [31] }], 'the deadline is there to fill in');
   assert.ok(p.types.includes('Fiche de paie') && p.types.includes('Quittance'));
-  assert.deepEqual(p.fields, [{ name: 'Échéance', data_type: 'date' }, { name: 'Échéance – objet', data_type: 'string' }]);
+  assert.deepEqual(p.fields, [{ name: 'Échéance', data_type: 'date', id: 31 }, { name: 'Échéance – objet', data_type: 'string', id: 32 }]);
   const again = await wirePaperless({ url: 'http://paperless:8000', adminTokenFile: secretFile('admintoken'), lang: 'fr', fetchImpl: p.fetch, wait: { delayMs: 0 } });
   assert.equal(again.created, 0);
   assert.equal(seedFor('de_DE').deadline, 'Deadline', 'English unless French');
@@ -73,7 +74,7 @@ test('waitFor: retries until the service answers', async () => {
 
 test('init --extra merges the box blocks, --no-env writes no environment file', async () => {
   assert.deepEqual(deepMerge({ a: { b: 1, c: 2 }, d: [1] }, { a: { c: 3 }, d: [2], e: 4 }), { a: { b: 1, c: 3 }, d: [2], e: 4 });
-  const p = paperless({ types: seedFor('fr').types, fields: [{ name: 'Échéance', data_type: 'date' }, { name: 'Échéance – objet', data_type: 'string' }] });
+  const p = paperless({ types: seedFor('fr').types, fields: [{ name: 'Échéance', data_type: 'date', id: 31 }, { name: 'Échéance – objet', data_type: 'string', id: 32 }] });
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bx-'));
   const extra = path.join(out, 'extra.json');
   fs.writeFileSync(extra, JSON.stringify({ paperless: { public_url: 'https://192.168.1.10:8443' }, caldav: { url: 'http://radicale:5232/famille/', username: 'hearthold', calendars: [], write: false } }));
