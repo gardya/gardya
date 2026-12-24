@@ -51,6 +51,7 @@ async function shared() {
   asked.replaceChildren(el('p', { textContent: T.shared }), el('ul', {}, ...files.map((f) => el('li', {}, el('span', { className: 'when', textContent: size(f.size) }), el('span', { textContent: f.name || T.scanned })))),
     button(T.send, done(() => send(files))), button(T.cancel, done(), 'quiet'));
   asked.hidden = false;
+  asked.scrollIntoView?.({ block: 'center' });
 }
 
 /** This phone may not add papers: what was shared to it does not stay. */
