@@ -105,7 +105,7 @@ invite() {
   [[ " $APPS " == *" vaultwarden "* ]] || { echo "Vaultwarden is not installed (install.sh --apps)" >&2; exit 1; }
   [ -n "${1:-}" ] || { echo "box invite ADDRESS      (the e-mail address the person will sign in with; nothing is sent to it)" >&2; exit 2; }
   compose run --rm --no-deps -T --user 0:0 -e BOX_VAULT_EMAIL="$1" -e BOX_VAULT_TOKEN_FILE=/run/box/token \
-    -v "$BOX_DIR/secrets/vaultwarden_admin_token:/run/box/token:ro" hearthold box-wire vault-invite || exit 1
+    -v "$BOX_DIR/secrets/vaultwarden_admin_token:/run/box/token:ro" vault-invite || exit 1
   printf '%s can now open an account: %s/#/signup\nDo it now: until then, anyone on the home network who knows that address could open it instead.\nThe master password cannot be recovered: write it down somewhere safe.\n' "$1" "$URL_VAULTWARDEN"
 }
 

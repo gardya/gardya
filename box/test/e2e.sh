@@ -139,6 +139,21 @@ curl -fsS "${CA[@]}" -H "Authorization: Bearer $IMTOK" "$IM/system-config" | gre
 docker exec "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=immich)" curl -fsS -m 10 http://immich-ml:3003/ping | grep -q pong || fail "Immich does not reach its search service"
 ok "photos: household account made by the box, a photo stored, Hearthold's key reads only"
 
+# Each application reaches only what it needs: not the databases of the others, nor Vaultwarden.
+cid() { docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter "label=com.docker.compose.service=$1"; }
+reaches() { # SERVICE HOST PORT, tried from the network of SERVICE
+  docker run --rm --network "container:$(cid "$1")" "$(sed -n 's/^IMG_REDIS=//p' "$BOX/.env")" nc -z -w 3 "$2" "$3" 2>/dev/null
+}
+for t in "paperless paperless-redis 6379" "immich immich-db 5432" "hearthold paperless 8000" "caddy vaultwarden 80"; do
+  # shellcheck disable=SC2086  # three words
+  reaches $t || fail "out of reach, and needed: $t"
+done
+for t in "wallos paperless-redis 6379" "wallos paperless-db 5432" "immich paperless-db 5432" "paperless immich-redis 6379" "hearthold vaultwarden 80" "wallos vaultwarden 80"; do
+  # shellcheck disable=SC2086
+  reaches $t && fail "within reach, and not needed: $t"
+done
+ok "each application reaches only what it needs"
+
 codes=$(box pair </dev/null) || fail "box pair"
 [ "$(echo "$codes" | grep -c '▀')" -gt 20 ] || fail "box pair shows no QR code: $codes"
 echo "$codes" | grep -qF -- "$CALPW" && fail "box pair prints the calendar password in clear"

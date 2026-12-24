@@ -11,6 +11,7 @@ x-common: &common
 services:
   caddy:
     <<: *common
+    networks: [default, vault]
     image: ${IMG_CADDY}
     ports:
       # On the box's own IPv4 address only: not on other interfaces (VPN, Docker), not over IPv6 (where Docker's proxy
@@ -35,6 +36,7 @@ services:
 
   paperless-db:
     <<: *common
+    networks: [paperless]
     image: ${IMG_POSTGRES}
     profiles: [paperless]
     environment:
@@ -53,6 +55,7 @@ services:
 
   paperless-redis:
     <<: *common
+    networks: [paperless]
     image: ${IMG_REDIS}
     profiles: [paperless]
     volumes:
@@ -65,17 +68,20 @@ services:
 
   paperless-tika:
     <<: *common
+    networks: [paperless]
     image: ${IMG_TIKA}
     profiles: [paperless]
 
   paperless-gotenberg:
     <<: *common
+    networks: [paperless]
     image: ${IMG_GOTENBERG}
     profiles: [paperless]
     command: ["gotenberg", "--chromium-disable-javascript=true", "--chromium-allow-list=^file:///tmp/.*"]
 
   paperless:
     <<: *common
+    networks: [default, paperless]
     image: ${IMG_PAPERLESS}
     profiles: [paperless]
     depends_on:
@@ -146,6 +152,7 @@ services:
   # Passwords. Never linked to Hearthold. Nobody can sign up without « box invite », and Caddy hides its administration page.
   vaultwarden:
     <<: *common
+    networks: [vault]
     image: ${IMG_VAULTWARDEN}
     profiles: [vaultwarden]
     environment:
@@ -189,6 +196,7 @@ services:
   # Photos. Only « library » (originals, and what Immich derives from them) and « db » hold data; models are downloaded again.
   immich:
     <<: *common
+    networks: [default, immich]
     image: ${IMG_IMMICH}
     profiles: [immich]
     depends_on:
@@ -215,6 +223,7 @@ services:
 
   immich-ml:
     <<: *common
+    networks: [immich]
     image: ${IMG_IMMICHML}
     profiles: [immich]
     volumes:
@@ -222,6 +231,7 @@ services:
 
   immich-db:
     <<: *common
+    networks: [immich]
     image: ${IMG_IMMICHDB}
     profiles: [immich]
     shm_size: 128mb
@@ -241,6 +251,7 @@ services:
 
   immich-redis:
     <<: *common
+    networks: [immich]
     image: ${IMG_VALKEY}
     profiles: [immich]
     healthcheck:
@@ -271,6 +282,24 @@ services:
       # Read-only: Hearthold reads the budget files and the subscriptions database, never writes them
       - ${DATA_DIR}/actual:/actual:ro
       - ${DATA_DIR}/wallos/db:/wallos:ro
+
+  # Never started with the box: « box invite » runs it for a moment, Hearthold itself does not reach Vaultwarden.
+  vault-invite:
+    image: ${IMG_HEARTHOLD}
+    profiles: [tools]
+    networks: [vault]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: ["box-wire", "vault-invite"]
+
+# An application taken over by an attacker must not reach the databases of the others, nor the passwords of Vaultwarden.
+# « default »: Caddy, the applications with a web page, and Hearthold, which reads them.
+networks:
+  default: {}
+  vault: {}        # with Caddy only
+  paperless: {}
+  immich: {}       # its machine learning downloads its models: Internet stays open
 
 secrets:
   paperless_db_password: { file: ./secrets/paperless_db_password }
