@@ -59,6 +59,7 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
   if (demo && !file) {
     cfg.privacy = readJson(new URL('../config/privacy.fr.json', import.meta.url));
     const h = readJson(new URL('../demo/household.json', import.meta.url)); // the Martin family, to try the member features
+    cfg.privacy.finances.subscription_checks = 'declared'; // off by default elsewhere
     cfg.members = h.members;
     cfg.shared = h.shared;
   }

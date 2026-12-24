@@ -52,6 +52,16 @@ export class DemoDocuments {
 
 /** Monthly totals for the last 25 months, varying a little from month to month (deterministic), current month partial. */
 export class DemoFinances {
+  async payments() {
+    const f = load().finances, now = today(), out = [];
+    for (let i = 0; i < 12; i++) for (const p of f.payments) {
+      const date = addDays(addMonths(now.slice(0, 7) + '-01', -i), p.day - 1);
+      const price = p.was && i >= p.changed_months_ago ? p.was : p.amount, account = p.account || f.accounts[0].name;
+      if (date <= now) out.push({ date, amount: -Math.round(price * 100), payee: p.payee, category: 'Abonnements', group: 'Quotidien', account, account_id: account });
+    }
+    return { payments: out, currency: 'EUR' };
+  }
+
   async snapshot() {
     const f = load().finances;
     const now = today(), cur = now.slice(0, 7);

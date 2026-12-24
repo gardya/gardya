@@ -94,6 +94,7 @@ Pour l'agenda du téléphone : abonnez-vous à `https://votre-hôte/calendar.ics
 | `upcoming_deadlines` | échéances des papiers et prélèvements des abonnements, en retard compris |
 | `list_subscriptions` | abonnements actifs, coût mensuel, prochain paiement, total |
 | `spending_by_category` | par mois : dépensé et budgété par catégorie, revenus, reste ; catégories ou groupes sensibles regroupés en une ligne masquée |
+| `check_subscriptions` | si vous l'activez : hausses de prix, doubles paiements, abonnements en double, paiements réguliers sans abonnement déclaré ([réglage](docs/confidentialite.md)) |
 | `upcoming_events` | rendez-vous et tâches à venir (en retard d'abord) ; les événements privés n'apparaissent que comme « occupé » |
 | `search_photos` | photos et vidéos par description et par dates : date, ville, lien ; jamais d'image, de légende, de coordonnées GPS ni de nom de fichier |
 | `create_reminder` | ajoute un rappel à l'agenda, **seulement si** `caldav.write` est activé |

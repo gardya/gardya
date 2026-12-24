@@ -58,12 +58,17 @@ Appliqué aux extraits, aux textes, aux notes d'abonnement et aux requêtes insc
 ## Budget (Actual)
 
 ```json
-"finances": { "balances": false, "hidden_categories": ["Santé"], "max_months": 12 }
+"finances": { "balances": false, "hidden_categories": ["Santé"], "max_months": 12, "subscription_checks": "off" }
 ```
 
-- L'IA ne reçoit que des **totaux par mois et par catégorie** (dépensé, budgété, reste) et les revenus. Jamais une opération, un bénéficiaire, un libellé bancaire ni une note : ce n'est pas un réglage, le code ne sait pas les envoyer.
+- L'IA ne reçoit que des **totaux par mois et par catégorie** (dépensé, budgété, reste) et les revenus. Jamais une opération, un bénéficiaire, un libellé bancaire ni une note, sauf ce que vous ouvrez avec `subscription_checks`.
 - `hidden_categories` : catégories dont le montant n'apparaît jamais seul. Un nom peut désigner une catégorie **ou un groupe de catégories** : « Santé » masque aussi bien une catégorie Santé que toutes les catégories du groupe Santé (Pharmacie, Médecin…). Elles sont additionnées dans une seule ligne « (masked) », sans leur nom ni celui de leur groupe. Comparaison sans accents ni majuscules. Par défaut : santé, qui révèle beaucoup.
 - `balances` : `true` ajoute l'outil `account_balances` (solde de chaque compte ouvert, au jour près). Désactivé par défaut.
+- `subscription_checks` : ajoute l'outil `check_subscriptions`, qui compare les abonnements déclarés dans Wallos aux paiements réels. Le calcul se fait dans Hearthold, sans IA ; il faut Wallos et Actual.
+  - `"off"` (par défaut) : pas d'outil, rien ne change.
+  - `"declared"` : pour les abonnements déclarés seulement, le prix payé, les hausses et les doubles paiements (nom de l'abonnement, montant, mois). Des autres paiements réguliers, l'IA n'apprend que le nombre et le total par mois.
+  - `"all"` : elle voit aussi le nom des bénéficiaires de ces autres paiements réguliers. Un loyer, un crédit ou une cotisation en font partie.
+  - Les catégories de `hidden_categories` sont toujours laissées de côté. Un membre du foyer n'obtient que les paiements des comptes qu'il voit.
 - `max_months` : profondeur d'historique accessible, de 1 à 24 mois.
 
 ## Photos (Immich)
