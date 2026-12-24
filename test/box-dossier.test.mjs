@@ -17,7 +17,9 @@ while [ "$1" != exec ] && [ "$1" != run ]; do shift; done
 case "$*" in
   *box-qr*) exit 0 ;;
   *'exec -d '*) exit 0 ;;
-  *'box-wire immich-inventory') printf KEY-OF-A-MOMENT; exit 0 ;;
+  *'box-wire immich-inventory') [ ! -e "$T/cut" ] || { trap '' INT; kill -INT 0; sleep 1; exit 130; }   # Ctrl+C, once Immich has made the key
+    [ ! -e "$T/down" ] || exit 1
+    printf KEY-OF-A-MOMENT; exit 0 ;;
   *'box-wire immich-inventory-done') exit 0 ;;
   *' hearthold '*) cat > "$T/stdin"; echo 'LIST OF PAPERS' >&2; case "$*" in *--dry-run*) ;; *) [ -e "$T/nothing" ] || printf 'the file' ;; esac; [ ! -e "$T/refused" ] ;;
   *) while [ "$1" != caddy ]; do shift; done; shift; exec "\${@//\\/srv\\/pair/$T/pair}" ;;
@@ -80,6 +82,10 @@ test('box dossier inventaire: a key of Immich for the time of the command, by th
   assert.ok(r.calls.indexOf('immich-inventory-done') < r.calls.indexOf('index.html'), 'the key is gone before the page is shown');
   assert.match(r.files[0], /^dossier-inventaire-.*\.zip$/);
   assert.match(trial([], 'inventaire', { apps: 'immich', flag: 'refused' }).calls, /immich-inventory-done/, 'removed after a failure too');
+  const cut = trial([], 'inventaire', { apps: 'immich', flag: 'cut' });
+  assert.match(cut.calls, /immich-inventory-done/, 'removed after Ctrl+C while it was being made'); assert.doesNotMatch(cut.calls, /--out=-/);
+  const down = trial([], 'inventaire', { apps: 'immich', flag: 'down' });
+  assert.match(down.said, /SANS photos/); assert.match(down.calls, /immich-inventory-done/, 'the key may have been made before the failure'); assert.match(down.files[0], /\.zip$/, 'the invoices all the same'); assert.doesNotMatch(r.said, /SANS photos/);
   assert.doesNotMatch(trial([], 'logement --zip', { apps: 'immich' }).calls, /immich-inventory/);
 });
 

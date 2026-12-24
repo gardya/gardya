@@ -28,6 +28,7 @@ export const FR = {
   'Immich: no key in its answer': 'Immich : pas de clé dans sa réponse',
   'immich: read-only key for Hearthold created': 'immich : clé en lecture seule créée pour Hearthold',
   'immich: the box cannot sign in, so the inventory comes without photos': 'immich : la box ne peut pas se connecter, l’inventaire se fait donc sans photos',
+  'Immich does not answer': 'Immich ne répond pas',
   'could not read its keys': 'impossible de lire ses clés',
   'could not remove the key of the inventory': 'impossible de retirer la clé de l’inventaire',
   'could not read its albums': 'impossible de lire ses albums',
