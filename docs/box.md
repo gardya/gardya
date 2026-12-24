@@ -10,6 +10,8 @@ des pubs (`adguard`) et l'accès depuis l'extérieur (`tailscale`) ne sont insta
 
 ## Ce qu'il faut
 
+Vous partez d'un vieux PC, ou n'avez jamais utilisé Linux ? Commencez par [Avant de commencer](avant-de-commencer.md).
+
 - Debian 12 ou plus récent, ou Ubuntu 22.04 ou plus récent, en amd64 ou arm64 ;
 - 3 Go de mémoire (2 Go au minimum, mais ce sera lent) et 20 Go libres pour les données ;
 - **avec les photos (Immich) : 8 Go de mémoire** (6 Go au minimum), un processeur d'après 2012 environ (x86-64-v2, ou

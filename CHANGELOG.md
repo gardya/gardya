@@ -5,6 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 ## [Unreleased]
 
 ### Ajouté
+- Guide « Avant de commencer », d'un vieux PC à une machine prête pour la box, sans rien savoir de Linux ([français](docs/avant-de-commencer.md), [anglais](docs/avant-de-commencer.en.md)).
 - Écran d'accueil : ajouter un papier dans Paperless depuis un téléphone (photo, fichier, « Partager » d'Android). Éteint par défaut, autorisé téléphone par téléphone, avec un compte Paperless à part ; l'IA reste en lecture seule (docs/accueil.md). Sur la box : `sudo box devices add --deposit`.
 - Écran d'accueil du foyer (`/home/`, éteint par défaut) : la semaine et les échéances sur un téléphone, sans IA ; le budget du mois en option. Chaque téléphone est relié par un code à usage unique (`hearthold home pair`) et peut être coupé (docs/accueil.md). Prêt sur la box : `box devices add`.
 - Box : `sudo box report` prépare un texte à joindre à une demande d'aide, sans rien du foyer (ni nom, ni adresse, ni titre, ni ligne de journal). Rien n'est envoyé. Guide « tester la box » et modèle de demande d'aide.

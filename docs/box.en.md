@@ -10,6 +10,8 @@ only if you ask for it, see "Block ads".
 
 ## What you need
 
+Starting from an old PC, or never used Linux? Begin with [Before you start](avant-de-commencer.en.md).
+
 - Debian 12 or later, or Ubuntu 22.04 or later, on amd64 or arm64;
 - 3 GB of memory (2 GB at the very least, but it will be slow) and 20 GB free for the data;
 - **with photos (Immich): 8 GB of memory** (6 GB at the very least), a processor from about 2012 or later (x86-64-v2, or
@@ -296,6 +298,12 @@ remove "hearthold-box" on the site. This connection is not in the backup: after 
 ## What is still missing
 
 - No single sign-on for now.
+
+## Sheet for a babysitter or a guest
+
+On the home page of the box, "Sheet for a babysitter or a guest" opens a page to fill in and print: phone numbers, the address for the
+emergency services, allergies, instructions, Wi-Fi with its QR code. **Nothing is sent, not even to the box**: the text stays in the
+browser, and is kept there only if you tick the box for it (never the Wi-Fi password).
 
 ## What is in the box
 
