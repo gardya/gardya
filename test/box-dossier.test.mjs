@@ -51,7 +51,7 @@ test('box dossier: the name is asked for, the file is on a page, then nothing is
   assert.equal(r.content, 'the file');
   assert.match(r.folder, /^[a-z2-9]{12}$/);
   assert.ok(r.said.includes(`https://192.168.1.10/pair/${r.folder}/`));
-  assert.ok(r.page.includes(`<a href="${r.files[0]}" download="${r.files[0]}">Télécharger le fichier</a>`));
+  assert.ok(r.page.includes(`<a class="get" href="${r.files[0]}" download="${r.files[0]}">Télécharger le fichier</a>`));
   assert.match(r.calls, /exec -d caddy .*\/srv\/pair\/\S+ 300$/m, 'taken away by the container itself, even if this command is killed');
   assert.deepEqual(r.left, []);
   assert.match(r.said, /la box ne garde aucune copie/);

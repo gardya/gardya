@@ -323,13 +323,13 @@ dossier() {
   brief_until 300
   printf '\n'
   show_page
-  t '\nOn that page, the link puts the file in the downloads of your computer or phone. Whoever has the address can take it, for 5 minutes.\nEnter to close the page, once you have the file: '
+  t '\nOn that page, the button puts the file in the downloads of your computer or phone. Whoever has the address can take it, for 5 minutes.\nEnter to close the page, once you have the file: '
   read -r -t 290 _ || true
   t '\nThe page is closed, and the box keeps no copy of the file.\n'
 }
 dossier_page() { # FILE SIZE
   page_head "$(t 'Your papers')"
-  printf '<p><a href="%s" download="%s">%s</a></p>\n<p>%s (%s)</p>\n<p>%s</p>\n' "$1" "$1" "$(t 'Download the file')" "$1" "$(numfmt --to=iec "$2")" \
+  printf '<p><a class="get" href="%s" download="%s">%s</a></p>\n<p>%s (%s)</p>\n<p>%s</p>\n' "$1" "$1" "$(t 'Download the file')" "$1" "$(numfmt --to=iec "$2")" \
     "$(t 'It goes to the downloads of this device. This page closes in 5 minutes. Check every paper before sending the file, then delete it.')"
   page_copy
 }
@@ -338,7 +338,7 @@ page_head() { # TITLE
   cat <<EOT
 <!doctype html><html lang="$MSG_LANG"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hearthold</title>
 <style>body{font:1.05rem/1.5 system-ui,sans-serif;max-width:34rem;margin:1.5rem auto;padding:0 1rem;color-scheme:light dark}h2{margin:1.6rem 0 .2rem;font-size:1.15rem}
-p{margin:.3rem 0}code{font-size:1rem;overflow-wrap:anywhere;user-select:all}button{font:inherit;padding:.35rem .9rem;margin-left:.5rem}pre{overflow-x:auto;font-size:.8rem;border:1px solid;padding:.6rem}</style>
+p{margin:.3rem 0}code{font-size:1rem;overflow-wrap:anywhere;user-select:all}button{font:inherit;padding:.35rem .9rem;margin-left:.5rem}.get{display:inline-block;margin:.6rem 0;padding:.7rem 1.3rem;border-radius:.5rem;background:#1f5f4a;color:#fff;font-weight:600;text-decoration:none}pre{overflow-x:auto;font-size:.8rem;border:1px solid;padding:.6rem}</style>
 <h1>$(html "$1")</h1>
 EOT
 }
