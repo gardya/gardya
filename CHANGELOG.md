@@ -22,6 +22,7 @@ La box garde aussi les photos et les mots de passe, bloque les pubs si on le dem
 - Box : `box restore` prépare tout dans un dossier fermé aux autres comptes avant de le mettre en place, pour la même raison.
 
 ### Corrigé
+- Box : à la première installation, une base de données pouvait être annoncée prête juste avant de redémarrer, et l'application démarrer sans elle.
 - Box : après une mise à jour coupée, `box update` refuse de remettre en ordre une box dont le disque de données n'est pas monté (elle repartait vide).
 - Box : une machine de 3 Go n'est plus signalée comme trop petite (elle annonce un peu moins de 3 Go utilisables).
 - Box : quand l'adresse ou le domaine de la box change, les liens donnés par l'assistant suivent ; une adresse changée à la main dans `hearthold.json` est gardée.
