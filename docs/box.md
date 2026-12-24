@@ -47,7 +47,9 @@ L'installation vérifie la machine avant de toucher à quoi que ce soit, puis :
 Si les données sont sur le disque système et qu'il reste moins de 100 Go, l'installation propose les autres disques. Mettez
 tout le dossier de données sur le grand disque (`--data-dir`), pas `immich/library` seul.
 `--data-dir` choisit le dossier directement. Si ce dossier contient déjà autre chose, ou si c'est un disque entier, la box
-crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers avec les vôtres.
+crée dedans un sous-dossier `hearthold-box` et ne mélange jamais ses fichiers avec les vôtres. **Il faut un disque de la machine
+elle-même, au format Linux** (ext4, btrfs, xfs) : sur un partage réseau (NAS) ou un disque Windows (NTFS, exFAT), les bases de
+données s'abîmeraient, et l'installation refuse. Un NAS ou un disque USB convient très bien pour `box backup`.
 
 Relancer `install.sh` ne casse rien : les secrets, les données et la configuration de Hearthold déjà présents sont gardés.
 Les réglages aussi (dossier de données, domaine, langue, applications, `--public`) : redonnez seulement l'option à changer.
