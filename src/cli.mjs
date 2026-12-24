@@ -165,7 +165,7 @@ async function main(argv) {
       plan = addPrivate(plan);
     }
     const result = listOnly ? null : await writeDossier({ documents, plan, file: path.resolve(values.out || `dossier-${id}-${today()}.zip`), audit });
-    const lines = plan.lines.map(({ paper, found, withheld, ...l }) => ({ paper: paper.name, asked: paper.count, found: found.map((d) => ({ id: d.id, title: d.title, created: d.created, link: d.link, private: !!d.private })),
+    const lines = plan.lines.map(({ paper, found, withheld, ...l }) => ({ paper: paper.name, asked: paper.count, found: found.map((d) => ({ id: d.id, title: d.title, created: d.created, link: d.link, private: !!d.private, ...d.item })),
       withheld: withheld.map(({ doc, ...w }) => w), ...l }));
     console.log(values.json ? JSON.stringify({ ...plan, lines, file: result?.file ?? null }, null, 2) : formatDossier(plan, result));
     return;

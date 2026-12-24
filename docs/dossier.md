@@ -20,6 +20,16 @@ hearthold dossier logement --demo                   # foyer fictif, liste seulem
 - Une pièce d'identité dont l'échéance est passée n'est pas prise : la commande dit qu'elle a expiré.
 - `impots` cherche les justificatifs d'une année de revenus (`--year`, l'année dernière par défaut) : l'année écrite dans le titre ou, sans elle, un document daté entre janvier de cette année et juin de la suivante. La liste ne remplace pas impots.gouv.fr.
 
+## Inventaire pour l'assurance
+
+`hearthold dossier inventaire` rassemble les preuves d'achat des objets de valeur (électroménager, informatique, meubles, vélos, bijoux, outils) : c'est ce qu'un assureur demande après un vol ou un sinistre.
+
+- Le ZIP contient les factures et `inventaire.csv`, à ouvrir dans un tableur : objet, vendeur, date d'achat, prix, fin de garantie, lien.
+- Le **prix est lu dans le texte de la facture : vérifiez-le**. Une facture de plusieurs objets donne son total. Il reste vide quand la lecture est douteuse.
+- La fin de garantie vient de l'échéance notée dans Paperless ou, sans elle, de deux ans après l'achat (« estimée »).
+- Seuls les titres sont comparés : « Facture lave-linge » est trouvé, « Scan 12 » non. Notices, entretiens et locations sont laissés de côté.
+- **Gardez une copie hors de la maison**, et ajoutez-y des photos des objets : après un incendie, la box peut avoir disparu aussi.
+
 ## Règles de confidentialité
 
 Ce que vos règles retiennent ([confidentialite.md](confidentialite.md)) reste hors du dossier. Avec les règles d'exemple, c'est le cas des **fiches de paie, relevés de compte et pièces d'identité** : la commande en donne le lien Paperless et le motif.
@@ -37,7 +47,7 @@ hearthold dossier logement --with-private --out /data/dossier.zip --config …
 
 ## Vos propres listes
 
-Quatre dossiers sont fournis : `logement`, `pret`, `caf` et `impots`. Ce sont des listes usuelles, pas un avis juridique : comparez avec ce qu'on vous demande. Une liste du même nom remplace celle fournie :
+Cinq dossiers sont fournis : `logement`, `pret`, `caf`, `impots` et `inventaire`. Ce sont des listes usuelles, pas un avis juridique : comparez avec ce qu'on vous demande. Une liste du même nom remplace celle fournie :
 
 ```json
 "dossiers": {
@@ -64,6 +74,6 @@ Quatre dossiers sont fournis : `logement`, `pret`, `caf` et `impots`. Ce sont de
 | `all` | `false` | prendre tous ceux qui correspondent (50 au plus) |
 | `any_year` | `false` | ne pas appliquer `--year` à ce papier |
 
-`"year": true`, à côté de `title`, limite toute la liste à une année.
+`"year": true`, à côté de `title`, limite toute la liste à une année. `"inventory": true` ne garde que les preuves d'achat et ajoute le tableau.
 
 Limites : 32 Mo par document, 300 Mo par dossier.
