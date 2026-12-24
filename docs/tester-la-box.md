@@ -1,4 +1,6 @@
-# Tester la box / Testing the box
+# Tester la box
+
+[English version](tester-la-box.en.md)
 
 La box est une **préversion**. Votre essai sert surtout à trouver ce qui bloque quelqu'un qui n'a jamais vu le projet.
 
@@ -11,7 +13,3 @@ La box est une **préversion**. Votre essai sert surtout à trouver ce qui bloqu
 Une fuite de données ou une faille ? Jamais en public : [signalement privé](https://github.com/hearthold-app/hearthold/security/advisories/new).
 
 Pour tout enlever : `sudo box uninstall` garde vos données, `sudo box uninstall --purge` les efface.
-
----
-
-**In English.** The box is a preview. Use a spare machine or a virtual machine (Debian 12+ or Ubuntu 22.04+; never done that? [Before you start](avant-de-commencer.en.md)), keep your originals elsewhere, install it ([box.en.md](box.en.md#install)), try what you would really use, then tell us what got in your way with the ["Help with the box"](https://github.com/hearthold-app/hearthold/issues/new?template=aide-box.yml) form (a free GitHub account is needed). Join the text of `sudo box report` after reading it: it holds no name, address or paper title. Security problem or data leak: [report it privately](https://github.com/hearthold-app/hearthold/security/advisories/new).

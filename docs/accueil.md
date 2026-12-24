@@ -1,5 +1,7 @@
 # Écran d'accueil du foyer
 
+[English version](accueil.en.md)
+
 Une page pour le téléphone, à l'adresse `/home/` de Hearthold : les rendez-vous des 7 prochains jours, les tâches, les échéances des 30 jours et des liens vers vos applications. Aucune IA n'intervient, et rien ne peut y être modifié. Éteint par défaut.
 
 ```json

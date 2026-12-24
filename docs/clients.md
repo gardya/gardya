@@ -1,5 +1,7 @@
 # Brancher un client IA
 
+[English version](clients.en.md)
+
 ## Avec la box
 
 Ce que l'assistant lit part chez son fournisseur (Anthropic pour Claude), après le tri de Hearthold : les papiers retenus ne

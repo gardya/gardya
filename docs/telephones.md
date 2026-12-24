@@ -1,5 +1,7 @@
 # Régler les téléphones
 
+[English version](telephones.en.md)
+
 Une seule fois par téléphone, sur le Wi-Fi de la maison. Commencez par le certificat : sans lui, les applications refusent la box.
 
 ## 1. Le certificat (sauf si la box a un domaine)

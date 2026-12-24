@@ -74,7 +74,7 @@ Without a domain, everything goes through the address of the machine on the loca
 |---|---|
 | Home page (links to everything) | `https://<address>` |
 | Paperless | `https://<address>:8443` |
-| Hearthold (MCP, for the AI assistant: [connect it](clients.md), in French) | `https://<address>:8444/mcp` |
+| Hearthold (MCP, for the AI assistant: [connect it](clients.en.md)) | `https://<address>:8444/mcp` |
 | Calendars (Radicale) | `https://<address>:8445` |
 | Budget (Actual) | `https://<address>:8446` |
 | Subscriptions (Wallos) | `https://<address>:8447` |
@@ -130,7 +130,7 @@ sudo box uninstall --purge    # also delete the papers, settings and secrets of 
 ### The week on your phone
 
 `box devices add` shows a QR code: the phone that scans it sees the appointments of the next 7 days and the deadlines of the next 30 days,
-without AI and without being able to change anything ([accueil.md](accueil.md), in French). Install the certificate of the box first.
+without AI and without being able to change anything ([home screen](accueil.en.md)). Install the certificate of the box first.
 `box devices` lists the connected phones, `box devices remove ID` cuts one off. These connections are not backed up: after
 `box restore`, connect the phones again.
 
@@ -145,7 +145,7 @@ turns this off.
 `sudo box report` prepares a text to join to a request for help: versions, memory, disk, state of the applications and the **number** of
 errors in their logs. It holds no name, address, domain, password, paper title or line of a log. It is shown first, then saved if you
 say so; nothing is sent. `sudo box report --share` puts it on a page of the box, for 5 minutes, with a button to copy it. If the installation
-fails, `get.sh` shows this report by itself. To try the box and tell us what you think: [tester-la-box.md](tester-la-box.md).
+fails, `get.sh` shows this report by itself. To try the box and tell us what you think: [testing the box](tester-la-box.en.md).
 
 ## Update
 
@@ -238,7 +238,7 @@ and offers two solutions:
 
 ## First steps
 
-- **Phones**: `box pair` displays two QR codes to scan with the camera, with the phone on the home Wi-Fi. The first one opens the
+- **Phones**: step by step, app by app, in [setting up phones](telephones.en.md). `box pair` displays two QR codes to scan with the camera, with the phone on the home Wi-Fi. The first one opens the
   home page (certificate to install, links to everything). The second one, for Android, opens DAVx5 with the address, account and
   password of the calendars already filled in: it contains that password, show it only to the household.
   On iPhone and iPad, `sudo box pair --iphone` offers a profile to install instead (Settings → Profile Downloaded): install **and
