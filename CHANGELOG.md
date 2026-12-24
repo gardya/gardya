@@ -21,6 +21,7 @@ La box se règle sur un téléphone par QR code, crée le compte Wallos elle-mê
 - Box : `install.sh` relancé sans options garde les réglages de la box installée (dossier de données, domaine, langue, applications, `--public`) au lieu de revenir aux valeurs par défaut ; `--local` et `--domain none` pour revenir en arrière. Il refuse de repartir sur un dossier de données vide.
 - Box : changer `--lang` sur une box installée ne renomme plus le compte du foyer (agendas, abonnements).
 - Box : `install.sh` relancé applique vraiment les nouveaux réglages à une box qui tourne. Avant, Caddy et Hearthold gardaient les anciens : `--local` laissait ouverte une box installée avec `--public`, et une application ajoutée par `--apps` n'était pas servie. Une application retirée par `--apps` est arrêtée (ses données restent). La box est fermée le temps de l'installation.
+- Box : seuls les ports des applications choisies sont exigés et ouverts (80 et 443 seulement avec un domaine).
 - Box : si `install.sh` échoue avant d'avoir appliqué les nouveaux réglages, il dit que la box tourne encore avec les anciens.
 - Box : un dossier de données dont le nom contient un espace ne casse plus la commande `box`.
 

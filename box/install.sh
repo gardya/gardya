@@ -31,7 +31,6 @@ radicale 8445 cal radicale:5232
 actual 8446 budget actual:5006
 wallos 8447 subs wallos:80
 immich 8448 photos immich:2283"
-PORTS="80 443 8443 8444 8445 8446 8447 8448"
 
 usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; cat <<'EOF'
 Options:
@@ -237,16 +236,24 @@ check_disk() {
   say "data: $DATA_DIR (${avail_gb} GB free)"
 }
 
+# Ports the box listens on: with a domain everything goes through 443, without one each application chosen has its own.
+box_ports() {
+  local name port _
+  printf '80 443'
+  [ -z "$DOMAIN" ] || return 0
+  while read -r name port _; do if enabled "$name"; then printf ' %s' "$port"; fi; done <<< "$APP_TABLE"
+}
+
 check_ports() {
-  local p line
-  for p in $PORTS; do
+  local p line ports; ports=$(box_ports)
+  for p in $ports; do
     # Only a listener on the box's address or on all addresses gets in the way (Caddy listens on $BOX_IP only).
     line=$(ss -Hltnp "sport = :$p" 2>/dev/null | awk -v ip="$BOX_IP" '{a=$4; sub(/:[0-9]+$/, "", a)} a=="0.0.0.0" || a=="*" || a=="[::]" || a==ip' | head -1)
     [ -z "$line" ] && continue
     case "$line" in *docker-proxy*) [ -f "$INSTALL_DIR/.env" ] && continue ;; esac   # our own Caddy, on a re-run
-    die "port $p is already used ($(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)): the box needs $PORTS"
+    die "port $p is already used ($(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)): the box needs $ports"
   done
-  say "ports $PORTS: free"
+  say "ports $ports: free"
 }
 
 check_docker() {
@@ -342,7 +349,12 @@ render() {
   step "Files"
   if [ "$DRY" = 0 ] && [ -f "$INSTALL_DIR/.env" ]; then PENDING=1; fi
   mkdir -p "$INSTALL_DIR/caddy" "$INSTALL_DIR/home" "$INSTALL_DIR/lib" "$INSTALL_DIR/hearthold/config" "$INSTALL_DIR/radicale"
-  cp "$HERE/compose.yaml" "$INSTALL_DIR/compose.yaml"
+  # Without the ports of applications left out (or of all of them, with a domain): something else may use them.
+  local port unused=(-e "") used; used=" $(box_ports) "
+  for port in $(printf '%s\n' "$APP_TABLE" | awk '{print $2}'); do
+    case "$used" in *" $port "*) ;; *) unused+=(-e "/:$port:$port\"/d") ;; esac
+  done
+  sed "${unused[@]}" "$HERE/compose.yaml" > "$INSTALL_DIR/compose.yaml"
   cp "$HERE/versions.lock" "$INSTALL_DIR/versions.lock"
   cp "$HERE/lib/paperless-chat-ro.py" "$HERE/lib/wallos-account.php" "$INSTALL_DIR/lib/"
   cp "$HERE/box" "$INSTALL_DIR/box"; chmod 755 "$INSTALL_DIR/box"
@@ -548,6 +560,7 @@ start() {
   mkdir -p "$DATA_DIR"/paperless/{db,redis,data,media,consume,export} "$DATA_DIR/caddy" "$DATA_DIR/hearthold" \
     "$DATA_DIR/radicale" "$DATA_DIR/actual" "$DATA_DIR/wallos/db" "$DATA_DIR/wallos/logos" "$DATA_DIR"/immich/{library,db,models,cache}
   chown "$RADICALE_UID:$RADICALE_UID" "$DATA_DIR/radicale"
+  chmod 755 "$DATA_DIR/immich/db"   # its Postgres leaves root, then goes through here to its own private folder (db/19)
   chown -R "$HEARTHOLD_UID:$HEARTHOLD_UID" "$DATA_DIR/actual"
   [ -e "$DATA_DIR/$MARKER" ] || printf 'Data of the Hearthold box. « box uninstall --purge » deletes the folders of its applications here.\n' > "$DATA_DIR/$MARKER"
   chmod 755 "$DATA_DIR"

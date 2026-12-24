@@ -12,7 +12,8 @@ derrière Caddy (HTTPS). `--apps` choisit parmi Radicale, Actual, Wallos et Immi
 - **avec les photos (Immich) : 8 Go de mémoire** (6 Go au minimum), un processeur d'après 2012 environ (x86-64-v2, ou
   arm64) et la place de vos photos, plus 10 à 20 % pour les miniatures et les vidéos converties. Sans `--apps`, Immich est
   laissé de côté si la machine n'a pas 8 Go, et l'installation le dit ;
-- les ports 80, 443 et 8443 à 8448 libres sur l'adresse de la machine ;
+- les ports 80 et 443 libres sur l'adresse de la machine, et sans domaine ceux des applications choisies (8443 à 8448, voir
+  « Adresses ») ;
 - une adresse qui ne change pas : dans l'interface de votre box internet, réservez l'adresse de la machine (« bail fixe »,
   « bail statique » ou « réservation DHCP ») **avant** d'installer. Les applications ne répondent qu'à cette adresse ;
 - Docker : s'il manque, l'installation propose de l'installer depuis le dépôt officiel de Docker.

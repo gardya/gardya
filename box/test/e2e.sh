@@ -111,11 +111,15 @@ printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $IMTOK" -F assetData=@/tmp/e2e.png -F fileCreatedAt=2026-01-02T03:04:05.000Z -F fileModifiedAt=2026-01-02T03:04:05.000Z "$IM/assets")
 [ "$code" = 201 ] || fail "Immich refuses a photo ($code)"
 [ -n "$(find "$DATA_DIR/immich/library" -name '*.png' -print -quit)" ] || fail "the photo is not in $DATA_DIR/immich/library"
+[ "$(stat -c %a "$DATA_DIR"/immich/db/[0-9]*)" = 700 ] || fail "the Immich database is not private"
 IMKEY=$(cat "$BOX/secrets/immich_api_key")
 curl -fsS "${CA[@]}" -H "x-api-key: $IMKEY" -H 'Content-Type: application/json' -d '{}' "$IM/search/metadata" | grep -q '"total":1' || fail "Hearthold's key does not read the photos"
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "x-api-key: $IMKEY" -F assetData=@/tmp/e2e.png -F fileCreatedAt=2026-01-02T03:04:05.000Z -F fileModifiedAt=2026-01-02T03:04:05.000Z "$IM/assets")
 [ "$code" = 403 ] || fail "Hearthold's key can add photos ($code)"
 curl -fsS "${CA[@]}" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "https://$IP:8444/mcp" | grep -q 'find_photos\|search_photos' || fail "Hearthold has no photo tool"
+# The search model runs in « immich-ml »: Immich is told where it is, and reaches it (no search here: 2 GB to download).
+curl -fsS "${CA[@]}" -H "Authorization: Bearer $IMTOK" "$IM/system-config" | grep -q '"urls":\["http://immich-ml:3003"\]' || fail "Immich does not know its search service"
+docker exec "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=immich)" curl -fsS -m 10 http://immich-ml:3003/ping | grep -q pong || fail "Immich does not reach its search service"
 ok "photos: household account made by the box, a photo stored, Hearthold's key reads only"
 
 codes=$(box pair </dev/null) || fail "box pair"
@@ -183,6 +187,10 @@ curl -s "${CA[@]}" -o /dev/null --max-time 10 "https://$IP:8447/" && fail "Wallo
 [ -s "$DATA_DIR/wallos/db/wallos.db" ] || fail "data of Wallos deleted by --apps without it"
 "$HERE/install.sh" --yes --apps radicale,actual,wallos "${IMG_FLAG[@]}" >/dev/null
 case "$(wallos_login "$(cat "$BOX/secrets/wallos_password")")" in 302*) ;; *) fail "Wallos put back by --apps: the household account does not work" ;; esac
+# The port of an application left out may be used by something else.
+python3 -m http.server 8448 --bind "$IP" >/dev/null 2>&1 & other=$!
+sleep 1; "$HERE/install.sh" --yes "${IMG_FLAG[@]}" >/dev/null || fail "a port of an application left out blocks the installation"
+kill "$other"
 ok "--public, --local and --apps apply to a running box"
 
 # An installation that fails half-way leaves the box closed and says so; running it again repairs it. (An image that is
