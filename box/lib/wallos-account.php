@@ -20,9 +20,11 @@ $db->busyTimeout(5000);
 if ((int) $db->querySingle('SELECT COUNT(*) FROM user') > 0) { echo "exists\n"; exit(0); }
 
 require_once 'includes/register_user.php';
+$db->exec('BEGIN IMMEDIATE'); // all or nothing: never an account whose password nobody knows
 $r = wallos_register_user($db, [
     'username' => $name, 'email' => "$name@hearthold.invalid", 'password' => $password, 'confirm_password' => $password,
     'main_currency' => $currency, 'language' => $language,
 ]);
 if ($r['errors']) { fwrite(STDERR, implode(', ', $r['errors']) . "\n"); exit(1); }
+$db->exec('COMMIT');
 echo "created\n";

@@ -558,11 +558,12 @@ wire_wallos() {
   [ -s "$pw" ] || fresh=1
   gen_secret wallos_password 18
   answer=$(compose exec -T -u www-data -w /var/www/html wallos php -r "$(sed 1d "$INSTALL_DIR/lib/wallos-account.php")" -- \
-    "$CAL_USER" "$BOX_LANG" "$([ "$BOX_LANG" = fr ] && echo EUR || echo USD)" < "$pw") || die "could not create the Wallos account"
-  case "$answer" in
+    "$CAL_USER" "$BOX_LANG" "$([ "$BOX_LANG" = fr ] && echo EUR || echo USD)" < "$pw") \
+    || { [ "$fresh" = 0 ] || rm -f "$pw"; die "could not create the Wallos account"; }
+  case "${answer##*$'\n'}" in  # last line: PHP may print a notice before it
     created) say "wallos: household account « $CAL_USER »" ;;
     exists) [ "$fresh" = 0 ] || rm -f "$pw"; say "wallos: account already there, kept" ;;
-    *) die "unexpected answer from Wallos while creating the account: $answer" ;;
+    *) [ "$fresh" = 0 ] || rm -f "$pw"; die "unexpected answer from Wallos while creating the account: $answer" ;;
   esac
 }
 
