@@ -16,7 +16,7 @@ as_root() {
   [ "$(id -u)" != 0 ] || return 0
   case " $* " in *' --help '*|*' -h '*) return 0 ;; esac
   case "${1:-}" in   # no password for the help, nor for a word mistyped
-    status|check|logs|up|down|pair|devices|dossier|apps|secrets|report|invite|alerts|backup|restore|setup|remote|update|uninstall) ;;
+    status|check|logs|up|down|pair|devices|dossier|apps|secrets|report|invite|alerts|backup|restore|setup|remote|update|uninstall|ai) ;;
     *) return 0 ;;
   esac
   case "$1" in status|check|logs|up|down|pair|devices|dossier|apps) if docker info >/dev/null 2>&1; then return 0; fi ;; esac
@@ -55,6 +55,7 @@ box update auto on | off       installe les versions toute seule, la nuit (deman
 box apps [add | remove APP…]   applications installées ; en ajouter, ou en arrêter (leurs données restent)
 box setup [OPTIONS]            relance l'installation : réparer, nouvelle adresse de la machine, ou --domain, --local… (box setup --help)
 box remote                     accès depuis l'extérieur (Tailscale) : relier la box à votre compte, ou voir ce qu'il reste à faire
+sudo box ai [on | off]         l'IA qui répond aux questions posées depuis un téléphone : aucune au départ, à vous de la choisir
 box invite ADDRESS             permet à quelqu'un d'ouvrir un compte dans Vaultwarden (mots de passe)
 box backup [setup | list]      sauvegarde chiffrée sur un autre disque ou un stockage distant (box backup --help)
 box restore                    remet une sauvegarde ; ce que la box contient maintenant est mis de côté
@@ -77,6 +78,7 @@ box update auto on | off       install releases by itself, at night (needs a bac
 box apps [add | remove APP…]   applications installed; add some, or stop some (their data is kept)
 box setup [OPTIONS]            run the installer again: repair, new address of the machine, or --domain, --local… (box setup --help)
 box remote                     access from outside (Tailscale): connect the box to your account, or see what is left to do
+sudo box ai [on | off]         the AI that answers the questions asked from a phone: none at first, yours to choose
 box invite ADDRESS             let someone open an account in Vaultwarden (passwords)
 box backup [setup | list]      encrypted backup on another disk or remote storage (box backup --help)
 box restore                    put a backup back; what the box holds now is set aside
@@ -602,6 +604,7 @@ case "${1:-}" in
   dossier) shift; dossier "$@" ;;
   invite) shift; invite "$@" ;;
   check) BOX_COMMAND=check exec bash "$BOX_DIR/lib/alerts.sh" check ;;
+  ai) shift; exec bash "$BOX_DIR/lib/ai.sh" "$@" ;;
   alerts) shift; exec bash "$BOX_DIR/lib/alerts.sh" "$@" ;;
   backup) shift; exec bash "$BOX_DIR/lib/backup.sh" "$@" ;;
   restore) shift; exec bash "$BOX_DIR/lib/backup.sh" restore "$@" ;;

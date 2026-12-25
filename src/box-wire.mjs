@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import dns from 'node:dns/promises';
 import { qrTerminal } from './qr.mjs';
 import { tr } from './lang.mjs';
+import { Llm, isLocalHost } from './llm.mjs';
 
 const SEED = {
   fr: {
@@ -315,6 +316,11 @@ export function mergeMissing({ configFile, extraFile, writtenFile, log = () => {
       if (!moved.includes('home')) moved.push('home');
     }
   }
+  // Notifications came after the first boxes: offered there too, since each phone still has to say yes. A « false » written by hand stays.
+  if (!added.includes('home') && cfg.home && extra.home?.notifications && !('notifications' in cfg.home)) {
+    cfg.home.notifications = true; cfg.home.timezone ??= extra.home.timezone;
+    added.push('home.notifications');
+  }
   if (added.length || moved.length) save(configFile, cfg);
   if (writtenFile) save(writtenFile, extra);
   if (!added.length && !moved.length) log(tr('hearthold: configuration already there, kept'));
@@ -332,6 +338,52 @@ export function setDeposit({ configFile, on, log = () => {} }) {
   fs.writeFileSync(configFile + '.tmp', JSON.stringify(cfg, null, 2) + '\n', { mode: 0o644 }); fs.renameSync(configFile + '.tmp', configFile);
   log(tr('hearthold: papers added from a phone: %s', on ? tr('allowed, phone by phone') : tr('off')));
   return { changed: true };
+}
+
+/** « box ai »: what is accepted as a model. The key is never part of the address. */
+export function checkAi({ url, model, atHome = false, key = '' }) {
+  let u; try { u = new URL(url); } catch { throw new Error(tr('an address like https://api.example.com/v1 is expected')); }
+  if (u.username || u.password || u.search || u.hash) throw new Error(tr('no key, password nor « ? » in the address'));
+  if (/^(localhost|127\..*|\[::1\]|0\.0\.0\.0)$/.test(u.hostname)) throw new Error(tr('this address means « myself » for each program: give the one of the machine on your network'));
+  const local = isLocalHost(u.hostname);
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error(tr('plain http is for the home network only: use https'));
+  if (atHome && !local) throw new Error(tr('this address is not at home: do not say that nothing leaves the house'));
+  if (!/^[\x21-\x7e]{1,200}$/.test(model || '')) throw new Error(tr('the name of the model is missing, or holds a space'));
+  if (!/^[\x21-\x7e]{0,1000}$/.test(key)) throw new Error(tr('this key holds a space or an accent: copy it again'));
+}
+
+/** One very short question, with a tool: the address, the key and the model are right before anything is changed. */
+export async function tryAi({ url, model, atHome, key = '', fetchImpl = fetch, log = () => {} }) {
+  checkAi({ url, model, atHome, key });
+  let r;
+  try {
+    r = await new Llm({ url, model, key, timeout_s: 120 }, fetchImpl).chat([{ role: 'user', content: 'Call the tool hearthold_test. Nothing else.' }],
+      [{ type: 'function', function: { name: 'hearthold_test', description: 'Tells that the connection works.', parameters: { type: 'object', properties: {} } } }], { max_tokens: 1000 });
+  } catch (e) {
+    const http = Number(/HTTP (\d+)/.exec(e.message)?.[1]);
+    throw new Error(http === 429 ? tr('the service says that the quota or the limit is reached') : http === 401 || http === 403 ? tr('the service refused the key')
+      : http === 404 ? tr('nothing at this address: check it (it often ends with /v1) and the name of the model')
+        : http === 400 ? tr('the service refused the question: does this model exist, and does it accept tools?') : tr('no usable answer: %s', e.message));
+  }
+  const tools = r.calls.some((c) => c.function.name === 'hearthold_test');
+  log(tools ? tr('the model answers, and knows how to call a tool') : tr('WARNING: the model answers, but did not call the tool: it may not find your papers'));
+  return { tools };
+}
+
+/** « box ai on | off » in a configuration already there. Off: nothing is sent to a model any more, sorting included. */
+export function setAi({ configFile, on, url, model, atHome = false }) {
+  const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  if (on) {
+    if (!cfg.home?.enabled) throw new Error(tr('the screen of the household (home) is off in hearthold.json'));
+    checkAi({ url, model, atHome });
+    cfg.llm = { url, model, ...(cfg.llm?.timeout_s ? { timeout_s: cfg.llm.timeout_s } : {}), ...(atHome ? { at_home: true } : {}) };
+    cfg.home.assistant = true;
+  } else {
+    delete cfg.llm;
+    if (cfg.home?.assistant) cfg.home.assistant = false;
+    if (cfg.triage?.enabled) cfg.triage.enabled = false;
+  }
+  fs.writeFileSync(configFile + '.tmp', JSON.stringify(cfg, null, 2) + '\n', { mode: 0o644 }); fs.renameSync(configFile + '.tmp', configFile);
 }
 
 export async function boxWire(app, { env = process.env, fetchImpl = fetch, log = (m) => process.stderr.write(m + '\n') } = {}) {
@@ -366,6 +418,13 @@ export async function boxWire(app, { env = process.env, fetchImpl = fetch, log =
       return mergeMissing({ configFile: env.BOX_CONFIG, extraFile: env.BOX_EXTRA, writtenFile: env.BOX_WRITTEN, log });
     case 'deposit':
       return setDeposit({ configFile: env.BOX_CONFIG, on: env.BOX_DEPOSIT === 'on', log });
+    case 'ai': {
+      const ai = { url: env.BOX_AI_URL, model: env.BOX_AI_MODEL, atHome: env.BOX_AI_HOME === '1' };
+      if (env.BOX_AI === 'try') return tryAi({ ...ai, key: fs.readFileSync(0, 'utf8').trim(), fetchImpl, log }); // the key comes on standard input
+      if (env.BOX_AI === 'on' || env.BOX_AI === 'off') return setAi({ configFile: env.BOX_CONFIG, on: env.BOX_AI === 'on', ...ai });
+      const c = JSON.parse(fs.readFileSync(env.BOX_CONFIG, 'utf8')).llm;
+      return process.stdout.write(c ? `${c.url}\n${c.model}\n${c.at_home ? 1 : 0}\n` : '');
+    }
     default:
       throw new Error(`box-wire: unknown application "${app}"`);
   }
