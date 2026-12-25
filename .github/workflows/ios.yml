@@ -2,9 +2,9 @@ name: iOS
 on:
   push:
     branches: [feat/ios]
-    paths: ['ios/**', 'src/home/**', 'src/home.mjs', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'src/home/**', 'src/home.mjs', 'src/push.mjs', '.github/workflows/ios.yml']
   pull_request:
-    paths: ['ios/**', 'src/home/**', 'src/home.mjs', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'src/home/**', 'src/home.mjs', 'src/push.mjs', '.github/workflows/ios.yml']
 permissions:
   contents: read
 concurrency:
