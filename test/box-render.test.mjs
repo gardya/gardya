@@ -45,6 +45,7 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8447 \{[^}]*reverse_proxy wallos:80/);
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8449 \{[^}]*@admin path \/admin \/admin\/\*\n\trespond @admin 404\n(?:\trequest_header Cookie .*\n)*\treverse_proxy vaultwarden:80/);
   assert.equal(caddy.match(/@admin path/g).length, 1, 'only for Vaultwarden');
+  assert.match(caddy, /@authority path \/hearthold-box-root\.crt\n\theader @authority Content-Type application\/x-x509-ca-cert\n/, 'Caddy gives this file no type by itself: Safari would show it as text');
   assert.match(env, /^URL_VAULTWARDEN=https:\/\/192\.168\.1\.10:8449$/m);
   const extra = JSON.parse(read('hearthold/extra.json'));
   assert.deepEqual(Object.keys(extra), ['paperless', 'caldav', 'actual', 'wallos', 'immich', 'pdf', 'home'], 'passwords are never linked to Hearthold');
@@ -68,7 +69,22 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8444\/home\/"/);
   assert.match(home, /href="https:\/\/192\.168\.1\.10:8443"/);
   assert.match(home, /hearthold-box-root\.crt/);
-  assert.match(home, /Android.*iPhone.*Windows.*macOS/s);
+  // The certificate: the device that reads the page comes first, open; the others stay there, closed.
+  const script = home.match(/<script>\n(\/\* The device[\s\S]*?)<\/script>/)[1];
+  assert.doesNotMatch(script, /fetch|XMLHttp|sendBeacon|src/, 'nothing is sent');
+  for (const [userAgent, maxTouchPoints, device] of [
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0', 0, 'windows'], ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0 Safari/537.36', 10, 'windows'],
+    ['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36', 5, 'android'], ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1', 5, 'ios'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.5 Safari/605.1.15', 5, 'ios'], ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.5 Safari/605.1.15', 0, 'mac'],
+    ['Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', 0, 'linux'], ['something else', 0, null]]) {
+    let first = null; const seen = {};
+    let saved = true;
+    const document = { querySelector: (q) => (seen[q] = { parentNode: { prepend: (e) => { first = e; } } }), getElementById: (id) => { assert.equal(id, 'crt'); return { removeAttribute: (n) => { assert.equal(n, 'download'); saved = false; } }; } };
+    new Function('navigator', 'document', script)({ userAgent, maxTouchPoints }, document);
+    assert.equal(saved, device !== 'ios', 'Safari opens the certificate, the others save it');
+    assert.deepEqual(Object.keys(seen), device ? [`[data-device=${device}]`] : [], userAgent);
+    if (device) { assert.equal(first.open, true); assert.ok(home.includes(`data-device="${device}"`)); }
+  }
   assert.match(home, /sudo box backup setup/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -317,4 +333,23 @@ test('--name: a name refused stops before any setting is written, and never stop
     const kept = run(named, state, got); assert.equal(kept.status, 0, kept.stderr); assert.match(kept.stderr, /WARNING/); fs.rmSync(path.join(dir, 'box'), { recursive: true });
   }
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// Pieces of install.sh, run alone with what surrounds them replaced.
+const source = fs.readFileSync(SCRIPT, 'utf8').replace(/\r/g, '');
+const piece = (name) => source.match(new RegExp(`^${name}\\(\\) \\{.*\\}$`, 'm'))?.[0] ?? source.match(new RegExp(`^${name}\\(\\) \\{[\\s\\S]*?\\n\\}$`, 'm'))[0];
+const run = (code) => spawnSync('bash', ['-c', `set -euo pipefail; t() { printf -- "$@"; }; say() { t "$@"; echo; }; step() { :; }; die() { say "$@" >&2; exit 1; }\n${code}`], { encoding: 'utf8' });
+
+test('installation: a command that fails with its own code ends in 1, with what to do; Ctrl+C and refusals as they were', { skip }, () => {
+  for (const [code, end] of [[0, 0], [1, 1], [2, 2], [130, 130], [6, 1], [100, 1], [127, 1], [137, 1]]) {
+    const r = run(`CLOSED=0 PENDING=0\n${piece('closed_notice')}\ntrap closed_notice EXIT\n(exit ${code})`);
+    assert.equal(r.status, end, `code ${code}`); assert.equal(/run the same command again/.test(r.stderr), code !== end, `code ${code}: ${r.stderr}`);
+  }
+});
+
+test('installation: Docker that cannot be installed is said in plain words, whichever command fails', { skip: skip || !fs.existsSync('/etc/os-release') }, () => {
+  for (const bad of ['update', 'install -y ca-certificates', 'nothing']) {
+    const r = run(`apt-get() { [ "$DEBIAN_FRONTEND" = noninteractive ] || exit 9; case "$*" in *"${bad}"*) return 100 ;; esac; }; curl() { return 6; }; install() { :; }\n${piece('docker_failed')}\n${piece('install_docker')}\ninstall_docker`);
+    assert.equal(r.status, 1, r.stderr); assert.match(r.stderr, /^Docker could not be installed: .*run the same command again$/m);
+  }
 });

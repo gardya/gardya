@@ -535,8 +535,9 @@ devices() {
       local a deposit=0 internet=0 args=()
       for a in "$@"; do case "$a" in --deposit) deposit=1; args+=("$a") ;; --from-internet) internet=1 ;; *) args+=("$a") ;; esac; done
       [ "$deposit" = 0 ] || prepare_deposit "$internet"
-      compose "${cmd[@]}" pair --config /config/hearthold.json "${args[@]}" || return
-      if [ -f "$BOX_DIR/home/hearthold-box-root.crt" ]; then t 'The certificate of the box must be on the phone first: %s\n' "$URL_HOME" >&2; fi ;;
+      # Said before the code, which only lasts 5 minutes.
+      if [ -f "$BOX_DIR/home/hearthold-box-root.crt" ]; then t 'The certificate of the box must be on the phone first. If it is not: box pair, or %s\n\n' "$URL_HOME" >&2; fi
+      compose "${cmd[@]}" pair --config /config/hearthold.json "${args[@]}" ;;
     *) say 'box devices [add [--member ID | --household] [--deposit] | remove ID]' >&2; exit 2 ;;
   esac
 }

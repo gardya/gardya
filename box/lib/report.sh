@@ -13,14 +13,21 @@ OUT="" ASK=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT=${2:-}; [ -n "$OUT" ] || { say '--out FILE' >&2; exit 2; }; ASK=0; shift 2 ;;
-    -h|--help) cat <<'EOT'
+    -h|--help) if [ "$MSG_LANG" = fr ]; then cat <<'EOF'
+box report [--out FILE | --share]
+                          ce qu'il faut joindre à une demande d'aide : versions, mémoire, disque, état des applications, nombre
+                          d'erreurs dans leurs journaux. Ni nom, ni adresse, ni domaine, ni mot de passe, ni titre de papier, ni
+                          ligne de journal. Montré d'abord, puis enregistré si vous le dites. Rien n'est envoyé.
+                          --share : sur une page de la box, pendant 5 minutes, avec un bouton pour le copier.
+EOF
+      else cat <<'EOT'
 box report [--out FILE | --share]
                           what to join to a request for help: versions, memory, disk, state of the applications, number of
                           errors in their logs. No name, address, domain, password, paper title or line of a log.
                           It is shown first, then saved if you say so. Nothing is sent.
                           --share: on a page of the box, for 5 minutes, with a button to copy it.
 EOT
-      exit 0 ;;
+      fi; exit 0 ;;
     *) say 'box report [--out FILE]' >&2; exit 2 ;;
   esac
 done
@@ -126,7 +133,39 @@ report() {
   echo; system; box; applications
 }
 
+# The same text for a French household, made after the rules above: only words of this file are replaced. The English name of
+# each line stays, for those who help.
+french() {
+  # shellcheck disable=SC1112  # French apostrophes
+  awk '
+    function pad(s, n,   c) { c = s; gsub(/[\200-\277]/, "", c); n -= length(c); while (n-- > 0) s = s " "; return s }
+    BEGIN {
+      split("system=système|kernel=noyau|virtual machine=machine virtuelle|processors=processeurs|MemTotal=mémoire|MemAvailable=mémoire libre|SwapTotal=mémoire sur disque|SwapFree=mémoire sur disque, libre|version=version de la box|installed on=installée le|own domain=domaine à elle|open to the Internet=ouverte à Internet|address still its own=adresse toujours bonne|system disk=disque du système|data folder found=dossier des données trouvé|data disk=disque des données|update interrupted=mise à jour interrompue|failed updates kept=mises à jour ratées|backup=sauvegarde|docker=Docker|docker compose=Docker Compose", l, "|")
+      for (i in l) { p = index(l[i], "="); name[substr(l[i], 1, p - 1)] = substr(l[i], p + 1) }
+      whole["not installed, or the installation did not finish"] = "pas installée, ou installation pas terminée"
+      whole["Docker is not installed"] = "Docker n’est pas installé"
+      whole["Docker does not answer (or this was not run with sudo)"] = "Docker ne répond pas (ou commande lancée sans sudo)"
+      whole["the list of the applications cannot be read"] = "la liste des applications ne peut pas être lue"
+    }
+    NR == 1 { print "Rapport de la box Hearthold (box report), " $NF; next }
+    NR == 2 { print "Ni nom, ni adresse, ni domaine, ni mot de passe, ni titre de papier, ni ligne de journal. « ? » : inconnu, ou valeur inattendue."; next }
+    /^\[/ { print; if ($0 == "[applications]") table = 1; next }
+    $0 in whole { print whole[$0]; next }
+    /^SERVICE / { print; services = 1; next }
+    /^and [0-9]+ container/ { print "et " $2 " conteneur(s) que la box n’a pas faits (containers not made by the box)"; next }
+    services { print; next }
+    { label = substr($0, 1, 26); sub(/ +$/, "", label); value = substr($0, 28)
+      if (!(label in name)) { print; next }
+      if (value == "yes") value = "oui"; else if (value == "no") value = "non"
+      gsub(/ GB free/, " Go libres", value); gsub(/ GB/, " Go", value); gsub(/ MB/, " Mo", value); gsub(/% used/, " % occupés", value)
+      if (label == "backup") { if (value == "not set up") value = "pas réglée"; else if (value == "set up, none done") value = "réglée, aucune faite"; else if (value ~ /^last one/) value = "la dernière il y a " substr(value, 10) }
+      sub(/ day\(s\) ago$/, " jour(s)", value)
+      print pad(name[label] " [" label "]", 48) " " value }
+    END { if (services) print "\nPour lire ce tableau : running = en marche, exited = arrêtée, healthy = en bonne santé ; EXIT = code de sortie ; RESTARTS = redémarrages ; OOM = arrêtée par manque de mémoire ; la fin = nombre d’erreurs dans les journaux en 24 h." }'
+}
 TEXT=$(report)
+# On a machine in a bad state, the English text rather than none.
+if [ "$MSG_LANG" = fr ] && translated=$(printf '%s\n' "$TEXT" | french); then TEXT=$translated; fi
 printf '%s\n' "$TEXT"
 if [ "$ASK" = 1 ]; then
   [ -t 0 ] && [ -t 1 ] || exit 0   # box report > file, or a pipe: already where it was wanted

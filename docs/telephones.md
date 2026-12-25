@@ -6,12 +6,12 @@ Une seule fois par téléphone, sur le Wi-Fi de la maison. Commencez par le cert
 
 ## 1. Le certificat (sauf si la box a un domaine)
 
-Sur la box, `box pair` affiche un QR code. Scannez-le : la page d'accueil de la box s'ouvre avec un avertissement, normal cette seule fois. Téléchargez-y le certificat, puis :
+Sur la box, `box pair` affiche un QR code. Scannez-le : la page d'accueil de la box s'ouvre avec un avertissement, normal cette seule fois. Ouvrez-y « Installer le certificat de la box » : les étapes de votre téléphone s'affichent en premier. Le certificat s'appelle « Caddy Local Authority » dans les listes.
 
-- **Android** : Paramètres → Sécurité et confidentialité → Autres paramètres de sécurité → Chiffrement et identifiants → Installer un certificat → **Certificat CA** (et non « Certificat Wi-Fi »). Ces noms sont ceux des Pixel ; sur une autre marque, cherchez « certificat » dans les paramètres. Android affiche ensuite « réseau peut-être surveillé » : c'est l'effet de tout certificat ajouté à la main.
-- **iPhone, iPad** : ouvrez le fichier, puis Réglages → Profil téléchargé → Installer. **Il reste une étape** : Réglages → Général → Informations → Réglages des certificats → activez celui de la box.
+- **Android** : téléchargez-le, puis cherchez « certificat CA » dans les paramètres du téléphone. Choisissez **Certificat CA** (ni « Wi-Fi », ni « VPN et application »), « Installer quand même », puis le fichier. Introuvable ? Sur un Pixel : Sécurité et confidentialité → Autres paramètres de sécurité → Chiffrement et identifiants → Installer un certificat ; les noms changent selon la marque. Android affiche ensuite « réseau peut-être surveillé » : c'est l'effet de tout certificat ajouté à la main.
+- **iPhone, iPad** : dans **Safari**, téléchargez-le et touchez « Autoriser », puis Réglages → Profil téléchargé → Installer. **Il reste une étape, souvent oubliée** : Réglages → Général → Informations → Réglages des certificats, tout en bas → activez-le.
 
-Rouvrez la page d'accueil : elle ne doit plus afficher d'avertissement.
+Fermez le navigateur et rouvrez la page d'accueil : elle ne doit plus afficher d'avertissement.
 
 ## 2. Les applications
 

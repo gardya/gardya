@@ -50,7 +50,7 @@ Dans Hearthold, **les règles de confidentialité sont appliquées dans le code,
 | **Masquage** | IBAN, n° de sécurité sociale, cartes bancaires (contrôle de Luhn) et longs numéros sont remplacés avant l'envoi ; e-mail et téléphone en option |
 | **Troncature** | 6 000 caractères au plus par document (réglable) |
 | **Journal d'audit** | chaque appel est consigné : ce que l'IA a demandé, les documents montrés et refusés (identifiants seulement, jamais le contenu) |
-| **Lecture seule** | aucun outil n'écrit quoi que ce soit dans vos applis |
+| **Lecture seule** | aucun outil n'écrit dans vos applis, sauf `create_reminder`, éteint par défaut : si vous activez `caldav.write`, il ajoute des rappels à l'agenda, sans rien modifier ni supprimer |
 
 Quand des documents confidentiels correspondent à une recherche, l'IA est seulement informée qu'ils existent (« 3 documents d'un type confidentiel correspondent »). Elle peut donc vous dire d'aller les ouvrir vous-même.
 
