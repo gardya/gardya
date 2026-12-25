@@ -18,6 +18,8 @@ npm test
 node src/cli.mjs serve --stdio --demo
 ```
 
+`test/leaks.test.mjs` appelle tout ce que Hearthold peut donner (outils, écran, agenda, messages, commandes, IA, journaux) sur un foyer inventé où chaque donnée porte une marque, et échoue si une marque sort là où la règle l'interdit. Une nouvelle sortie (outil, route, commande, option, module qui envoie ou écrit) le fait échouer tant qu'elle n'y est pas appelée, dans `test/leaks/run.mjs`. Une donnée d'un genre nouveau s'ajoute dans `test/leaks/family.mjs`.
+
 Pour une nouvelle source de données : un connecteur dans `src/connectors/`, son équivalent dans `demo.mjs`, un ou des outils dans `src/tools.mjs`, des tests, et une ligne dans le README.
 
 ## Licence des contributions

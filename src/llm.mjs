@@ -1,5 +1,6 @@
 // Client for any OpenAI-compatible chat API (Mistral, Ollama, LiteLLM, vLLM, OpenAI…), with fetch only.
 // Hearthold imposes no model and no provider: llm.url and llm.model are always given by the user.
+import { readJson } from './privacy.mjs';
 
 /** Is a host on this machine or on a private network? Single-label names (Docker services: « ollama ») count as local. */
 export function isLocalHost(host) {
@@ -70,7 +71,7 @@ export class Llm {
       if (r.status === 400) return { status: 400, why: (await r.text().catch(() => '')).slice(0, 2000) }; // read here, never shown: it may repeat the question
       if (r.status >= 500) { if (!retried) { retried = true; continue; } throw new Error(`model provider error (HTTP ${r.status})`); }
       if (!r.ok) throw new Error(`model provider: HTTP ${r.status}`);
-      const j = await r.json(), u = j?.usage;
+      const j = await readJson(r, 'model provider'), u = j?.usage;
       return { answer: j?.choices?.[0]?.message ?? {}, usage: u && Number.isFinite(u.prompt_tokens) ? { input: u.prompt_tokens, output: u.completion_tokens || 0 } : null };
     }
   }

@@ -28,8 +28,8 @@ export async function memberReport(sources, household, id, audit = null) {
   const r = { member: { id: member.id, name: member.name }, generated: new Date().toISOString().slice(0, 19) };
   if (sources.documents?.inventory) {
     const policy = sources.policy;
-    r.documents = split('document', await sources.documents.inventory(), (d) => {
-      const c = policy ? policy.classify({ ...d, content: '' }) : { show: false };
+    r.documents = split('document', await sources.documents.inventory({ judged: true }), (d) => {
+      const c = policy ? policy.classify(d) : { show: false }; // on its whole text, not on its title alone
       return { id: d.id, title: c.show || c.dateOnly ? d.title : null, type: d.type ?? null, link: d.link };
     });
   }

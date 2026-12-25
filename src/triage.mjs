@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { clean } from './privacy.mjs';
+import { clean, matches } from './privacy.mjs';
 import { addDays, isDate, today as todayUtc } from './dates.mjs';
 import { estimateTokens, LlmRefused } from './llm.mjs';
 import { parseSchedule } from './triage-schedule.mjs';
@@ -203,11 +203,10 @@ async function triageOnce({ documents, policy, triage: t, llm, stateDir = null, 
   const r = { run: newRunId(now), created: now.toISOString().slice(0, 19), mode: 'proposal', writes: 'none', since: from,
     proposals: [], unchanged: [], not_sent: [], invalid: [], untyped_not_sent: 0,
     calls: 0, tokens: { estimated: 0, input: 0, output: 0, unreported: 0 }, cost: null, stopped: null, remaining: 0, file: null, purged: purge(dir, t.keep_runs_days, now.getTime()) };
-  const lists = await documents.triageLists(t.exclude_correspondents);
   const cands = await documents.triageCandidates(from);
+  const lists = cands.length ? await documents.triageLists(t.exclude_correspondents) : { types: [], correspondents: [] }; // it reads every paper: not for nothing
   const sent = [], withheld = [];
   let cursor = state.cursor, i = 0;
-  const label = (doc, c) => (c.show || c.dateOnly ? doc.title : null);
   for (; i < cands.length; i++) {
     const doc = cands[i];
     held?.touch();
@@ -218,14 +217,15 @@ async function triageOnce({ documents, policy, triage: t, llm, stateDir = null, 
     const c = doc.type == null ? { show: t.untyped === 'send', reason: 'no type (triage.untyped is "deny")' } : policy.classify({ ...doc, content: '' });
     if (!c.show) {
       if (doc.type == null) r.untyped_not_sent++;
-      r.not_sent.push({ id: doc.id, title: label(doc, c), reason: c.reason }); withheld.push(doc.id); done(); continue;
+      r.not_sent.push({ id: doc.id, title: null, reason: c.reason }); withheld.push(doc.id); done(); continue;
     }
     // 2. Secrets and never_send, on the title and the whole text, before anything is sent.
     let full;
-    try { full = await documents.triageText(doc.id); } catch (e) { r.stopped = `stopped: ${e.message}`; break; } // what is done is kept
-    const scan = `${doc.title || ''}\n${String(full).slice(0, 200000)}`;
-    const block = policy.blockers.some((re) => re.test(scan)) ? 'looks like secrets (block_patterns)' : policy.isSensitive(scan) ? 'sensitive content (privacy.documents.sensitive_patterns)'
-      : t.neverSend.some((re) => re.test(scan)) ? 'matches triage.never_send' : null;
+    try { full = await documents.triageText(doc.id, doc.type); } catch (e) { r.stopped = `stopped: ${e.message}`; break; } // what is done is kept
+    if (full === null) { r.not_sent.push({ id: doc.id, title: null, reason: 'filed under another type in the meantime' }); withheld.push(doc.id); done(); continue; }
+    const scan = `${doc.title || ''}\n${doc.deadline_label || ''}\n${full}`;
+    const block = policy.isSecret(scan) ? 'looks like secrets (block_patterns)' : policy.isSensitive(scan) ? 'sensitive content (privacy.documents.sensitive_patterns)'
+      : matches(t.neverSend, scan) ? 'matches triage.never_send' : null;
     if (block) { r.not_sent.push({ id: doc.id, title: null, reason: block }); withheld.push(doc.id); done(); continue; }
     // 3. What leaves: the current title, the creation date and a masked, truncated excerpt. Lists only when asked.
     const user = { today, fields: asked, ...(asked.includes('type') ? { types: lists.types } : {}), ...(asked.includes('correspondent') ? { correspondents: lists.correspondents } : {}),

@@ -1,6 +1,6 @@
 // The photos of an album of Immich, for « hearthold dossier inventaire » only: what the household itself chose to show its insurance.
 // A key of its own (album.read, asset.read, asset.view): the one of the AI assistant still cannot open an image, and never sees this one.
-import { clean } from '../privacy.mjs';
+import { clean, readJson } from '../privacy.mjs';
 
 const MAX_PHOTOS = 200;
 
@@ -24,12 +24,12 @@ export class ImmichAlbum {
   /** The photos of the album, or null without such an album. */
   async list() {
     const same = (s) => String(s ?? '').normalize('NFC').trim().toLowerCase();
-    const albums = (await (await this.call('/albums')).json()).filter((a) => same(a.albumName) === same(this.album));
+    const albums = (await readJson(await this.call('/albums'), 'Immich')).filter((a) => same(a.albumName) === same(this.album));
     if (!albums.length) return null;
     const out = new Map();
     let page = 1, videos = 0, more = false;
     while (page) {
-      const { assets } = await (await this.call('/search/metadata', { albumIds: albums.map((a) => a.id), withExif: true, size: 250, page })).json();
+      const { assets } = await readJson(await this.call('/search/metadata', { albumIds: albums.map((a) => a.id), withExif: true, size: 250, page }), 'Immich');
       for (const a of assets?.items || []) {
         if (a.isTrashed || (a.visibility && !['timeline', 'archive'].includes(a.visibility))) continue;
         if (a.type !== 'IMAGE') { videos++; continue; }
