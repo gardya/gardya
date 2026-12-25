@@ -85,7 +85,7 @@ test('leaks: the other bugs this test found are caught when put back', { timeout
     ['exit.mjs', 'policy.classify(d)', "policy.classify({ ...d, judged: undefined, content: '' })"], // judged on its title alone
     ['notify.mjs', 'title: named(e, titles, T[lang]), source', 'title: e.title, source'],
     ['tools.mjs', 'return policy.describe();', 'return policy.describe({ names: true });'],
-    ['privacy.mjs', 'raw = text.slice(at, at + MAX_SCAN), read = raw.', 'raw = text.slice(at, at + MAX_SCAN), read = raw && "".'], // words cut by the end of a line
+    ['privacy.mjs', "[raw, words(raw.replace(end, '')), words(raw.replace(end, ' ')), words(spaced(raw))]", '[raw]'], // words cut by the end of a line
     ['privacy.mjs', 'at === 0 || at < text.length', 'at === 0'], // only the first 200,000 characters
     ['privacy.mjs', 'throw e instanceof SyntaxError ? new Error(`${app}: the answer is damaged or is not JSON`) : e', 'throw e'],
     ['connectors/paperless.mjs', 'd && d.type === type ? d.content : null', 'd ? d.content : null'], // filed again between two readings

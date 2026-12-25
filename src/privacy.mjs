@@ -48,7 +48,7 @@ export const DEFAULT_POLICY = {
     // Types the household chose to share although sensitive (e.g. payslips): when also in allowed_types, sensitive_patterns
     // do not apply to them. The net only catches misfiled papers, never an explicit choice.
     trusted_types: [],
-    sensitive_patterns: ["bulletin de (salaire|paie)", "fiche de paie", "releve (de compte|bancaire|de carte)", "releve d.identite bancaire", "ordonnance", "arret de travail", "compte[- ]rendu (medical|de consultation|operatoire|d.hospitalisation)", "resultats? d.analyses?", "certificat medical", "payslip", "pay ?stub", "salary statement", "bank statement", "account statement", "sick note", "medical (report|record|certificate)", "lab results?", "discharge summary"],
+    sensitive_patterns: ["bulletins? de (salaire|paie|paye)", "fiches? de (salaire|paie|paye)", "releves? (de comptes?\\b|bancaire|de carte)", "releve d.identite bancaire", "ordonnance", "arrets? de travail", "compte[- ]rendu (medical|de consultation|operatoire|d.hospitalisation)", "resultats? d.analyses?", "certificat medical", "payslip", "pay ?stub", "salary statement", "bank statement", "account statement", "sick note", "medical (report|record|certificate)", "lab results?", "discharge summary"],
   },
   block_patterns: [
     'recovery (code|key)s?', 'backup codes?', 'seed phrase', 'mnemonic phrase',
@@ -67,6 +67,11 @@ export const DEFAULT_POLICY = {
   photos: { show_place: true, show_people: false, include_archived: false, max_results: 12 },
 };
 
+// Patterns given with the versions up to 0.13.1, which a household has in its own configuration: read as the wider ones of today.
+const WIDER = {
+  'bulletin de (salaire|paie)': 'bulletins? de (salaire|paie|paye)', 'fiche de paie': 'fiches? de (salaire|paie|paye)',
+  'releve (de compte|bancaire|de carte)': 'releves? (de comptes?\\b|bancaire|de carte)', 'arret de travail': 'arrets? de travail',
+};
 const MAX_SCAN = 200000; // never run the patterns on more text than this at once
 /**
  * Does a text match one of the patterns? All of it is looked at, by overlapping slices, as it is and as a person reads it: a text layer cuts
@@ -74,10 +79,13 @@ const MAX_SCAN = 200000; // never run the patterns on more text than this at onc
  */
 export function matches(patterns, text, fold = (s) => s) {
   if (!patterns.length) return false;
+  // Marks piled on one letter are cut first (ordering 200,000 of them takes a minute), and long blanks (they would hide a cut between two slices).
+  text = text.replace(/(\p{M}{4})\p{M}+/gu, '$1').replace(/[^\S\n]{3,}/g, '   ').replace(/\s{20,}/g, '\n\n');
   for (let at = 0; at === 0 || at < text.length; at += MAX_SCAN - 1000) {
-    const raw = text.slice(at, at + MAX_SCAN), read = raw.normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '').replace(/[\u2010\u2011]/g, '-');
-    const line = (s) => s.replace(/\s+/g, ' '), cut = /-[^\S\n]*\r?\n\s*/g;
-    for (const t of new Set([raw, line(read), line(read.replace(cut, '-')), line(read.replace(cut, ''))].map(fold))) if (patterns.some((re) => re.test(t))) return true;
+    const raw = text.slice(at, at + MAX_SCAN), end = /[-\u00ad\u2010-\u2015\u2212\u00ac\u0002][^\S\n]*\n\s*/g;
+    const words = (t) => t.normalize('NFKC').replace(/[\p{Cf}\p{Variation_Selector}\u034f]/gu, '').replace(/[^\p{L}\p{M}\p{N}'’]+/gu, ' ');
+    const spaced = (t) => t.replace(/(?<![\p{L}\p{N}])\p{L}(?: \p{L}(?![\p{L}\p{N}])){1,}/gu, (m) => m.replaceAll(' ', ''));
+    for (const t of new Set([raw, words(raw.replace(end, '')), words(raw.replace(end, ' ')), words(spaced(raw))].map(fold))) if (patterns.some((re) => re.test(t))) return true;
   }
   return false;
 }
@@ -105,7 +113,7 @@ export class Policy {
     this.trusted = new Set(tt.filter((t) => this.allowed.has(t))); // a trusted type that is not allowed changes nothing
     const sp = p.documents.sensitive_patterns;
     if (!Array.isArray(sp) || sp.some((s) => typeof s !== 'string' || s.length > 300)) throw new Error('privacy.documents.sensitive_patterns: list of patterns (300 characters max)');
-    try { this.sensitive = sp.map((s) => new RegExp(unaccent(s).trim(), 'i')); } catch (e) { throw new Error(`privacy.documents.sensitive_patterns: ${e.message}`); }
+    try { this.sensitive = sp.map((s) => new RegExp(unaccent(Object.hasOwn(WIDER, s) ? WIDER[s] : s).trim(), 'i')); } catch (e) { throw new Error(`privacy.documents.sensitive_patterns: ${e.message}`); }
     this.blockers = p.block_patterns.map((s) => {
       if (typeof s !== 'string' || s.length > 300) throw new Error('privacy.block_patterns: each entry must be a string (300 chars max)');
       return new RegExp(s, 'i');
@@ -146,7 +154,7 @@ export class Policy {
 
   /** Decide whether a document (title, type, content) may be shown to the model. */
   classify(doc) {
-    if (doc.judged) return doc.judged; // a list judged its papers on their text, then let go of it (see `judge`)
+    if (doc.judged && doc.judged.type === (doc.type ?? null)) return doc.judged; // a list judged its papers on their text, then let go of it (see `judge`)
     const type = doc.type ?? null;
     const text = [doc.title, doc.deadline_label, doc.highlight, doc.content].map((s) => s || '').join('\n');
     if (this.isSecret(text)) return { show: false, reason: 'secret' };
@@ -158,7 +166,7 @@ export class Policy {
   }
 
   /** The same document without its text, and what the rules say of it once and for all: a list never keeps every text in memory. */
-  judge(doc) { return { ...doc, content: '', judged: this.classify(doc) }; }
+  judge(doc) { return { ...doc, content: '', judged: { ...this.classify(doc), type: doc.type ?? null } }; }
 
   /** Does a text look like recovery codes, a seed phrase…? */
   isSecret(text) { return matches(this.blockers, String(text ?? '')); }

@@ -12,6 +12,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 - **Confidentialité.** Un test appelle maintenant tout ce que Hearthold peut donner, sur un foyer inventé, et bloque une version si un mot privé en sort. Il a trouvé ceci, corrigé ici :
   - Un papier confidentiel mal classé n'était pas reconnu quand ce qui le trahit était coupé par une fin de ligne (« bulletin / de paie ») ou par un tiret, écrit avec les caractères collés de certains PDF, ou placé après 200 000 caractères. Son titre et son texte pouvaient alors aller à l'IA. Même chose pour des codes de récupération.
+  - Un titre qui est un nom de fichier (« bulletin_de_paie », « github-recovery-codes »), un pluriel (« fiches de paie »), des lettres espacées ou une coupure invisible de PDF passaient aussi. Les motifs déjà présents dans votre configuration sont lus dans leur forme élargie, sans rien changer.
+  - Un papier piégé (des milliers d'accents empilés) pouvait figer Hearthold près d'une minute.
   - Les notifications au format `json` envoyaient les titres même avec `notify.titles: false`.
   - L'outil `privacy_rules` donnait à l'IA et aux membres le nom des catégories masquées et des agendas privés : il n'en donne plus que le nombre. `hearthold check` les nomme toujours.
   - `hearthold member report` et `member remove` jugeaient un papier sur son titre seul. La liste du tri montrait le titre d'une pièce d'identité sans avoir lu son texte.
