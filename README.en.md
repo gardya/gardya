@@ -50,7 +50,7 @@ In Hearthold, **privacy rules are enforced in code, on the server**, before anyt
 | **Masking** | IBANs, French social security numbers, card numbers (Luhn-checked) and long numbers are replaced before sending; e-mail and phone optional |
 | **Truncation** | 6,000 characters per document at most (configurable) |
 | **Audit log** | every call is recorded: what the AI asked, which documents were shown or withheld (ids only, never content) |
-| **Read-only** | no tool writes anything to your apps |
+| **Read-only** | no tool writes to your apps, except `create_reminder`, off by default: if you turn on `caldav.write`, it adds reminders to the calendar, and never edits or deletes anything |
 
 When confidential documents match a search, the AI is only told that they exist, so it can tell you to open them yourself.
 

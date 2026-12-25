@@ -44,7 +44,7 @@ hearthold home remove 1a2b3c4d --config hearthold.json         # couper un tél�
 
 Le code affiché sert **une seule fois, pendant 5 minutes** ; cinq essais ratés l'annulent. Pour garder Hearthold comme une application, ajoutez d'abord la page à l'écran d'accueil, ouvrez-la, puis tapez le code.
 
-**Un téléphone relié avant d'avoir configuré des membres continue de voir tout le foyer.** `home devices` l'affiche (« THE WHOLE HOUSEHOLD ») : retirez-le, puis reliez-le avec `--member`.
+**Un téléphone relié avant d'avoir configuré des membres continue de voir tout le foyer.** `home devices` l'affiche (« TOUT LE FOYER », ou « THE WHOLE HOUSEHOLD » en anglais) : retirez-le, puis reliez-le avec `--member`.
 
 ## Ce qui est protégé
 

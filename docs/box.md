@@ -142,11 +142,12 @@ sudo box backup setup         # choisir où vont les sauvegardes, et les lancer 
 sudo box backup               # sauvegarder maintenant (list : sauvegardes disponibles)
 sudo box restore              # remettre une sauvegarde en place
 sudo box uninstall            # tout retirer en gardant les données et les secrets
-sudo box uninstall --purge    # supprimer aussi les papiers, réglages et secrets de la box (confirmation tapée)
+sudo box uninstall --purge    # supprimer aussi les papiers, photos, mots de passe et tout le reste de la box (confirmation tapée)
 ```
 
-`--purge` n'efface que ce que la box a créé (les dossiers `paperless`, `caddy` et `hearthold` du dossier de données,
-marqué par un fichier `.hearthold-box`, et le dossier `/opt/hearthold-box`). Elle refuse un dossier sans ce marqueur.
+**`--purge` efface les données de toutes les applications** : papiers, photos, coffres de mots de passe, agendas, budget, abonnements,
+ainsi que les réglages et secrets de `/opt/hearthold-box`. Elle ne touche pas aux autres fichiers du dossier de données, et refuse
+un dossier que la box n'a pas marqué (fichier `.hearthold-box`).
 
 ### Demander de l'aide
 
@@ -155,6 +156,7 @@ d'erreurs dans leurs journaux. Il ne contient ni nom, ni adresse, ni domaine, ni
 journal. Il s'affiche d'abord, puis s'enregistre si vous le voulez ; rien n'est envoyé. `sudo box report --share`
 le met sur une page de la box, pendant 5 minutes, avec un bouton pour le copier. Si l'installation échoue, `get.sh` affiche ce
 rapport tout seul. Pour essayer la box et donner votre avis : [tester-la-box.md](tester-la-box.md).
+
 ### La semaine sur le téléphone
 
 `box devices add` affiche un QR code : le téléphone qui le scanne voit les rendez-vous des 7 jours et les échéances des 30 jours, sans
@@ -353,7 +355,7 @@ machine, relancez `sudo box remote`.
 
 ## Fiche pour un baby-sitter ou un invité
 
-Sur la page d'accueil de la box, « Sheet for a babysitter or a guest » ouvre une page à remplir puis à imprimer : numéros, adresse
+Sur la page d'accueil de la box, « Fiche pour un baby-sitter ou un invité » ouvre une page à remplir puis à imprimer : numéros, adresse
 pour les secours, allergies, consignes, Wi-Fi avec son QR code. **Rien n'est envoyé, même à la box** : le texte reste dans le
 navigateur, et n'y est gardé que si vous cochez la case (jamais le mot de passe du Wi-Fi).
 

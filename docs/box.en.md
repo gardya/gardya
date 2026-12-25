@@ -132,11 +132,12 @@ sudo box backup setup         # choose where the backups go, and run them every 
 sudo box backup               # back up now (list: available backups)
 sudo box restore              # put a backup back
 sudo box uninstall            # remove everything but the data and the secrets
-sudo box uninstall --purge    # also delete the papers, settings and secrets of the box (typed confirmation)
+sudo box uninstall --purge    # also delete the papers, photos, passwords and everything else of the box (typed confirmation)
 ```
 
-`--purge` deletes only what the box created: its own folders in the data folder, which is marked by a `.hearthold-box` file, and
-`/opt/hearthold-box`. It refuses a folder without that mark.
+**`--purge` deletes the data of every application**: papers, photos, password vaults, calendars, budget, subscriptions, and the
+settings and secrets in `/opt/hearthold-box`. It leaves the other files of the data folder alone, and refuses a folder that the box
+did not mark (`.hearthold-box` file).
 
 ### The week on your phone
 
