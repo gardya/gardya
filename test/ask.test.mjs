@@ -117,6 +117,13 @@ test('llm: a turn with tools, and the key never in an error', async () => {
   await assert.rejects(reply(400, {}).chat(user('q')), (e) => /HTTP 400/.test(e.message) && !/SECRET/.test(e.message));
 });
 
+test('llm: a provider that wants other parameters is answered in its own words, once and for all', async () => {
+  const sent = [], bad = (m) => new Response(JSON.stringify({ error: { message: m } }), { status: 400 });
+  const l = new Llm({ url: 'http://ollama:11434/v1', model: 'm' }, async (u, o) => { const b = JSON.parse(o.body); sent.push(b); return 'max_tokens' in b ? bad("Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead.") : 'temperature' in b ? bad("Unsupported value: 'temperature'") : new Response(JSON.stringify({ choices: [{ message: { content: '{"a":1}' } }] })); });
+  assert.equal((await l.chat(user('q'))).text, '{"a":1}'); await l.chat(user('q')); assert.equal(sent.length, 3); assert.equal(sent[2].max_completion_tokens, 1500);
+  assert.deepEqual((await l.complete(user('q'))).json, { a: 1 }); assert.equal(sent.length, 5); assert.ok(sent[4].response_format, 'the JSON mode is kept');
+});
+
 test('config: the assistant needs a model, chosen by the household', () => {
   const f = path.join(temp(), 'c.json'), load = (c) => { fs.writeFileSync(f, JSON.stringify(c)); return loadConfig({ file: f, env: {} }); };
   assert.throws(() => load({ home: { enabled: true, assistant: true } }), /home\.assistant needs llm\.url/);

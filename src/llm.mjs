@@ -39,6 +39,15 @@ export class Llm {
     this.timeout = timeout_s * 1000;
     this.fetch = fetchImpl;
     this.jsonMode = true;
+    this.limit = 'max_tokens'; // the recent models of OpenAI want max_completion_tokens, and no temperature
+    this.temperature = true;
+  }
+
+  /** The provider refused a parameter (HTTP 400, nothing billed) and named it: say the same in its own words from now on. */
+  adapt(why) {
+    if (this.limit === 'max_tokens' && why.includes('max_completion_tokens')) { this.limit = 'max_completion_tokens'; return true; }
+    if (this.temperature && /temperature/.test(why)) { this.temperature = false; return true; }
+    return false;
   }
 
   /** One request, tried again once (unless `once`) after a time-out, a network error or a 5xx. Returns { status: 400 } or { answer }.
@@ -58,7 +67,7 @@ export class Llm {
         throw new LlmRefused(r.status === 429 ? 'the model provider says the quota or the rate limit is reached (HTTP 429): stopped, nothing retried'
           : `the model provider refused the key (HTTP ${r.status}): check HEARTHOLD_LLM_KEY and its rights; stopped, nothing retried`);
       }
-      if (r.status === 400) return { status: 400 };
+      if (r.status === 400) return { status: 400, why: (await r.text().catch(() => '')).slice(0, 2000) }; // read here, never shown: it may repeat the question
       if (r.status >= 500) { if (!retried) { retried = true; continue; } throw new Error(`model provider error (HTTP ${r.status})`); }
       if (!r.ok) throw new Error(`model provider: HTTP ${r.status}`);
       const j = await r.json(), u = j?.usage;
@@ -69,7 +78,8 @@ export class Llm {
   /** One chat completion that must answer a JSON object. Returns { json, usage: { input, output } | null }. */
   async complete(messages, { max_tokens = 300 } = {}) {
     for (;;) {
-      const r = await this.post({ model: this.model, messages, temperature: 0, max_tokens, ...(this.jsonMode ? { response_format: { type: 'json_object' } } : {}) });
+      const r = await this.post({ model: this.model, messages, ...(this.temperature ? { temperature: 0 } : {}), [this.limit]: max_tokens, ...(this.jsonMode ? { response_format: { type: 'json_object' } } : {}) });
+      if (r.status === 400 && this.adapt(r.why)) continue;
       if (r.status === 400 && this.jsonMode) { this.jsonMode = false; continue; } // provider without response_format
       if (r.status) throw new Error(`model provider: HTTP ${r.status}`);
       return { json: parseJson(r.answer.content ?? ''), usage: r.usage };
@@ -78,7 +88,9 @@ export class Llm {
 
   /** One turn of a conversation with tools, never sent twice: a late answer may be billed. Returns { text, calls, usage }. */
   async chat(messages, tools = [], { max_tokens = 1500 } = {}) {
-    const r = await this.post({ model: this.model, messages, max_tokens, ...(tools.length ? { tools } : {}) }, { once: true });
+    const ask = () => this.post({ model: this.model, messages, [this.limit]: max_tokens, ...(tools.length ? { tools } : {}) }, { once: true });
+    let r = await ask();
+    if (r.status && this.adapt(r.why)) r = await ask();
     if (r.status) throw Object.assign(new Error(`model provider: HTTP ${r.status} (does this model accept tools?)`), { free: true });
     const calls = Array.isArray(r.answer.tool_calls) ? r.answer.tool_calls.filter((c) => c?.id && c.function?.name).map((c) => ({ id: c.id, type: 'function', function: { name: c.function.name, arguments: c.function.arguments } })) : [];
     return { text: typeof r.answer.content === 'string' ? r.answer.content.trim() : '', calls, usage: r.usage };
