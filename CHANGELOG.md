@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+- L'image Docker est signée, comme l'archive de la box. Pour la vérifier : [docs/installation.md](docs/installation.md).
+- La page de chaque version dit comment installer la box.
+
 ## [0.13.0-alpha.1] - 2026-12-25
 
 **La maison dans la poche : un nouvel écran, une IA que vous choisissez, et des messages sur le téléphone.** C'est une version d'essai : gardez une autre copie de ce qui compte.

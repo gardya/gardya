@@ -46,6 +46,8 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           awk -v v="$v" '$0 ~ "^## \\[?"v {f=1; next} /^## / && f {exit} f' CHANGELOG.md > notes.md
           test -s notes.md
+          at="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
+          printf '\n---\n\n**Installer une box** (machine dédiée, Debian ou Ubuntu) : `curl -fsSL https://raw.githubusercontent.com/%s/main/box/get.sh -o get.sh && sudo bash get.sh`\n\n**Explications, prérequis, mise à jour** : [docs/box.md](%s/docs/box.md) · [in English](%s/docs/box.en.md)\n' "$GITHUB_REPOSITORY" "$at" "$at" >> notes.md
       - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           body_path: notes.md
@@ -60,8 +62,27 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # By its digest, never by its tag. Before the archive: « box update » must not find a release whose image could not be signed.
+      - name: Sign and check the image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}@${{ needs.release.outputs.digest }}
+        run: |
+          case "$IMAGE" in *@sha256:*) ;; *) echo "no digest: $IMAGE" >&2; exit 1 ;; esac
+          image=${IMAGE,,}
+          cosign=$(awk '$1 == "COSIGN" {print $2}' box/versions.lock)
+          run() { docker run --rm --user "$(id -u):$(id -g)" --tmpfs /tmp:mode=1777 -e HOME=/tmp -e DOCKER_CONFIG=/docker -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            -v "$HOME/.docker/config.json:/docker/config.json:ro" "$cosign" "$@"; }
+          run sign --yes "$image"
+          run verify --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$image" > /dev/null
       - name: Build, sign and check the archive
         env:
           DIGEST: ${{ needs.release.outputs.digest }}
