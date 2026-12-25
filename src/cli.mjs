@@ -119,7 +119,7 @@ async function main(argv) {
       }
       if (s) console.log(`budget OK — "${s.budget}", data as of ${s.updated || 'unknown'}, ${new Set(s.rows.map((r) => r.month)).size} months`);
     }
-    console.log(JSON.stringify(cfg.policy.describe(), null, 2));
+    console.log(JSON.stringify(cfg.policy.describe({ names: true }), null, 2));
     return;
   }
   if (cmd === 'member') {

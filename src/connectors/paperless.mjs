@@ -1,6 +1,6 @@
 // Paperless-ngx connector, read-only. Use a dedicated Paperless user with view permissions only.
 // The only write (patch) is used by `hearthold triage --apply/--undo`, with a separate token, never by the MCP server.
-import { clean, unhtml } from '../privacy.mjs';
+import { clean, readJson, unhtml } from '../privacy.mjs';
 
 const foldName = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
@@ -22,12 +22,13 @@ export class Paperless {
     const r = await this.fetch(u, { headers: { Authorization: 'Token ' + this.token, Accept: 'application/json' }, redirect: 'error' });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`Paperless HTTP ${r.status}`);
-    return r.json();
+    return readJson(r, 'Paperless');
   }
 
-  async all(p, max = 2000) {
+  /** Every page. `each` is applied to a page before the next one is asked for: what it leaves out is not kept in memory. */
+  async all(p, max = 2000, each = (d) => d) {
     let next = p, out = [];
-    while (next && out.length < max) { const j = await this.get(next); if (!j) throw new Error('Paperless: not found'); out = out.concat(j.results); next = j.next; }
+    while (next && out.length < max) { const j = await this.get(next); if (!j) throw new Error('Paperless: not found'); out = out.concat(j.results.map(each)); next = j.next; }
     return out;
   }
 
@@ -108,11 +109,11 @@ export class Paperless {
     return { data: Buffer.concat(parts), mime: String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() };
   }
 
-  /** Every document, without its content (for `hearthold member report`, never for the AI). */
-  async inventory() {
+  /** Every document, without its content (for the commands, never for the AI). `judged`: with what the rules say of its whole text. */
+  async inventory({ judged = false } = {}) {
     const m = await this.names();
-    const docs = await this.all('/documents/?' + new URLSearchParams({ page_size: '100', fields: 'id,title,document_type,correspondent,created,owner,tags,custom_fields' }), 20000);
-    return docs.map((d) => this.normalize(m, { ...d, content: '' }));
+    return this.all('/documents/?' + new URLSearchParams({ page_size: '100', fields: `id,title,document_type,correspondent,created,owner,tags,custom_fields${judged ? ',content' : ''}` }), 20000,
+      (d) => { const x = this.normalize(m, d); return judged ? this.policy.judge(x) : { ...x, content: '' }; });
   }
 
   // --- Triage (hearthold triage, never exposed to the AI client) ---
@@ -125,19 +126,20 @@ export class Paperless {
     return docs.map((d) => ({ ...this.normalize(m, { ...d, content: '' }), added: d.added, modified: d.modified ?? null, original_file_name: d.original_file_name ?? null }));
   }
 
-  async triageText(id) { return (await this.get(`/documents/${id}/`))?.content || ''; }
+  /** The text of a document, or null when it is no longer of the type the list gave: somebody has just filed it, perhaps as confidential. */
+  async triageText(id, type) { const d = await this.document(id); return d && d.type === type ? d.content : null; }
 
   /**
    * The choices offered to the model: allowed types that exist, and only the correspondents linked to at least one
-   * document of an allowed type (a doctor who only appears on health papers is never sent), minus the excluded ones.
+   * document that may be shown, judged on its text (a doctor who only appears on health papers is never sent, even misfiled), minus the excluded ones.
    */
   async triageLists(exclude = []) {
     const m = await this.names();
     const allowed = [...m.types].filter(([, n]) => this.policy.allowed.has(n));
-    let ids = new Set();
+    const ids = new Set();
     if (allowed.length) {
-      const docs = await this.all('/documents/?' + new URLSearchParams({ document_type__id__in: allowed.map(([id]) => id).join(','), fields: 'correspondent', page_size: '100' }), 50000);
-      ids = new Set(docs.map((d) => d.correspondent).filter((x) => x != null));
+      await this.all('/documents/?' + new URLSearchParams({ document_type__id__in: allowed.map(([id]) => id).join(','), fields: 'title,document_type,correspondent,content', page_size: '100' }), 50000,
+        (d) => { if (d.correspondent != null && !ids.has(d.correspondent) && this.policy.classify(this.normalize(m, d)).show) ids.add(d.correspondent); return null; });
     }
     const out = new Set(exclude.map(foldName));
     const correspondents = [...ids].map((id) => m.corr.get(id)).filter((n) => n && !out.has(foldName(n))).sort();
@@ -152,14 +154,16 @@ export class Paperless {
       headers: { Authorization: 'Token ' + this.token, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (r.status === 403) throw new Error('Paperless refused the write (HTTP 403): the write token needs the « change » permission on documents');
     if (!r.ok) throw new Error(`Paperless HTTP ${r.status} on write`);
-    return r.json();
+    return readJson(r, 'Paperless');
   }
 
+  /** The documents with a deadline, judged on their whole text page by page, then without it. */
   async withDeadlines() {
     const m = await this.names();
     if (!m.deadline) return [];
     // The box puts the field, empty, on every new document: ask only for those filled in (a Paperless too old for this query ignores it).
-    const docs = await this.all('/documents/?' + new URLSearchParams({ custom_fields__id__all: String(m.deadline), custom_field_query: JSON.stringify([m.deadline, 'isnull', false]), page_size: '100' }));
-    return docs.map((d) => this.normalize(m, d)).filter((d) => d.deadline);
+    const docs = await this.all('/documents/?' + new URLSearchParams({ custom_fields__id__all: String(m.deadline), custom_field_query: JSON.stringify([m.deadline, 'isnull', false]), page_size: '100' }), 2000,
+      (d) => { const x = this.normalize(m, d); return x.deadline ? this.policy.judge(x) : null; });
+    return docs.filter(Boolean);
   }
 }

@@ -1,6 +1,6 @@
 // Immich connector, read-only: smart search (the CLIP model of your own Immich) and metadata. Never fetches an image.
 // Use an API key with the asset.read permission only.
-import { clean } from '../privacy.mjs';
+import { clean, readJson } from '../privacy.mjs';
 
 export class Immich {
   constructor({ url, public_url, api_key }, fetchImpl = fetch) {
@@ -22,7 +22,7 @@ export class Immich {
     });
     if (r.status === 401 || r.status === 403) throw new Error(`Immich: access refused (HTTP ${r.status}), check the API key and its asset.read permission`);
     if (!r.ok) throw new Error(`Immich HTTP ${r.status}`);
-    const j = await r.json();
+    const j = await readJson(r, 'Immich');
     return (j.assets?.items || []).map((a) => ({
       id: String(a.id),
       owner: a.ownerId ? String(a.ownerId) : null, // Immich user id, used to scope members, never shown

@@ -67,7 +67,20 @@ export const DEFAULT_POLICY = {
   photos: { show_place: true, show_people: false, include_archived: false, max_results: 12 },
 };
 
-const MAX_SCAN = 200000; // never run the patterns on more text than this
+const MAX_SCAN = 200000; // never run the patterns on more text than this at once
+/**
+ * Does a text match one of the patterns? All of it is looked at, by overlapping slices, as it is and as a person reads it: a text layer cuts
+ * « bulletin / de paie » at the end of a line, hyphenates it, writes « fi » in one character or an accent apart, or hides characters in it.
+ */
+export function matches(patterns, text, fold = (s) => s) {
+  if (!patterns.length) return false;
+  for (let at = 0; at === 0 || at < text.length; at += MAX_SCAN - 1000) {
+    const raw = text.slice(at, at + MAX_SCAN), read = raw.normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '').replace(/[\u2010\u2011]/g, '-');
+    const line = (s) => s.replace(/\s+/g, ' '), cut = /-[^\S\n]*\r?\n\s*/g;
+    for (const t of new Set([raw, line(read), line(read.replace(cut, '-')), line(read.replace(cut, ''))].map(fold))) if (patterns.some((re) => re.test(t))) return true;
+  }
+  return false;
+}
 
 function merge(base, over) {
   if (!over || typeof over !== 'object' || Array.isArray(over)) return over === undefined ? base : over;
@@ -92,7 +105,7 @@ export class Policy {
     this.trusted = new Set(tt.filter((t) => this.allowed.has(t))); // a trusted type that is not allowed changes nothing
     const sp = p.documents.sensitive_patterns;
     if (!Array.isArray(sp) || sp.some((s) => typeof s !== 'string' || s.length > 300)) throw new Error('privacy.documents.sensitive_patterns: list of patterns (300 characters max)');
-    try { this.sensitive = sp.map((s) => new RegExp(foldName(s), 'i')); } catch (e) { throw new Error(`privacy.documents.sensitive_patterns: ${e.message}`); }
+    try { this.sensitive = sp.map((s) => new RegExp(unaccent(s).trim(), 'i')); } catch (e) { throw new Error(`privacy.documents.sensitive_patterns: ${e.message}`); }
     this.blockers = p.block_patterns.map((s) => {
       if (typeof s !== 'string' || s.length > 300) throw new Error('privacy.block_patterns: each entry must be a string (300 chars max)');
       return new RegExp(s, 'i');
@@ -123,7 +136,7 @@ export class Policy {
   classifyEvent(e) {
     if (this.privateCals.has(foldName(e.calendar ?? ''))) return { busy: true, reason: 'private calendar' };
     if (e.class === 'PRIVATE' || e.class === 'CONFIDENTIAL') return { busy: true, reason: 'private event' };
-    if (this.blockers.some((re) => re.test(e.title || ''))) return { busy: true, reason: 'secret' };
+    if (this.isSecret(e.title)) return { busy: true, reason: 'secret' };
     return { busy: false };
   }
 
@@ -133,21 +146,25 @@ export class Policy {
 
   /** Decide whether a document (title, type, content) may be shown to the model. */
   classify(doc) {
+    if (doc.judged) return doc.judged; // a list judged its papers on their text, then let go of it (see `judge`)
     const type = doc.type ?? null;
-    const text = `${doc.title || ''}\n${String(doc.content || '').slice(0, MAX_SCAN)}`;
-    if (this.blockers.some((re) => re.test(text))) return { show: false, reason: 'secret' };
+    const text = [doc.title, doc.deadline_label, doc.highlight, doc.content].map((s) => s || '').join('\n');
+    if (this.isSecret(text)) return { show: false, reason: 'secret' };
     const base = type === null ? (this.rules.documents.untyped === 'allow' ? { show: true } : { show: false, reason: 'untyped' })
       : this.allowed.has(type) ? { show: true } : this.dateOnly.has(type) ? { show: false, dateOnly: true, reason: 'date-only type' } : { show: false, reason: 'type not allowed' };
     // A misfiled payslip or bank statement: tested on what we have of it (title, text or search excerpt).
-    if ((base.show || base.dateOnly) && !(base.show && this.trusted.has(type)) && this.isSensitive(`${text}\n${doc.highlight || ''}`)) return { show: false, sensitive: true, reason: 'sensitive content' };
+    if ((base.show || base.dateOnly) && !(base.show && this.trusted.has(type)) && this.isSensitive(text)) return { show: false, sensitive: true, reason: 'sensitive content' };
     return base;
   }
 
+  /** The same document without its text, and what the rules say of it once and for all: a list never keeps every text in memory. */
+  judge(doc) { return { ...doc, content: '', judged: this.classify(doc) }; }
+
+  /** Does a text look like recovery codes, a seed phrase…? */
+  isSecret(text) { return matches(this.blockers, String(text ?? '')); }
+
   /** Does a text look like a payslip, a bank statement, a medical paper…? (accents and case ignored) */
-  isSensitive(text) {
-    const t = foldName(String(text ?? '').slice(0, MAX_SCAN));
-    return this.sensitive.some((re) => re.test(t));
-  }
+  isSensitive(text) { return matches(this.sensitive, String(text ?? ''), unaccent); }
 
   /** Mask identifiers in a text. The input is truncated first, so patterns never run on huge strings. */
   redact(text, max = MAX_SCAN) {
@@ -168,9 +185,12 @@ export class Policy {
     return Object.hasOwn(r.by_type, type ?? '') ? r.by_type[type] : r.default_days;
   }
 
-  /** Human-readable summary of the rules, for the privacy_rules tool and the docs. */
-  describe() {
-    const d = this.rules.documents;
+  /**
+   * Human-readable summary of the rules, for the privacy_rules tool and « hearthold check ».
+   * names: with the names of the hidden categories and private calendars. On the box only: to the AI and the members, they are what is hidden.
+   */
+  describe({ names = false } = {}) {
+    const d = this.rules.documents, hidden = this.rules.finances.hidden_categories, busy = this.rules.calendar.private_calendars;
     return {
       default: 'deny: a document type that is not listed below is never shown',
       shown_document_types: [...this.allowed],
@@ -184,14 +204,14 @@ export class Policy {
       budget: {
         shown: 'monthly totals per category and budgeted amounts only; never a transaction, a payee or a note'
           + { off: '', declared: ', except the prices paid for the subscriptions declared in Wallos', all: ', except the prices paid for subscriptions, and who receives the other regular payments' }[this.rules.finances.subscription_checks],
-        hidden_categories: this.rules.finances.hidden_categories.length
-          ? `${this.rules.finances.hidden_categories.join(', ')} (categories or whole groups): merged into one masked line` : 'none',
+        hidden_categories: hidden.length
+          ? `${names ? hidden.join(', ') : hidden.length} (categories or whole groups): merged into one masked line` : 'none',
         account_balances: this.rules.finances.balances ? 'shown' : 'withheld',
         max_months: this.rules.finances.max_months,
       },
       calendar: {
         shown: 'date, time, title' + (this.rules.calendar.show_location ? ' and place' : '') + ' of events and tasks; descriptions and attendees never',
-        busy_only: ['events marked private or confidential', ...this.rules.calendar.private_calendars.map((c) => `calendar ${c}`)],
+        busy_only: ['events marked private or confidential', ...(names ? busy.map((c) => `calendar ${c}`) : busy.length ? [`${busy.length} private calendar(s)`] : [])],
         max_days_ahead: this.rules.calendar.max_days,
       },
       photos: {
@@ -204,7 +224,13 @@ export class Policy {
   }
 }
 
-const foldName = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const unaccent = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const foldName = (s) => unaccent(s).trim().toLowerCase();
+
+/** The JSON of an answer. A damaged one is only named: the error of the language quotes a piece of it, which would end up in the logs. */
+export async function readJson(r, app) {
+  try { return await r.json(); } catch (e) { throw e instanceof SyntaxError ? new Error(`${app}: the answer is damaged or is not JSON`) : e; }
+}
 
 export function clean(s, n) {
   return String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, n);

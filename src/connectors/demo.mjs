@@ -30,7 +30,7 @@ export class DemoDocuments {
 
   async document(id) { return this.docs.find((d) => d.id === id) || null; }
 
-  async inventory() { return this.docs.map((d) => ({ ...d, content: '' })); }
+  async inventory({ judged = false } = {}) { return this.docs.map((d) => (judged && this.policy ? this.policy.judge(d) : { ...d, content: '' })); }
 
   async withDeadlines() { return this.docs.filter((d) => d.deadline); }
 
@@ -39,7 +39,7 @@ export class DemoDocuments {
       .map((d) => ({ ...d, content: '', modified: d.added }));
   }
 
-  async triageText(id) { return this.docs.find((d) => d.id === id)?.content || ''; }
+  async triageText(id, type) { const d = this.docs.find((x) => x.id === id); return d && d.type === type ? d.content : null; }
 
   async triageLists(exclude = []) {
     const ok = (t) => !!this.policy?.allowed.has(t);

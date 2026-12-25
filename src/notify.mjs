@@ -71,21 +71,23 @@ const T = {
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
 
+/** What a deadline is called in a message: its title only when `notify.titles` allows it, whatever the format. */
+const named = (e, titles, t) => (titles && e.source === 'documents (confidential)' ? t.secret : titles ? clean(e.title) : e.source.startsWith('subscriptions') ? t.sub : t.doc);
+
 export function formatNotices(notices, { today, titles = true, lang = 'fr', extra = 0 }) {
   const t = T[lang];
   const lines = notices.map(({ e }) => {
     const d = days(today, e.date);
     const when = d === 0 ? t.today : d < 0 ? t.late(-d) : t.in(d);
     const [y, m, dd] = e.date.split('-');
-    const what = titles && e.source === 'documents (confidential)' ? t.secret : titles ? clean(e.title) : e.source.startsWith('subscriptions') ? t.sub : t.doc;
-    return `• ${lang === 'fr' ? `${dd}/${m}` : `${y}-${m}-${dd}`} (${when}) — ${what}`;
+    return `• ${lang === 'fr' ? `${dd}/${m}` : `${y}-${m}-${dd}`} (${when}) — ${named(e, titles, t)}`;
   });
   if (extra) lines.push(t.more(extra));
   return `${t.head(notices.length + extra)}\n${lines.join('\n')}`;
 }
 
 /** Send one message. Errors carry no URL (it is a secret). */
-export async function send({ format, url, title, text, notices, timeout_s = 15 }, fetchImpl = fetch) {
+export async function send({ format, url, title, text, notices, titles = true, lang = 'fr', timeout_s = 15 }, fetchImpl = fetch) {
   let init;
   if (format === 'ntfy') {
     init = { method: 'POST', headers: { Title: title, Tags: 'calendar', 'Content-Type': 'text/plain; charset=utf-8' }, body: text };
@@ -96,7 +98,7 @@ export async function send({ format, url, title, text, notices, timeout_s = 15 }
       body: JSON.stringify({ content: content.length > 1990 ? content.slice(0, 1989) + '…' : content, allowed_mentions: { parse: [] } }) };
   } else {
     init = { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, text, items: notices.map(({ stage, overdue, e }) => ({ date: e.date, title: e.title, source: e.source, stage, overdue, link: e.link || null })) }) };
+      body: JSON.stringify({ title, text, items: notices.map(({ stage, overdue, e }) => ({ date: e.date, title: named(e, titles, T[lang]), source: e.source, stage, overdue, link: e.link || null })) }) };
   }
   let r;
   try { r = await fetchImpl(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(timeout_s * 1000) }); }
@@ -128,7 +130,7 @@ export async function runNotify({ documents, subscriptions, policy, notify, url 
   if (!notices.length) return { sent: 0, pending: 0, text: null };
   const text = formatNotices(notices, { today, titles: notify.titles, lang: notify.lang, extra: all.length - notices.length });
   if (dryRun) return { sent: 0, pending: all.length, text, dryRun: true };
-  await send({ format: notify.format, url, title: notify.title, text, notices, timeout_s: notify.timeout_s }, fetchImpl);
+  await send({ format: notify.format, url, title: notify.title, text, notices, titles: notify.titles, lang: notify.lang, timeout_s: notify.timeout_s }, fetchImpl);
   for (const n of notices) state[n.key] = n.e.date;
   const keep = addDays(today, -60);
   for (const [k, d] of Object.entries(state)) if (d < keep) delete state[k];

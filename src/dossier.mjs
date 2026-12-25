@@ -111,7 +111,7 @@ export async function planDossier({ documents, policy, dossier, sees = () => tru
     const line = { paper, found: [], withheld: [], missing: 0, more: Math.max(0, recent.length - max), too_old: recent.length ? null : hits[0]?.created || null, other_names: hits.length ? 0 : match.length };
     for (const hit of recent.slice(0, max)) {
       used.add(hit.id);
-      const full = await documents.document(hit.id); // the rules look at the text too
+      const now = await documents.document(hit.id), full = now && sees(now) ? now : null; // the rules look at the text too, and at whose paper it is by now
       const d = dossier.inventory ? { ...hit, item: itemOf(hit, full?.content) } : hit;
       const c = full ? policy.classify(full) : { show: false, reason: 'no longer in Paperless' };
       if (c.show) line.found.push(d);

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { ENV_PREFIX, HOMEPAGE, NAME } from './meta.mjs';
-import { Policy } from './privacy.mjs';
+import { Policy, readJson } from './privacy.mjs';
 import { loadConfig } from './config.mjs';
 
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -48,7 +48,7 @@ export async function probePaperless(url, token, fetchImpl = fetch) {
   if (r.status >= 300 && r.status < 400) throw new Error(`Paperless at ${url} redirects (HTTP ${r.status}): give the address Hearthold will use, e.g. http://paperless:8000`);
   if (!r.ok) throw new Error(`Paperless at ${url}: HTTP ${r.status} on /api/document_types/`);
   const version = r.headers?.get?.('x-version') || null;
-  const types = (await r.json()).results;
+  const types = (await readJson(r, 'Paperless')).results;
   const json = async (p) => { try { const x = await get(p); return x.ok ? x.json() : null; } catch { return null; } };
   const [fields, tags, ui] = await Promise.all([json('/custom_fields/?page_size=1000'), json('/tags/?page_size=1'),
     json('/ui_settings/')]); // 403 for a minimal read-only user (no view_uisettings): permissions unknown, which is fine
