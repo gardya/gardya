@@ -111,8 +111,8 @@ export function createPush({ stateDir, devices, principals, policy, at, timezone
     at,
     has: (id) => !!load(id),
     forget,
-    /** `sub`: null for the Hearthold application, which asks by itself. */
-    subscribe(id, sub, lang) { const before = load(id); write(file(id), { sub, lang, sent: before?.sent || {}, day: before?.day || null }); },
+    /** `sub`: null for the Hearthold application, which asks by itself. An alert it did not fetch yet waits. */
+    subscribe(id, sub, lang) { const before = load(id); write(file(id), { sub, lang, sent: before?.sent || {}, day: before?.day || null, ...(!sub && before?.alert ? { alert: before.alert } : {}) }); },
     /** One at a time, five an hour: true, false (not sent) or 'limit'. */
     async test(id) {
       const hour = (testing.get(id) || []).filter((t) => Date.now() - t < 3600e3), s = load(id);
