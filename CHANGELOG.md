@@ -34,6 +34,8 @@ sudo bash get.sh
 ### Corrigé
 
 - Installation coupée en route (Internet, fenêtre fermée) : la commande d'installation répondait « cette machine a déjà une box » et conseillait `sudo box update`, qui n'existait pas encore. Elle reprend maintenant l'installation. Même chose après `sudo box uninstall`.
+- Reprise d'une installation coupée : si une version plus récente est sortie entre-temps, elle est téléchargée, vérifiée et utilisée. Jamais de retour à une version plus ancienne sans le demander (`HEARTHOLD_VERSION`), et sans GitHub, la version déjà là continue.
+- Ctrl+C pendant le téléchargement des applications n'arrêtait pas l'installation : elle recommençait dix secondes plus tard.
 - Stockage distant perdu pendant une sauvegarde : la box dit en clair ce qui se passe. Le détail technique de restic ne va plus que dans le journal.
 - Installation en français : quelques bouts de phrases restaient en anglais (disque ou processeur refusé).
 - « Avant de commencer » : les écrans de Debian qui bloquaient, les questions de l'installation, et que faire si elle s'arrête.
