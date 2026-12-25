@@ -14,7 +14,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: macos-26-intel   # standard machine: free for a public repository; the arm64 ones were often not to be had
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       BOX: ${{ github.workspace }}/ios-box
     steps:
@@ -36,9 +36,20 @@ jobs:
         run: |
           set -o pipefail
           phone=$(xcrun simctl list devices available -j | node -e 'const d = Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([r]) => r.includes("iOS")).sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true })).flatMap(([, l]) => l).find((x) => /^iPhone \d+/.test(x.name)); console.log(d.udid)')
-          xcrun simctl boot "$phone" || true   # kept on afterwards, for its log
-          TEST_RUNNER_BOX_FOLDER="$BOX" xcodebuild test -project ios/Hearthold.xcodeproj -scheme Hearthold -destination "id=$phone" \
-            -resultBundlePath "$RUNNER_TEMP/result.xcresult" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning: |Test Case|Executed|\*\* |failed" 
+          run() { xcodebuild "$@" -project ios/Hearthold.xcodeproj -scheme Hearthold -destination "id=$phone" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- ; }
+          show() { tee -a "$RUNNER_TEMP/build.log" | grep -E "error:|warning: |Test Case|Executed|\*\* |failed"; }
+          run build-for-testing | show
+          # Compiled first, then the simulator, waited for until it is really up: busy with both, it never starts the tests of the screen.
+          for try in 1 2; do
+            xcrun simctl boot "$phone" || true   # kept on afterwards, for its log
+            xcrun simctl bootstatus "$phone" -b
+            rm -rf "$RUNNER_TEMP/result.xcresult"; : > "$RUNNER_TEMP/build.log"; rc=0
+            TEST_RUNNER_BOX_FOLDER="$BOX" run test-without-building -resultBundlePath "$RUNNER_TEMP/result.xcresult" -parallel-testing-enabled NO | show || rc=$?
+            [ "$rc" != 0 ] || exit 0
+            # Once more, only when the tests of the screen did not start at all. A test that fails is a failure.
+            if [ "$try" = 2 ] || ! grep -q 'failed to initialize for UI testing' "$RUNNER_TEMP/build.log" || grep -q "Test Case .*failed" "$RUNNER_TEMP/build.log"; then exit "$rc"; fi
+            xcrun simctl shutdown "$phone" || true
+          done
       - name: pictures
         if: always()
         run: |
