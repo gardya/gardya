@@ -27,9 +27,10 @@ On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Ret
 
 ## La box (préversion)
 
-Rien d'installé chez vous ? La box met Hearthold et les applications du foyer sur une machine Debian ou Ubuntu, déjà reliés entre eux : papiers, photos, agendas, budget, abonnements, mots de passe. Elle ne répond qu'au réseau local, se met à jour en une commande, et se sauvegarde chaque nuit dès que vous avez choisi où.
+Rien d'installé chez vous ? La box met Hearthold et les applications du foyer sur une machine Debian ou Ubuntu, déjà reliés entre eux : papiers, photos, agendas, budget, abonnements, mots de passe. Elle ne répond qu'au réseau local, se met à jour en une commande, et se sauvegarde chaque nuit dès que vous avez choisi où. À taper sur cette machine :
 
 ```sh
+sudo apt update && sudo apt install -y curl
 curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh && sudo bash get.sh
 ```
 
@@ -69,7 +70,7 @@ node src/cli.mjs serve --http --demo
 ou avec Docker :
 
 ```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.12.0-alpha.1 serve --http --demo
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.12.1-alpha.1 serve --http --demo
 ```
 
 Le foyer a trois membres fictifs, Camille, Dominique et leur enfant Sacha : la démo affiche aussi un jeton par membre, qui ne voit que ses données et le commun. Pour voir ce qui est au nom de quelqu'un, et le plan si cette personne quitte le foyer :
@@ -86,7 +87,7 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 ## Installer à côté de vos applications
 
 1. Créez dans Paperless un **utilisateur dédié en lecture seule** (droit « voir » sur les documents, les types, les correspondants, les tags et les champs personnalisés), puis son jeton d'API.
-2. **Le plus simple : `hearthold init`**, qui interroge votre Paperless (noms des types et droits du jeton, jamais un document), propose les règles de confidentialité et écrit `config/hearthold.json`, `config/privacy.json` et `.env` sans aucun secret. Avec Docker, depuis le dossier d'installation : `docker run --rm -it --user "$(id -u):$(id -g)" --network <réseau de Paperless> -e HEARTHOLD_PAPERLESS_TOKEN -v "$PWD:/out" ghcr.io/hearthold-app/hearthold:0.12.0-alpha.1 init --out /out`. Essai à blanc : `hearthold init --demo`. Détails : [docs/installation.md](docs/installation.md). Sinon, à la main : copiez `config/hearthold.example.json` vers `config/hearthold.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/hearthold-app/hearthold:0.12.0-alpha.1 token`.
+2. **Le plus simple : `hearthold init`**, qui interroge votre Paperless (noms des types et droits du jeton, jamais un document), propose les règles de confidentialité et écrit `config/hearthold.json`, `config/privacy.json` et `.env` sans aucun secret. Avec Docker, depuis le dossier d'installation : `docker run --rm -it --user "$(id -u):$(id -g)" --network <réseau de Paperless> -e HEARTHOLD_PAPERLESS_TOKEN -v "$PWD:/out" ghcr.io/hearthold-app/hearthold:0.12.1-alpha.1 init --out /out`. Essai à blanc : `hearthold init --demo`. Détails : [docs/installation.md](docs/installation.md). Sinon, à la main : copiez `config/hearthold.example.json` vers `config/hearthold.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/hearthold-app/hearthold:0.12.1-alpha.1 token`.
 3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `hearthold check`.
 4. `docker compose up -d` (voir [compose.yaml](compose.yaml)).
 
@@ -146,7 +147,9 @@ Signaler une faille : [SECURITY.md](SECURITY.md).
 - **0.7** : la box installe aussi agendas (Radicale), budget (Actual) et abonnements (Wallos)
 - **0.8** : téléphones réglés par QR code (`box pair`), compte Wallos créé d'office, box qui signale un changement d'adresse et retient ses réglages
 - **0.9** : la box ajoute photos (Immich), mots de passe (Vaultwarden) et blocage des pubs (AdGuard Home, facultatif) ; mise à jour en une commande (`box update`), sauvegarde chiffrée chaque nuit et restauration (`box backup`, `box restore`)
-- **0.10** : le foyer sur les téléphones (la semaine, les échéances, ajouter un papier), Claude Desktop en trois gestes, mises à jour automatiques, alertes et accès depuis l'extérieur en option ; dossiers de papiers, récap mensuel et contrôle des abonnements *(vous êtes ici)*
+- **0.10** : le foyer sur les téléphones (la semaine, les échéances, ajouter un papier), Claude Desktop en trois gestes, mises à jour automatiques, alertes et accès depuis l'extérieur en option ; dossiers de papiers, récap mensuel et contrôle des abonnements
+- **0.11** : tout retrouver sur une autre machine (`box restore`), sauvegarde sur un disque USB en une commande
+- **0.12** : un dossier de papiers prêt à envoyer (`box dossier`), sauvegarde sur un NAS *(vous êtes ici)*
 - **Ensuite** : paquets Umbrel, CasaOS et YunoHost, tableau de bord sécurité et vie privée du foyer
 
 ## Licence

@@ -17,6 +17,10 @@ case "$*" in
   *'-lf /keys/'*) f="\${!#}"; f="$BOX_DIR/secrets/\${f##*/}"; awk '{print "256 SHA256:" $3 " " $1 " (" $2 ")"}' "$f" ;;
   *ssh-keygen*) echo PRIVATE > "$BOX_DIR/secrets/backup_ssh_key"; echo 'ssh-ed25519 AAAAPUBLIC hearthold-box' > "$BOX_DIR/secrets/backup_ssh_key.pub" ;;
   *ssh-keyscan*) cat "$T/host" 2>/dev/null || echo 'nas ssh-ed25519 AAAAHOST' ;;
+  *' backup --tag'*) [ -e "$T/lost" ] || exit 0
+    for i in 1 2 3; do echo 'Save(<data/91eb20bdfc>) returned error, retrying after 5.4s: dial tcp 192.168.1.9:9000: connect: no route to host' >&2; done
+    echo 'Fatal: unable to save snapshot: dial tcp 192.168.1.9:9000: connect: no route to host' >&2; exit 1 ;;
+  *pg_dump*) echo '-- PostgreSQL database dump complete' ;;
   *'cat config'*) cat "$T/says" >&2; exit "$(cat "$T/code")" ;;
   'info '*) echo "$T" ;;
   *'config --services'*) echo caddy ;;
@@ -110,6 +114,18 @@ test('SFTP: another machine at the same address is never accepted without a pers
   typed('remplacer'); assert.match(fs.readFileSync(kept, 'utf8'), /AAAAOTHER/);
   host('nas2 ssh-ed25519 AAAATWO\n'); r = setup('nas2'); assert.equal(r.code, 0, r.said); assert.match(r.said, /Identity of this machine/);
   host('nas ssh-ed25519 AAAATHIRD\n'); r = setup(); assert.equal(r.code, 1, 'back to the first address: still known'); assert.match(r.said, /NOT the machine/);
+  x.end();
+});
+
+test('storage lost in the middle of a copy: our words for a person, those of restic for the journal', { skip }, () => {
+  const x = make();
+  fs.writeFileSync(path.join(x.B, 'backup.env'), 'BACKUP_REPO=s3:https://s.example/box\nBACKUP_LOCAL=\n'); fs.writeFileSync(path.join(x.T, 'lost'), '');
+  const night = x.run('backup.sh', 'run');
+  assert.equal(night.code, 1); assert.match(night.said, /retrying after 5\.4s[\s\S]*Fatal: unable to save/); assert.match(night.said, /does not answer: is it on, and connected\?\n.*not complete/);
+  const seen = spawnSync('script', ['-qec', `bash '${x.B}/lib/backup.sh' run`, '/dev/null'], { encoding: 'utf8', input: '', env: { ...process.env, T: x.T, BOX_DIR: x.B, BOX_LOCK_HELD: '1', BOX_MESSAGES: 'en', PATH: `${x.T}/bin:${process.env.PATH}` } });
+  assert.equal(seen.status, 1); assert.doesNotMatch(seen.stdout, /Save\(|Fatal|dial tcp/);
+  assert.equal(seen.stdout.match(/the box tries again/g).length, 1); assert.match(seen.stdout, /is it on, and connected\?[\s\S]*not complete/);
+  assert.ok(!fs.existsSync(path.join(x.B, 'backup.last')));
   x.end();
 });
 

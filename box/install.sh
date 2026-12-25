@@ -113,9 +113,10 @@ choose_apps() {
 }
 absolute_dir() { case "$1" in /*) [ "$1" != / ] ;; *) return 1 ;; esac; }
 ask_yn() { # question default(y|n) → 0 for yes
-  local q=$1 def=$2 a
+  local q=$1 def=$2 a choice
   if [ "$YES" = 1 ] || [ ! -t 0 ]; then [ "$def" = y ]; return; fi
-  read -r -p "$(t "$q") [$([ "$def" = y ] && echo O/n || echo o/N)] " a || a=""
+  if [ "$def" = y ]; then choice=$(t 'Y/n'); else choice=$(t 'y/N'); fi
+  read -r -p "$(t "$q") [$choice] " a || a=""
   a=${a:-$def}; case "$a" in [oOyY]*) return 0 ;; *) return 1 ;; esac
 }
 compose() { docker compose --project-directory "$INSTALL_DIR" -f "$INSTALL_DIR/compose.yaml" --env-file "$INSTALL_DIR/.env" "$@"; }
@@ -158,8 +159,8 @@ check_host() {
 check_immich() {
   enabled immich || return 0
   local why=""
-  if [ "$(uname -m)" = x86_64 ] && ! { grep -qw sse4_2 /proc/cpuinfo && grep -qw popcnt /proc/cpuinfo; }; then why="this processor is too old for it"
-  elif [ -z "${APPS_OPT:-}" ] && [ "$1" -lt 7600 ]; then why="8 GB of memory are advised with it, this machine has $1 MB"; fi
+  if [ "$(uname -m)" = x86_64 ] && ! { grep -qw sse4_2 /proc/cpuinfo && grep -qw popcnt /proc/cpuinfo; }; then why=$(t 'this processor is too old for it')
+  elif [ -z "${APPS_OPT:-}" ] && [ "$1" -lt 7600 ]; then why=$(t '8 GB of memory are advised with it, this machine has %s MB' "$1"); fi
   if [ -z "${APPS_OPT:-}" ] && [ -n "$why" ]; then  # not asked for: left out rather than a slow box
     APPS=${APPS% immich}
     say 'photos (Immich): not installed, %s (to have them anyway: --apps %s,immich)' "$why" "$(printf '%s' "${APPS#paperless }" | tr ' ' ',')"
@@ -263,11 +264,11 @@ check_disk_type() { # EXISTING FOLDER
   type=$(stat -f -c %T "$1" 2>/dev/null) || type=unknown
   case "$type" in
     ext2/ext3|ext4|xfs|btrfs|zfs|f2fs|bcachefs) return 0 ;;
-    tmpfs|ramfs) why="in memory only ($type): everything would be lost when the machine stops" ;;
+    tmpfs|ramfs) why=$(t 'in memory only (%s): everything would be lost when the machine stops' "$type") ;;
     # 7366746e: the ntfs3 driver of Linux, that stat has no name for
-    nfs*|smb*|cifs|fuse*|msdos|exfat|ntfs*|*7366746e*|v9fs|ceph|afs|vboxsf|vmhgfs) why="on a network share, a Windows disk, or a shared or pooled folder ($type): the databases would be damaged" ;;
+    nfs*|smb*|cifs|fuse*|msdos|exfat|ntfs*|*7366746e*|v9fs|ceph|afs|vboxsf|vmhgfs) why=$(t 'on a network share, a Windows disk, or a shared or pooled folder (%s): the databases would be damaged' "$type") ;;
     *) if ! enabled immich; then warn '%s is on a kind of disk that is not tested (%s)' "$DATA_DIR" "$type"; return 0; fi
-       why="on a kind of disk the photos (Immich) refuse ($type)" ;;
+       why=$(t 'on a kind of disk the photos (Immich) refuse (%s)' "$type") ;;
   esac
   # A box already there must still be repaired and updated.
   if [ -e "$DATA_DIR/$MARKER" ]; then warn '%s is %s. Move it to a Linux disk of this machine' "$DATA_DIR" "$why"; return 0; fi
@@ -284,7 +285,7 @@ check_disk() {
   if [ "$fs" = "$root_fs" ] && [ "$avail_gb" -lt 100 ] && [ ! -e "$DATA_DIR/$MARKER" ]; then
     warn '%s is on the system disk with %s GB free: papers and photos will fill it' "$DATA_DIR" "${avail_gb}"
     local others
-    others=$(df -P -BG -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs 2>/dev/null | awk -v r="$root_fs" 'NR>1 && $1!=r && $6!="/" && $6!~"^/boot" {gsub("G","",$4); print $6" ("$4" GB free)"}')
+    others=$(df -P -BG -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs 2>/dev/null | awk -v r="$root_fs" -v free="$(t 'GB free')" 'NR>1 && $1!=r && $6!="/" && $6!~"^/boot" {gsub("G","",$4); print $6" ("$4" "free")"}')
     if [ -n "$others" ]; then
       say 'Other disks:'; printf '  %s\n' "$others" | nl -w2 -s'. '
       if [ "$YES" = 0 ] && [ -t 0 ]; then
@@ -434,7 +435,7 @@ root_only() {
   [ -d "$d" ] || return 0
   [ "$DRY" = 1 ] || { chown -h root:root "$d"; chown -Rh root:root "$d"; }
   odd=$(find "$d" \( ! -type f ! -type d \) -o \( -type f -links +1 \) | sed -n 1p)
-  [ -z "$odd" ] || die '%s is not a plain file: it does not come from the box. Look at it, remove it, then run install.sh again' "$odd"
+  [ -z "$odd" ] || die '%s is not a plain file: it does not come from the box. Look at it, remove it, then run the same command again' "$odd"
   chmod -R u=rwX,go=rX "$d"   # no secret here, and Hearthold must read it
 }
 
@@ -823,7 +824,7 @@ pull_images() {
     compose pull -q --policy missing && return 0
     say 'download interrupted, trying again in %s seconds' "$wait"; sleep "$wait"
   done
-  compose pull -q --policy missing || die 'the images could not be downloaded: see the message above, then run install.sh again'
+  compose pull -q --policy missing || die 'the images could not be downloaded: see the message above, then run the same command again'
 }
 
 # On a box already running: « compose up » does not restart a container when only the content of its files changed, so
@@ -977,8 +978,8 @@ wire_immich() {
 # Not « box up »: it would open applications whose account is perhaps not created yet.
 CLOSED=0; PENDING=0
 closed_notice() {
-  [ "$PENDING" = 0 ] || t '\nThe new settings are NOT applied: a box already running goes on with the old ones, access included.\nFix the error above, then run install.sh again.\n' >&2
-  [ "$CLOSED" = 0 ] || t '\nThe installation did not finish: the box is closed (nothing answers), its data is intact.\nFix the error above, then run install.sh again: it opens the box when everything is ready.\n' >&2
+  [ "$PENDING" = 0 ] || t '\nThe new settings are NOT applied: a box already running goes on with the old ones, access included.\nFix the error above, then run the same command again.\n' >&2
+  [ "$CLOSED" = 0 ] || t '\nThe installation did not finish: the box is closed (nothing answers), its data is intact.\nFix the error above, then run the same command again: it opens the box when everything is ready.\n' >&2
 }
 
 # NAME.local, announced on the home network (mDNS): Windows, macOS, iPhone, Linux and recent Android find it by themselves.
@@ -1033,6 +1034,7 @@ answers() {
 
 main() {
   trap closed_notice EXIT
+  trap 'exit 130' INT   # else Ctrl+C is lost when « docker compose » ends by itself on it, and the download starts again
   own_install_dir
   remember
   if [ "$DRY" = 1 ]; then

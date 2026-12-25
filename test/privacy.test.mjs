@@ -75,3 +75,21 @@ test('reminder days per type with a default', () => {
   assert.equal(fr.reminderDays('Autre'), 7);
   assert.equal(fr.reminderDays(null), 7);
 });
+
+test('numbers are masked whatever stands between their groups, and in small letters', () => {
+  const all = new Policy({ redact: { phone: true } }), numbers = { IBAN: ['FR76 3000 6000 0112 3456 7890 189', 'NL91 ABNA 0417 1643 00'], NIR: ['1 85 05 78 006 084 36', '1 85 05 2A 006 084 36'], CARD: ['4111 1111 1111 1111'], PHONE: ['06 12 34 56 78', '+33 6 12 34 56 78'], NUMBER: ['4471 2209 8813'] };
+  for (const [label, list] of Object.entries(numbers)) for (const n of list) for (const sep of [' ', '\u00a0', '\u202f', '\u2009', '\t', '-', '\u2011', '\u2013', '.', '\u200b', '  ', '\u00a0 ', ' \u202f ', '\ufeff', ''])
+    for (const v of [n, n.toLowerCase()]) assert.equal(all.redact(`Voici ${v.replaceAll(' ', sep)}.`), `Voici [${label}].`, `${label} ${JSON.stringify(sep)} ${v}`);
+  assert.match(all.excerpt('Compte : fr76\u00a03000\u202f6000 0112 3456 7890 189').text, /^Compte : \[IBAN\]$/);
+});
+
+test('ordinary sentences, dates and amounts are left as they are', () => {
+  for (const s of ['Du 12 mars 2026 pour deux mois', 'le12 mars 2026 pour nous deux', 'Payé 1\u202f234,56 € le 24/12/2026', 'DU 12 MARS 2026 POUR LE LOYER', 'Réf. AB12, 2 pages, 2025-2026', 'De 2020 à 2026, 12 000 km', 'Séjour 2026-12-25 - 2027-01-03', '12/03/2026 12/04/2026'])
+    assert.equal(fr.redact(s), s);
+});
+
+test('masking stays fast on a hostile text', () => {
+  const t = Date.now();
+  for (const s of ['1 ', 'aa11 ', 'A1', '1\u00a0', '1   ', 'aa11   ', '0 1.']) new Policy({ redact: { phone: true, email: true } }).redact(s.repeat(100000));
+  assert.ok(Date.now() - t < 5000, `${Date.now() - t} ms`);
+});
