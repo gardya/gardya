@@ -23,10 +23,11 @@ function run(label, more = [], cut = 0) {
   return new Promise((resolve) => {
     console.log(`\n=== ${label}`);
     const zips = fs.readdirSync(dir).filter((f) => f.endsWith('.zip')).sort().map((f) => `${dir}/${f}`);
-    const p = spawn(bin, ['upload', 'from-google-photos', `--server=${base}`, `--api-key=${key.secret}`, '--no-ui', '--pause-immich-jobs=false', '--concurrent-tasks=2', ...more, ...zips], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const log = `${dir}/log-${Date.now()}.txt`;
+    const p = spawn(bin, ['upload', 'from-google-photos', `--log-file=${log}`, `--server=${base}`, `--api-key=${key.secret}`, '--no-ui', '--pause-immich-jobs=false', '--concurrent-tasks=2', ...more, ...zips], { stdio: ['ignore', 'pipe', 'pipe'] });
     let said = '', over = false;
     for (const s of [p.stdout, p.stderr]) s.on('data', (b) => { said += b; });
-    p.on('close', (code, signal) => { over = true; const lines = said.replaceAll(key.secret, '***').split(/[\r\n]+/).filter(Boolean); console.log(lines.slice(-60).join('\n')); console.log(`exit ${code} ${signal ?? ''}`); resolve({ code, signal, said }); });
+    p.on('close', (code, signal) => { over = true; const lines = said.replaceAll(key.secret, '***').split(/[\r\n]+/).filter(Boolean); console.log(lines.slice(-60).join('\n')); console.log(`exit ${code} ${signal ?? ''}`); resolve({ code, signal, said: said + (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '') }); });
     if (cut) (async () => { while (!over) { if ((await api('GET', '/assets/statistics')).total >= cut) return p.kill('SIGKILL'); await wait(50); } })();
   });
 }
@@ -45,7 +46,8 @@ let all = await everything(); const left = [...want.trashed, ...want.withoutSide
 check('exit 0', again.code === 0, again.code);
 check('all but the bin and the files without a sidecar', all.length === want.files - left.length, [all.length, want.files - left.length]);
 check('nothing twice', new Set(all.map((a) => a.checksum)).size === all.length);
-check('left out: named by immich-go itself', left.every((n) => again.said.normalize('NFC').includes(n)), left.filter((n) => !again.said.normalize('NFC').includes(n)));
+for (const n of left) console.log('  its log:', again.said.normalize('NFC').split('\n').filter((l) => l.includes(n)).slice(0, 4).join('\n           ').replaceAll(key.secret, '***'));
+check('left out: named in the log of immich-go', left.every((n) => again.said.normalize('NFC').includes(n)), left.filter((n) => !again.said.normalize('NFC').includes(n)));
 await run('with the files without a sidecar', ['--include-unmatched']);
 all = await everything();
 check('all but the bin', all.length === want.files - want.trashed.length, [all.length, want.files - want.trashed.length]);
