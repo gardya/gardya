@@ -1,0 +1,41 @@
+name: Trial immich-go
+# Only for the branch of the trial: an invented Google export, brought by immich-go into the Immich pinned by the box.
+on:
+  push:
+    branches: [essai/immich-go]
+permissions:
+  contents: read
+concurrency:
+  group: essai-immich-go
+  cancel-in-progress: true
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERSION: v0.32.0
+      SHA256: 6e2ad86bafdadb9466d6515de7cb882726c0aea1a21d51164dff361d7d480a97
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: immich-go, by version and checksum
+        run: |
+          curl -fsSLo go.tgz "https://github.com/simulot/immich-go/releases/download/$VERSION/immich-go_Linux_x86_64.tar.gz"
+          echo "$SHA256  go.tgz" | sha256sum -c
+          mkdir go && tar -xzf go.tgz -C go immich-go && go/immich-go version
+      - name: Immich, as the box pins it
+        run: |
+          img() { awk -v n="$1" '$1 == n { print $2 }' box/versions.lock; }
+          docker network create t
+          docker run -d --name db --network t --shm-size 128m -e POSTGRES_DB=immich -e POSTGRES_USER=immich -e POSTGRES_PASSWORD=trial -e POSTGRES_INITDB_ARGS=--data-checksums "$(img IMMICHDB)"
+          docker run -d --name redis --network t "$(img VALKEY)"
+          until docker exec db pg_isready -h 127.0.0.1 -U immich -d immich; do sleep 2; done
+          docker run -d --name immich --network t -p 127.0.0.1:2283:2283 -e DB_HOSTNAME=db -e DB_USERNAME=immich -e DB_DATABASE_NAME=immich -e DB_PASSWORD=trial -e REDIS_HOSTNAME=redis "$(img IMMICH)"
+          for i in $(seq 90); do curl -fsS http://127.0.0.1:2283/api/server/ping && exit 0; sleep 2; done; docker logs immich; exit 1
+      - name: the invented export
+        run: |
+          docker exec immich sh -c 'ffmpeg -v error -f lavfi -i testsrc=d=1:s=128x128 -pix_fmt yuv420p /tmp/v.mp4'
+          docker cp immich:/tmp/v.mp4 v.mp4
+          node box/test/takeout-photos.mjs takeout 400 v.mp4 | tee expected.json; ls -l takeout
+      - run: node box/test/immich-go.mjs go/immich-go takeout expected.json
+      - if: always()
+        run: docker logs immich 2>&1 | grep -E "ERROR|WARN" | cut -c1-300 | sort | uniq -c | sort -rn | head -30
