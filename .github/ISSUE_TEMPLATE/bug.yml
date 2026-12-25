@@ -25,4 +25,4 @@ body:
     id: version
     attributes:
       label: Version
-      placeholder: "0.13.0-alpha.1, Docker / Node 24, Paperless 2.x"
+      placeholder: "0.13.1-alpha.1, Docker / Node 24, Paperless 2.x"

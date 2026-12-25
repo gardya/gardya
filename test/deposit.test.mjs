@@ -117,6 +117,7 @@ test('deposit: types by content, names cleaned', () => {
   assert.equal(fileName('Papier%202026-12-24%2010h30.pdf', 'pdf'), 'Papier 2026-12-24 10h30.pdf');
   assert.match(fileName('%E0%A4%A', 'pdf'), /^document \d{4}-\d\d-\d\d\.pdf$/); assert.match(fileName('..', 'jpg'), /^document /);
   assert.equal(fileName('a'.repeat(300), 'png').length, 104);
+  assert.equal(fileName(`${'.'.repeat(400)}x${'. '.repeat(1e6)}!`, 'png'), `x.png`); const at = Date.now(); fileName(`a${'. '.repeat(2e6)}!`, 'png'); assert.ok(Date.now() - at < 1000, 'a trapped name takes no time');
 });
 
 test('deposit: a separate token, never given to the AI', () => {

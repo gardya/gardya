@@ -8,6 +8,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - L'image Docker est signée, comme l'archive de la box. Pour la vérifier : [docs/installation.md](docs/installation.md).
 - La page de chaque version dit comment installer la box.
 
+### Corrigé
+- Un papier envoyé avec un nom très long et piégé ne peut plus occuper la box pendant le nettoyage de ce nom.
+
+## [0.13.1-alpha.1] - 2026-12-25
+
+**Correction de confidentialité, à installer si vous avez la 0.13.0 ou une version plus ancienne** : `sudo box update`.
+
+### Corrigé
+
+- Le titre d'un papier confidentiel mal classé pouvait apparaître dans les échéances et dans les résultats de recherche donnés à l'IA, quand ce qui le trahit (« Bulletin de paie »…) arrivait loin dans son texte : ces listes n'en lisaient que le début. Elles jugent maintenant sur le texte entier. Le contenu lui-même était déjà refusé à l'ouverture.
+
 ## [0.13.0-alpha.1] - 2026-12-25
 
 **La maison dans la poche : un nouvel écran, une IA que vous choisissez, et des messages sur le téléphone.** C'est une version d'essai : gardez une autre copie de ce qui compte.
