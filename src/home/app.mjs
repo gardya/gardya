@@ -21,6 +21,7 @@ const T = fr ? {
   bad: 'Code refused: it works once, for 5 minutes. Ask the box for a new one.', leave: 'Disconnect this device', sure: 'Tap again to confirm', demo: 'Demonstration: this household is invented.', close: 'Close',
 };
 const { askBar, askView, forget, title: askTitle } = await import('./ask.mjs');
+const { pushSection } = await import('./push.mjs');
 const { depositSection, dropShared } = await import('./deposit.mjs'); // after the language is known
 const main = document.getElementById('main'), nav = document.getElementById('nav');
 const post = (name, body = {}) => fetch(name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -104,6 +105,7 @@ const SCREENS = {
     }
     if (d.links.length) out.push(section(T.links, el('div', { className: 'apps' }, ...d.links.map((l) => open(l.url, 'app', el('span', { className: 'tile' }, icon(linkIcon(l.name))), text('span', '', l.name))))));
     if (d.demo) return [...out, empty(T.demo)];
+    if (d.push) out.push(pushSection(d.push, load));
     let armed = false;
     const leave = button('quiet', async () => { if (!armed) { armed = true; leave.textContent = T.sure; return; } try { await post('leave'); load(); } catch { offline(); } }, T.leave);
     return [...out, section(T.device, leave)];

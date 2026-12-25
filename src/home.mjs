@@ -7,6 +7,8 @@ import path from 'node:path';
 import { buildTools, collectDeadlines } from './tools.mjs';
 import { addDays, today } from './dates.mjs';
 import { createDeposit } from './deposit.mjs';
+import { createPush, parseSubscription } from './push.mjs';
+import { localTime } from './triage-schedule.mjs';
 import { askable, createAssistant, FakeChat, parseTurns } from './ask.mjs';
 
 const CODE_MINUTES = 5, TRIES = 5, DAY = 864e5, KEEP_DAYS = 180;
@@ -17,11 +19,13 @@ const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.lengt
 
 export function parseHome(raw = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('home: an object is expected');
-  const h = { enabled: false, state_dir: 'home-state', public_url: null, links: [], budget: false, deposit: false, assistant: false, assistant_tokens_per_day: 150000, ...raw };
-  for (const k of Object.keys(h)) if (!['enabled', 'state_dir', 'public_url', 'links', 'budget', 'deposit', 'assistant', 'assistant_tokens_per_day'].includes(k)) throw new Error(`home: unknown setting "${k}"`);
+  const h = { enabled: false, state_dir: 'home-state', public_url: null, links: [], budget: false, deposit: false, assistant: false, assistant_tokens_per_day: 150000, notifications: false, notifications_at: '08:00', timezone: 'Europe/Paris', ...raw };
+  for (const k of Object.keys(h)) if (!['enabled', 'state_dir', 'public_url', 'links', 'budget', 'deposit', 'assistant', 'assistant_tokens_per_day', 'notifications', 'notifications_at', 'timezone'].includes(k)) throw new Error(`home: unknown setting "${k}"`);
   if (typeof h.enabled !== 'boolean') throw new Error('home.enabled: true or false');
-  for (const k of ['budget', 'deposit', 'assistant']) if (typeof h[k] !== 'boolean') throw new Error(`home.${k}: true or false`);
+  for (const k of ['budget', 'deposit', 'assistant', 'notifications']) if (typeof h[k] !== 'boolean') throw new Error(`home.${k}: true or false`);
   if (!(Number.isInteger(h.assistant_tokens_per_day) && h.assistant_tokens_per_day >= 1000 && h.assistant_tokens_per_day <= 100000000)) throw new Error('home.assistant_tokens_per_day: integer in 1000..100000000');
+  if (typeof h.notifications_at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(h.notifications_at)) throw new Error('home.notifications_at: a time such as "08:00"');
+  try { localTime(new Date(0), h.timezone); } catch { throw new Error('home.timezone: unknown time zone'); }
   if (typeof h.state_dir !== 'string' || !h.state_dir) throw new Error('home.state_dir: a folder is expected');
   const web = (u, what) => { let x; try { x = new URL(u); } catch { throw new Error(`${what}: a web address is expected`); } if (!['http:', 'https:'].includes(x.protocol)) throw new Error(`${what}: http or https only`); return x; };
   if (h.public_url !== null) { const u = web(h.public_url, 'home.public_url'); if (u.protocol !== 'https:') throw new Error('home.public_url: https is required (the phone keeps its key in a cookie)'); h.public_url = u.origin; }
@@ -95,7 +99,7 @@ export class Devices {
   }
 }
 
-const FILES = { '': ['index.html', 'text/html; charset=utf-8'], 'app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'], 'deposit.mjs': ['deposit.mjs', 'text/javascript; charset=utf-8'], 'sw.mjs': ['sw.mjs', 'text/javascript; charset=utf-8'], 'ask.mjs': ['ask.mjs', 'text/javascript; charset=utf-8'], 'ui.mjs': ['ui.mjs', 'text/javascript; charset=utf-8'],
+const FILES = { '': ['index.html', 'text/html; charset=utf-8'], 'app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'], 'deposit.mjs': ['deposit.mjs', 'text/javascript; charset=utf-8'], 'sw.mjs': ['sw.mjs', 'text/javascript; charset=utf-8'], 'ask.mjs': ['ask.mjs', 'text/javascript; charset=utf-8'], 'push.mjs': ['push.mjs', 'text/javascript; charset=utf-8'], 'ui.mjs': ['ui.mjs', 'text/javascript; charset=utf-8'],
   'style.css': ['style.css', 'text/css; charset=utf-8'], 'manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], 'icon-180.png': ['icon-180.png', 'image/png'], 'icon-512.png': ['icon-512.png', 'image/png'] };
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" };
@@ -121,6 +125,7 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
   const files = Object.fromEntries(Object.entries(FILES).map(([k, [f, type]]) => [k, { type, body: fs.readFileSync(new URL(`./home/${f}`, import.meta.url)) }]));
   const deposit = home.deposit && depositTo ? createDeposit({ ...depositTo, audit: audit.forClient('home'), log, fetchImpl }) : null;
   const assistant = home.assistant && (llm || demo) ? createAssistant({ llm: demo ? new FakeChat() : llm, url: demo ? null : llmUrl, atHome: llmAtHome, policy, stateDir: demo ? null : home.state_dir, tokensPerDay: home.assistant_tokens_per_day, log }) : null;
+  const push = home.notifications && !demo ? createPush({ stateDir: home.state_dir, devices, principals, policy, at: home.notifications_at, timezone: home.timezone, audit: audit.forClient('home'), log, fetchImpl }) : null;
   if (deposit) { // « Share » of Android offers Hearthold only where papers can be added
     const m = files['manifest.webmanifest'];
     m.body = JSON.stringify({ ...JSON.parse(m.body), share_target: { action: '/home/share', method: 'POST', enctype: 'multipart/form-data', params: { files: [{ name: 'files', accept: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/tiff'] }] } } });
@@ -139,7 +144,7 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
     if (due) seen.record({ tool: 'home_deadlines', args: {}, shown: due.filter((e) => e.document_id).map((e) => e.document_id) });
     return { today: today(), events: week && week.events, tasks: week && week.tasks,
       deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, ...parts(e), link: (!demo && e.link) || undefined })),
-      budget: money && month(money), links: home.links, demo: demo || undefined, assistant: assistant ? assistant.where : undefined, deposit: deposit && device.deposit ? (who.id === null ? 'household' : 'member') : undefined };
+      budget: money && month(money), links: home.links, demo: demo || undefined, assistant: assistant ? assistant.where : undefined, push: push && device.id ? { key: push.key, at: push.at, on: push.has(device.id) } : undefined, deposit: deposit && device.deposit ? (who.id === null ? 'household' : 'member') : undefined };
   }
 
   /** One question. The conversation lives in the page: the box keeps nothing of it, only the audit log of what the tools gave. */
@@ -156,7 +161,21 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
     return send(r.error ? { limit: 429, busy: 409 }[r.error] || 502 : 200, r);
   }
 
-  return async function handle(req, res, url) {
+  /** This phone takes notifications, stops, or asks for a test. */
+  async function notifications(req, send, id) {
+    if (!push) return send(403, { error: 'notifications are off' }, { Connection: 'close' });
+    let text = '', b;
+    try { for await (const c of req) { text += c; if (text.length > 4096) return send(413, { error: 'too large' }, { Connection: 'close' }); } } catch { return; }
+    try { b = JSON.parse(text); } catch { /* refused below */ }
+    if (b?.off === true) { push.forget(id); return send(200, { ok: true }); }
+    if (b?.test === true) return (await push.test(id)) ? send(200, { ok: true }) : send(502, { error: 'not sent' });
+    const sub = b && parseSubscription(b.subscription);
+    if (!sub) return send(400, { error: 'refused' });
+    push.subscribe(id, sub, b.lang === 'en' ? 'en' : 'fr');
+    return send(200, { ok: true });
+  }
+
+  async function handle(req, res, url) {
     const send = (code, body, extra = {}) => { res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...extra }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
     if (url.pathname === '/home') return send(308, '', { Location: '/home/' });
     const name = url.pathname.slice('/home/'.length);
@@ -164,7 +183,7 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
     // Shared before the service worker was ready: nothing is taken, the page opens.
     if (name === 'share') { req.resume(); return send(303, '', { Location: '/home/' }); }
     const adding = name === 'deposit' && req.method === 'POST';
-    if (name === 'pair' || name === 'leave' || name === 'ask' || adding) {
+    if (name === 'pair' || name === 'leave' || name === 'ask' || name === 'push' || adding) {
       if (req.method !== 'POST') return send(405, { error: 'POST only' }, { Allow: 'POST' }); // opening a link never uses the code
       let origin = null;
       try { origin = new URL(req.headers.origin).host; } catch { /* missing or « null » */ }
@@ -181,17 +200,18 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
       audit.record({ tool: 'home_pair', args: { device: d.id } });
       return send(200, { ok: true }, { 'Set-Cookie': cookie(d.cookie, KEEP_DAYS) });
     }
-    if (name === 'data' || name === 'leave' || name === 'deposit' || name === 'ask') {
+    if (name === 'data' || name === 'leave' || name === 'deposit' || name === 'ask' || name === 'push') {
       const given = String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
       if (demo && name === 'ask') return ask(req, send, principals[0], 'demo');
       if (demo) return name === 'data' ? send(200, await data(principals[0], {})) : send(403, { error: 'not in the demo' }, { Connection: 'close' });
       const d = devices.find(given);
       // The member is looked up every time: once out of the configuration, their devices open nothing.
       const who = d && principals.find((p) => p.id === d.member);
-      if (d && (!who || name === 'leave')) devices.remove(d.id);
+      if (d && (!who || name === 'leave')) { devices.remove(d.id); push?.forget(d.id); }
       if (name === 'leave') return send(200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
       if (!who) return send(401, { error: 'not paired' }, given ? { 'Set-Cookie': cookie('', 0) } : {});
       if (name === 'ask') return ask(req, send, who, d.id);
+      if (name === 'push') return notifications(req, send, d.id);
       if (name === 'deposit') {
         if (!deposit || !d.deposit) return send(403, { error: 'this phone may not add papers' }, { Connection: 'close' });
         const r = adding ? await deposit.add(req, d.id, () => !!devices.find(given)) : await deposit.status(url.searchParams.get('task'), d.id, who.id !== null);
@@ -201,5 +221,7 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
     }
     const f = Object.hasOwn(files, name) ? files[name] : null;
     return f ? send(200, req.method === 'HEAD' ? '' : f.body, { 'Content-Type': f.type }) : send(404, { error: 'not found' });
-  };
+  }
+  handle.push = push; // started by the server, not by the tests
+  return handle;
 }

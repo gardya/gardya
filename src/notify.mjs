@@ -64,9 +64,9 @@ export function dueNotices(events, today, sent = {}) {
 
 const T = {
   fr: { head: (n) => (n > 1 ? `${n} échéances à surveiller` : '1 échéance à surveiller'), today: "aujourd'hui", late: (d) => `en retard de ${d} j`,
-    in: (d) => (d === 1 ? 'demain' : `dans ${d} j`), doc: 'un papier', sub: 'un abonnement', more: (n) => `… et ${n} de plus` },
+    in: (d) => (d === 1 ? 'demain' : `dans ${d} j`), doc: 'un papier', secret: 'un papier confidentiel', sub: 'un abonnement', more: (n) => `… et ${n} de plus` },
   en: { head: (n) => (n > 1 ? `${n} deadlines to watch` : '1 deadline to watch'), today: 'today', late: (d) => `${d} d overdue`,
-    in: (d) => (d === 1 ? 'tomorrow' : `in ${d} d`), doc: 'a paper', sub: 'a subscription', more: (n) => `… and ${n} more` },
+    in: (d) => (d === 1 ? 'tomorrow' : `in ${d} d`), doc: 'a paper', secret: 'a confidential paper', sub: 'a subscription', more: (n) => `… and ${n} more` },
 };
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
@@ -77,7 +77,7 @@ export function formatNotices(notices, { today, titles = true, lang = 'fr', extr
     const d = days(today, e.date);
     const when = d === 0 ? t.today : d < 0 ? t.late(-d) : t.in(d);
     const [y, m, dd] = e.date.split('-');
-    const what = titles ? clean(e.title) : e.source.startsWith('subscriptions') ? t.sub : t.doc;
+    const what = titles && e.source === 'documents (confidential)' ? t.secret : titles ? clean(e.title) : e.source.startsWith('subscriptions') ? t.sub : t.doc;
     return `• ${lang === 'fr' ? `${dd}/${m}` : `${y}-${m}-${dd}`} (${when}) — ${what}`;
   });
   if (extra) lines.push(t.more(extra));
