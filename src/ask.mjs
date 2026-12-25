@@ -25,12 +25,13 @@ export function parseTurns(raw) {
   return turns.every(Boolean) && turns.at(-1).role === 'user' ? turns : null;
 }
 
-/** Tokens used today, kept on disk: a restart does not give the day's allowance again. */
+/** Tokens used today, kept on disk: a restart does not give the day's allowance again. The demo (no folder) writes nothing. */
 class Allowance {
-  constructor(dir, max) { this.file = path.join(dir, 'assistant.json'); this.max = max; this.dir = dir; }
-  used() { try { const s = JSON.parse(fs.readFileSync(this.file, 'utf8')); return s.day === today() && s.tokens >= 0 ? s.tokens : 0; } catch { return 0; } }
+  constructor(dir, max) { this.file = dir && path.join(dir, 'assistant.json'); this.max = max; this.dir = dir; }
+  used() { if (!this.file) return 0; try { const s = JSON.parse(fs.readFileSync(this.file, 'utf8')); return s.day === today() && s.tokens >= 0 ? s.tokens : 0; } catch { return 0; } }
   left() { return this.max - this.used(); }
   add(n) {
+    if (!this.file) return;
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     fs.writeFileSync(this.file + '.tmp', JSON.stringify({ day: today(), tokens: this.used() + n }), { mode: 0o600 });
     fs.renameSync(this.file + '.tmp', this.file);

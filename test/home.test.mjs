@@ -150,6 +150,9 @@ test('demo: the screen opens without a code, on the invented household only, and
     assert.equal(r.status, 200);
     assert.equal(r.headers.get('set-cookie'), null);
     assert.equal(d.demo, true);
+    const q = await fetch(at + '/home/ask', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: at }, body: JSON.stringify({ turns: [{ role: 'user', content: 'Quand finit mon assurance ?' }] }) });
+    assert.match((await q.json()).text, /assurance/i);
+    assert.equal(fs.existsSync(path.join(cfg.home.state_dir, 'assistant.json')), false, 'the demo writes nothing');
     assert.ok(d.deadlines.length && d.budget.spent);
     assert.ok(d.deadlines.every((e) => !e.link), 'the addresses of the demo lead nowhere');
     const p = await fetch(at + '/home/deposit', { method: 'POST', headers: { Origin: at, 'Content-Type': 'application/octet-stream' }, body: 'x' });
