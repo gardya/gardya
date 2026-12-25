@@ -4,6 +4,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.13.0-alpha.1] - 2026-12-25
+
+**La maison dans la poche : un nouvel écran, une IA que vous choisissez, et des messages sur le téléphone.** C'est une version d'essai : gardez une autre copie de ce qui compte.
+
+- **Rien ne part vers une IA sans vous** : l'assistant est éteint. `sudo box ai on` pour choisir le service, ou un modèle chez vous.
+- **Notifications** : proposées sur la box, mais chaque téléphone doit dire oui.
+- **Pas encore essayé sur un vrai iPhone ni un vrai téléphone Android** : seulement sur un Android virtuel et dans des navigateurs d'ordinateur. Dites-nous ce que vous voyez.
+
 ### Ajouté
 
 - Écran du foyer redessiné : quatre onglets (accueil, agenda, échéances, maison), la prochaine échéance en grand, les montants, une allure Android ou iPhone, et une vraie mise en page sur ordinateur.
