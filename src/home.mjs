@@ -93,7 +93,7 @@ export class Devices {
   }
 }
 
-const FILES = { '': ['index.html', 'text/html; charset=utf-8'], 'app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'], 'deposit.mjs': ['deposit.mjs', 'text/javascript; charset=utf-8'], 'sw.mjs': ['sw.mjs', 'text/javascript; charset=utf-8'],
+const FILES = { '': ['index.html', 'text/html; charset=utf-8'], 'app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'], 'deposit.mjs': ['deposit.mjs', 'text/javascript; charset=utf-8'], 'sw.mjs': ['sw.mjs', 'text/javascript; charset=utf-8'], 'ui.mjs': ['ui.mjs', 'text/javascript; charset=utf-8'],
   'style.css': ['style.css', 'text/css; charset=utf-8'], 'manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], 'icon-180.png': ['icon-180.png', 'image/png'], 'icon-512.png': ['icon-512.png', 'image/png'] };
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" };
@@ -103,6 +103,13 @@ const deviceName = (ua) => (/iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iP
 function month({ months: [m], currency, data_as_of }) {
   return { currency, as_of: data_as_of ? String(data_as_of).slice(0, 10) : null, spent: m.expenses, received: m.income,
     over: m.expenses_by_category.filter((c) => c.budgeted > 0 && c.left <= -1 && c.category !== '(masked)').map((c) => ({ name: c.category, by: -c.left })) };
+}
+
+/** What the screen lays out apart: nature, reason and amount. Nothing more than the title already says, and nothing for a confidential paper. */
+function parts(e) {
+  if (e.source === 'documents (confidential)') return { kind: 'paper' };
+  if (e.source !== 'subscriptions') { const [label, ...name] = e.title.split(' : '); return name.length ? { kind: 'paper', label, name: name.join(' : ') } : { kind: 'paper', name: e.title }; }
+  return e.pay ? { kind: 'payment', name: e.pay.name, amount: e.pay.amount, currency: e.pay.currency } : { kind: 'end' };
 }
 
 /** `principals`: the household (id null) and each member of the configuration, with their own sources. `demo`: the household is
@@ -128,7 +135,7 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
       spending ? part(() => spending.run({ months: 1 })) : undefined]);
     if (due) seen.record({ tool: 'home_deadlines', args: {}, shown: due.filter((e) => e.document_id).map((e) => e.document_id) });
     return { today: today(), events: week && week.events, tasks: week && week.tasks,
-      deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, link: (!demo && e.link) || undefined })),
+      deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, ...parts(e), link: (!demo && e.link) || undefined })),
       budget: money && month(money), links: home.links, demo: demo || undefined, deposit: deposit && device.deposit ? (who.id === null ? 'household' : 'member') : undefined };
   }
 

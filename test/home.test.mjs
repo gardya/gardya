@@ -32,7 +32,7 @@ const connect = async (member) => cookieOf(await pair(devices.newCode(member)));
 test('home: the page is open, holds no data and allows nothing foreign', async () => {
   const r = await fetch(base + '/home', { redirect: 'manual' });
   assert.equal(r.status, 308); assert.equal(r.headers.get('location'), '/home/');
-  for (const f of ['', 'app.mjs', 'sw.mjs', 'style.css', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png']) assert.equal((await fetch(`${base}/home/${f}`)).status, 200, f);
+  for (const f of ['', 'app.mjs', 'sw.mjs', 'style.css', 'ui.mjs', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png']) assert.equal((await fetch(`${base}/home/${f}`)).status, 200, f);
   const page = await fetch(base + '/home/');
   assert.match(page.headers.get('content-security-policy'), /^default-src 'none'; script-src 'self';/);
   assert.doesNotMatch(page.headers.get('content-security-policy'), /unsafe/);
@@ -73,6 +73,9 @@ test('home: the week and the deadlines, under the privacy rules', async () => {
   assert.ok(d.events.some((e) => e.title === 'Dentiste Sacha') && d.events.some((e) => e.busy));
   assert.ok(d.deadlines.some((e) => /Taxe foncière/.test(e.title)));
   assert.deepEqual(d.links, [{ name: 'Papiers', url: 'https://box:8443/' }]);
+  const tax = d.deadlines.find((e) => /Taxe foncière/.test(e.title)), paid = d.deadlines.find((e) => e.kind === 'payment');
+  assert.deepEqual([tax.kind, tax.label, tax.name], ['paper', 'Date limite de paiement', 'Taxe foncière 2026']);
+  assert.ok(paid.amount > 0 && paid.currency === 'EUR' && paid.title.startsWith(paid.name));
   assert.doesNotMatch(text, /psychologue|Bulletin de salaire|cardiologie/);
 });
 
@@ -153,4 +156,18 @@ test('demo: the screen opens without a code, on the invented household only, and
     assert.equal(p.status, 403);
     assert.equal((await fetch(at + '/mcp', { method: 'POST' })).status, 401, 'the AI still needs its token');
   } finally { s.close(); }
+});
+
+test('home: a confidential paper gives its date only, and the AI gets no new field', async () => {
+  const documents = { async withDeadlines() { return [{ id: 7, type: 'Bulletin de salaire', title: 'Paie secrète', deadline: today(), deadline_label: 'Objet secret', tags: [], correspondent: 'Employeur secret' }]; } };
+  const policy = { rules: { reminders: {} }, classify: () => ({ sensitive: true }), reminderDays: () => 7 };
+  const s = createHttpServer({ server: app.server, token: TOKEN, sources: app.sources, cfg: { http: {} }, home: createHome({ home: { ...parseHome({}), state_dir: dir }, principals: [{ id: null, sources: { documents } }], policy, audit: app.audit }) });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const text = await (await fetch(`http://127.0.0.1:${s.address().port}/home/data`, { headers: { Cookie: await connect(null) } })).text();
+  s.close();
+  assert.deepEqual(JSON.parse(text).deadlines, [{ date: today(), title: null, kind: 'paper' }]);
+  assert.doesNotMatch(text, /secr/i);
+  const { buildTools } = await import('../src/tools.mjs');
+  const r = await buildTools({ ...app.sources, policy: loadConfig({ demo: true }).policy, audit: app.audit }).find((t) => t.name === 'upcoming_deadlines').run({ days: 30 });
+  assert.ok(r.deadlines.some((e) => e.source === 'subscriptions') && r.deadlines.every((e) => !('pay' in e)));
 });

@@ -268,7 +268,7 @@ export function buildTools({ documents, subscriptions, finances, calendar, photo
         const from = addDays(today(), -7), to = addDays(today(), n);
         const ev = await collectDeadlines({ documents, subscriptions, policy }, from, to);
         audit.record({ tool: 'upcoming_deadlines', args: { days: n }, shown: ev.filter((e) => e.document_id).map((e) => e.document_id) });
-        return { from: today(), to, overdue_since: from, deadlines: ev.map(({ uid, reminder, ...e }) => e) };
+        return { from: today(), to, overdue_since: from, deadlines: ev.map(({ uid, reminder, pay, ...e }) => e) };
       },
     });
   }
@@ -308,7 +308,7 @@ export async function collectDeadlines({ documents, subscriptions, policy }, fro
     for (const s of await subscriptions.list()) {
       let d = s.next_payment;
       for (let i = 0; d && d <= to && i < 400; i++) {
-        if (d >= from) ev.push({ uid: `sub-${s.name}-${d}`, date: d, title: `${s.name} : ${formatMoney(s.price, s.currency)}`, source: 'subscriptions',
+        if (d >= from) ev.push({ uid: `sub-${s.name}-${d}`, date: d, title: `${s.name} : ${formatMoney(s.price, s.currency)}`, source: 'subscriptions', pay: { name: s.name, amount: s.price, currency: s.currency },
           link: s.link, reminder: s.cycle === 'monthly' && !rem.monthly_subscriptions ? null : rem.subscription_days });
         d = nextOccurrence(d, s.cycle, s.every);
       }
