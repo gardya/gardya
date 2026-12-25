@@ -290,10 +290,14 @@ check_disk() {
       say 'Other disks:'; printf '  %s\n' "$others" | nl -w2 -s'. '
       if [ "$YES" = 0 ] && [ -t 0 ]; then
         local n mount
-        read -r -p "$(t 'Number of the disk to use, or Enter to keep %s: ' "$DATA_DIR")" n || n=""
+        while :; do   # a mistyped answer is asked again
+          read -r -p "$(t 'Number of the disk to use, or Enter to keep %s: ' "$DATA_DIR")" n || n=""
+          [ -n "$n" ] || break
+          mount=""; if [[ $n =~ ^[1-9][0-9]?$ ]]; then mount=$(printf '%s\n' "$others" | sed -n "${n}p" | awk '{print $1}'); fi
+          [ -z "$mount" ] || break
+          say 'no disk number %s' "$n"
+        done
         if [ -n "$n" ]; then
-          mount=$(printf '%s\n' "$others" | sed -n "${n}p" | awk '{print $1}')
-          [ -n "$mount" ] || die 'no disk number %s' "$n"
           DATA_DIR="$mount/hearthold-box"; own_data_dir; say 'data: %s' "$DATA_DIR"
           p=$(existing_parent "$DATA_DIR"); avail_gb=$(df -P -BG "$p" | awk 'NR==2 {gsub("G","",$4); print $4}')
         fi
@@ -302,7 +306,7 @@ check_disk() {
   fi
   check_disk_type "$p"
   local need=20; [ ! -e "$DATA_DIR/$MARKER" ] || need=2   # already installed: a box filled over the years must still be repaired and updated
-  [ "$avail_gb" -ge "$need" ] || die '%s GB free for %s: %s GB at least' "${avail_gb}" "$DATA_DIR" "$need"
+  [ "$avail_gb" -ge "$need" ] || die '%s GB free for %s: %s GB at least. Free some space, or choose a folder on another disk with --data-dir' "${avail_gb}" "$DATA_DIR" "$need"
   say 'data: %s (%s GB free)' "$DATA_DIR" "${avail_gb}"
 }
 
@@ -322,7 +326,7 @@ check_ports() {
     if [ -n "$LOCAL_NAME" ] && [ -z "$line" ]; then line=$(ss -Hltnp "sport = :$p" 2>/dev/null | head -1); fi   # it listens on every address
     [ -z "$line" ] && continue
     case "$line" in *docker-proxy*) [ -f "$INSTALL_DIR/.env" ] && continue ;; esac   # our own Caddy, on a re-run
-    die 'port %s is already used (%s): the box needs %s' "$p" "$(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)" "$ports"
+    die 'port %s is already used (%s): the box needs %s. Stop that program, or take a machine that does nothing else' "$p" "$(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)" "$ports"
   done
   if enabled adguard; then  # DNS, over UDP and TCP. The resolver of Debian and Ubuntu listens on 127.0.0.53 only: not in the way.
     line=$(ss -Hlntup "sport = :53" 2>/dev/null | awk -v ip="$BOX_IP" '{a=$5; sub(/:[0-9]+$/, "", a)} a=="0.0.0.0" || a=="*" || a=="[::]" || a==ip' | grep -v docker-proxy | head -1 || true)
@@ -338,21 +342,26 @@ check_docker() {
   install_docker
 }
 
+docker_failed() { die 'Docker could not be installed: see the message above. Check that this machine has Internet, then run the same command again'; }
 install_docker() {
   step 'Installing Docker (official repository)'
   # shellcheck disable=SC1091
   . /etc/os-release
   local distro=$ID; case " ${ID_LIKE:-} " in *" ubuntu "*) distro=ubuntu ;; esac
-  apt-get update -qq
-  apt-get install -y -qq ca-certificates curl >/dev/null
+  # No question from the packages (Ubuntu asks which services to restart, on a screen nobody sees here), and a new machine
+  # may be installing its own updates: wait for it.
+  local -x DEBIAN_FRONTEND=noninteractive
+  local apt=(apt-get -qq -o DPkg::Lock::Timeout=600)
+  "${apt[@]}" update || docker_failed
+  "${apt[@]}" install -y ca-certificates curl >/dev/null || docker_failed
   install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL "https://download.docker.com/linux/$distro/gpg" -o /etc/apt/keyrings/docker.asc
+  curl -fsSL "https://download.docker.com/linux/$distro/gpg" -o /etc/apt/keyrings/docker.asc || docker_failed
   chmod a+r /etc/apt/keyrings/docker.asc
   printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\n' \
     "$(dpkg --print-architecture)" "$distro" "${UBUNTU_CODENAME:-$VERSION_CODENAME}" > /etc/apt/sources.list.d/docker.list
   chmod 644 /etc/apt/sources.list.d/docker.list
-  apt-get update -qq
-  apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
+  "${apt[@]}" update || docker_failed
+  "${apt[@]}" install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null || docker_failed
   systemctl enable --now docker >/dev/null 2>&1 || true
   docker compose version >/dev/null || die 'Docker was installed but « docker compose » does not work'
 }
@@ -717,7 +726,7 @@ EOF
   [ -z "$DOMAIN" ] && cert=$(cat <<EOF
 <li><details id="cert"><summary>$(t 'Install the certificate of the box (once per device)')</summary>
 <p>$(t 'Without it, browsers warn at each visit, and the phone applications refuse the box.')</p>
-<p><a class="get" href="hearthold-box-root.crt" download>$(t 'Download the certificate')</a><br><small>$(t 'In the lists, it is called « Caddy Local Authority ».')</small></p>
+<p><a class="get" id="crt" href="hearthold-box-root.crt" download>$(t 'Download the certificate')</a><br><small>$(t 'In the lists, it is called « Caddy Local Authority ».')</small></p>
 <p>$(t 'Then, on this device:')</p>
 <div id="devices">
 <details data-device="windows"><summary>Windows</summary><ol>
@@ -752,11 +761,16 @@ EOF
 { const ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1;
   const name = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch) ? 'ios' : /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) ? 'mac' : /Linux|X11/.test(ua) ? 'linux' : '';
   const mine = name && document.querySelector('[data-device=' + name + ']');
-  if (mine) { mine.open = true; mine.parentNode.prepend(mine); } }
+  if (mine) { mine.open = true; mine.parentNode.prepend(mine); }
+  /* Safari offers to install a certificate that it opens, not one it was told to save. */
+  if (name === 'ios') document.getElementById('crt').removeAttribute('download'); }
 </script>
 EOF
 )
   local keep=""; [ -n "$LOCAL_NAME" ] || keep="<li>$(t 'Keep this address: in the settings of your router, reserve %s for the box (« static lease » or « DHCP reservation »). Otherwise, one day, nothing answers any more.' "<code>$BOX_IP</code>")</li>"
+  local phone; phone=$(t 'Connect your phone: %s shows a code to scan with it. It then shows the week, and the deadlines of the next 30 days.' '<code>box devices add</code>')
+  [ -n "$DOMAIN" ] || phone="$(t 'On your phone, on the home Wi-Fi, open this same page (%s shows a code to scan) and install the certificate there too.' '<code>box pair</code>') $phone"
+  phone="<li>$phone</li>"
   # What to do the first time, in order. Folded once « Done » was pressed on that device.
   first_steps=$(cat <<EOF
 <details id="first" open>
@@ -765,7 +779,7 @@ EOF
 $cert
 <li>$(t 'Get the passwords: on the machine of the box, type %s. They open on a page, with buttons to copy them.' '<code>sudo box secrets share</code>')</li>
 <li>$(t 'Add a first paper: open « Papers » below (user « admin »), and drop a PDF or a photo on the page. A minute later, open it: choose its type, and fill in « Deadline » if it has one.')</li>
-<li>$(t 'Connect your phone: %s. It shows the week, and the deadlines of the next 30 days.' '<code>box devices add</code>')</li>
+$phone
 $keep
 <li>$(t 'Plug in another disk, then: %s. Until then, nothing is backed up.' '<code>sudo box backup setup</code>')</li>
 </ol>
@@ -1009,8 +1023,11 @@ wire_immich() {
 # Not « box up »: it would open applications whose account is perhaps not created yet.
 CLOSED=0; PENDING=0
 closed_notice() {
+  local rc=$?
   [ "$PENDING" = 0 ] || t '\nThe new settings are NOT applied: a box already running goes on with the old ones, access included.\nFix the error above, then run the same command again.\n' >&2
   [ "$CLOSED" = 0 ] || t '\nThe installation did not finish: the box is closed (nothing answers), its data is intact.\nFix the error above, then run the same command again: it opens the box when everything is ready.\n' >&2
+  # A command that failed with a code of its own: 1 for whoever called, so that get.sh shows the report. Not after Ctrl+C.
+  case "$rc" in 0|1|2|129|130|141|143) ;; *) t '\nThe installation stopped on an error it does not know: see the message above, then run the same command again.\n' >&2; exit 1 ;; esac
 }
 
 # NAME.local, announced on the home network (mDNS): Windows, macOS, iPhone, Linux and recent Android find it by themselves.

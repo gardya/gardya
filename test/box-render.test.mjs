@@ -77,8 +77,10 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
     ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.5 Safari/605.1.15', 5, 'ios'], ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.5 Safari/605.1.15', 0, 'mac'],
     ['Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', 0, 'linux'], ['something else', 0, null]]) {
     let first = null; const seen = {};
-    const document = { querySelector: (q) => (seen[q] = { parentNode: { prepend: (e) => { first = e; } } }) };
+    let saved = true;
+    const document = { querySelector: (q) => (seen[q] = { parentNode: { prepend: (e) => { first = e; } } }), getElementById: (id) => { assert.equal(id, 'crt'); return { removeAttribute: (n) => { assert.equal(n, 'download'); saved = false; } }; } };
     new Function('navigator', 'document', script)({ userAgent, maxTouchPoints }, document);
+    assert.equal(saved, device !== 'ios', 'Safari opens the certificate, the others save it');
     assert.deepEqual(Object.keys(seen), device ? [`[data-device=${device}]`] : [], userAgent);
     if (device) { assert.equal(first.open, true); assert.ok(home.includes(`data-device="${device}"`)); }
   }
@@ -330,4 +332,23 @@ test('--name: a name refused stops before any setting is written, and never stop
     const kept = run(named, state, got); assert.equal(kept.status, 0, kept.stderr); assert.match(kept.stderr, /WARNING/); fs.rmSync(path.join(dir, 'box'), { recursive: true });
   }
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// Pieces of install.sh, run alone with what surrounds them replaced.
+const source = fs.readFileSync(SCRIPT, 'utf8').replace(/\r/g, '');
+const piece = (name) => source.match(new RegExp(`^${name}\\(\\) \\{.*\\}$`, 'm'))?.[0] ?? source.match(new RegExp(`^${name}\\(\\) \\{[\\s\\S]*?\\n\\}$`, 'm'))[0];
+const run = (code) => spawnSync('bash', ['-c', `set -euo pipefail; t() { printf -- "$@"; }; say() { t "$@"; echo; }; step() { :; }; die() { say "$@" >&2; exit 1; }\n${code}`], { encoding: 'utf8' });
+
+test('installation: a command that fails with its own code ends in 1, with what to do; Ctrl+C and refusals as they were', { skip }, () => {
+  for (const [code, end] of [[0, 0], [1, 1], [2, 2], [130, 130], [6, 1], [100, 1], [127, 1], [137, 1]]) {
+    const r = run(`CLOSED=0 PENDING=0\n${piece('closed_notice')}\ntrap closed_notice EXIT\n(exit ${code})`);
+    assert.equal(r.status, end, `code ${code}`); assert.equal(/run the same command again/.test(r.stderr), code !== end, `code ${code}: ${r.stderr}`);
+  }
+});
+
+test('installation: Docker that cannot be installed is said in plain words, whichever command fails', { skip: skip || !fs.existsSync('/etc/os-release') }, () => {
+  for (const bad of ['update', 'install -y ca-certificates', 'nothing']) {
+    const r = run(`apt-get() { [ "$DEBIAN_FRONTEND" = noninteractive ] || exit 9; case "$*" in *"${bad}"*) return 100 ;; esac; }; curl() { return 6; }; install() { :; }\n${piece('docker_failed')}\n${piece('install_docker')}\ninstall_docker`);
+    assert.equal(r.status, 1, r.stderr); assert.match(r.stderr, /^Docker could not be installed: .*run the same command again$/m);
+  }
 });
