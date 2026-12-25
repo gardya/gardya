@@ -22,7 +22,8 @@ export function fileType(b) {
 export function fileName(given, ext) {
   let s = '';
   try { s = decodeURIComponent(String(given ?? '')); } catch { /* unreadable: the default name */ }
-  s = s.normalize('NFC').replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[^\p{L}\p{N} '_.,()+-]/gu, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '');
+  s = s.slice(0, 500).normalize('NFC')   // cut first: the patterns below are slow on thousands of dots
+    .replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[^\p{L}\p{N} '_.,()+-]/gu, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '');
   return `${[...s].slice(0, 100).join('').trim() || `document ${today()}`}.${ext}`;
 }
 

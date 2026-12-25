@@ -4,6 +4,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+- L'image Docker est signée, comme l'archive de la box. Pour la vérifier : [docs/installation.md](docs/installation.md).
+- La page de chaque version dit comment installer la box.
+
+### Corrigé
+- Un papier envoyé avec un nom très long et piégé ne peut plus occuper la box pendant le nettoyage de ce nom.
+
 ## [0.13.1-alpha.1] - 2026-12-25
 
 **Correction de confidentialité, à installer si vous avez la 0.13.0 ou une version plus ancienne** : `sudo box update`.

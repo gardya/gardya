@@ -63,3 +63,15 @@ A refused word wins ("Health invoice" is refused). **A name that is not recognis
 If the output folder is in a git repository whose `.gitignore` does not ignore `.env`, `hearthold init` warns you: add the line `.env` before any commit.
 
 The other sources (subscriptions, budget, calendars, photos), the [household members](membres.en.md) and the [AI triage](triage.en.md) are set up afterwards in `config/hearthold.json`: see the [README](../README.en.md#install-next-to-your-apps).
+
+## Check the image (optional)
+
+From the version after 0.13.1-alpha.1, the Docker image is signed. With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3, replace both `VERSION`:
+
+```sh
+cosign verify ghcr.io/hearthold-app/hearthold:VERSION \
+  --certificate-identity "https://github.com/hearthold-app/hearthold/.github/workflows/release.yml@refs/tags/vVERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The answer must give a digest `sha256:…`. In your `compose.yaml`, write `ghcr.io/hearthold-app/hearthold@sha256:…`: that is exactly the image that was checked. On the box there is nothing to do: the signed archive already holds this digest.

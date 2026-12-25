@@ -60,3 +60,15 @@ Un mot refusé l'emporte (« Facture santé » est refusé). **Un nom qui n'est 
 Si le dossier de sortie est dans un dépôt git dont le `.gitignore` n'ignore pas `.env`, `hearthold init` vous prévient : ajoutez-y la ligne `.env` avant tout commit.
 
 Les autres sources (abonnements, budget, agendas, photos), les membres du foyer et le triage IA se règlent ensuite dans `config/hearthold.json` (voir le README, [membres.md](membres.md), [triage.md](triage.md)).
+
+## Vérifier l'image (facultatif)
+
+À partir de la version qui suit 0.13.1-alpha.1, l'image Docker est signée. Avec [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3, remplacez les deux `VERSION` :
+
+```sh
+cosign verify ghcr.io/hearthold-app/hearthold:VERSION \
+  --certificate-identity "https://github.com/hearthold-app/hearthold/.github/workflows/release.yml@refs/tags/vVERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+La réponse doit donner une empreinte `sha256:…`. Dans votre `compose.yaml`, écrivez `ghcr.io/hearthold-app/hearthold@sha256:…` : c'est exactement l'image vérifiée. Sur la box, il n'y a rien à faire : l'archive signée contient déjà cette empreinte.
