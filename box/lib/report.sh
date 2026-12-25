@@ -164,7 +164,8 @@ french() {
     END { if (services) print "\nPour lire ce tableau : running = en marche, exited = arrêtée, healthy = en bonne santé ; EXIT = code de sortie ; RESTARTS = redémarrages ; OOM = arrêtée par manque de mémoire ; la fin = nombre d’erreurs dans les journaux en 24 h." }'
 }
 TEXT=$(report)
-[ "$MSG_LANG" != fr ] || TEXT=$(printf '%s\n' "$TEXT" | french)
+# On a machine in a bad state, the English text rather than none.
+if [ "$MSG_LANG" = fr ] && translated=$(printf '%s\n' "$TEXT" | french); then TEXT=$translated; fi
 printf '%s\n' "$TEXT"
 if [ "$ASK" = 1 ]; then
   [ -t 0 ] && [ -t 1 ] || exit 0   # box report > file, or a pipe: already where it was wanted

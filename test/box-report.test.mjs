@@ -86,3 +86,10 @@ test('box report: Docker away, logs that fail, no box at all', { skip }, () => {
   fs.rmSync(path.join(away.root, 'state.env')); assert.match(away.run().stdout, /not installed, or the installation did not finish/);
   for (const x of [away, broken]) fs.rmSync(x.dir, { recursive: true, force: true });
 });
+
+test('box report: a translation that fails leaves the English report', { skip }, () => {
+  const { dir, run, french } = box(); french();
+  fs.writeFileSync(path.join(dir, 'bin', 'awk'), '#!/bin/bash\ncase "$*" in *"Rapport de la box"*) exit 2 ;; esac\nexec /usr/bin/awk "$@"\n', { mode: 0o755 });
+  const r = run(); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /^Hearthold box report, [\s\S]*\[applications\]/); clean(r.stdout + r.stderr);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
