@@ -4,6 +4,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.13.1-alpha.1] - 2026-12-25
+
+**Correction de confidentialité, à installer si vous avez la 0.13.0 ou une version plus ancienne** : `sudo box update`.
+
+### Corrigé
+
+- Le titre d'un papier confidentiel mal classé pouvait apparaître dans les échéances et dans les résultats de recherche donnés à l'IA, quand ce qui le trahit (« Bulletin de paie »…) arrivait loin dans son texte : ces listes n'en lisaient que le début. Elles jugent maintenant sur le texte entier. Le contenu lui-même était déjà refusé à l'ouverture.
+
 ## [0.13.0-alpha.1] - 2026-12-25
 
 **La maison dans la poche : un nouvel écran, une IA que vous choisissez, et des messages sur le téléphone.** C'est une version d'essai : gardez une autre copie de ce qui compte.
