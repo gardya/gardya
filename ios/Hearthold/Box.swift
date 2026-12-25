@@ -91,7 +91,9 @@ private final class Connection: NSObject, URLSessionTaskDelegate, @unchecked Sen
         return URLSession(configuration: c, delegate: self, delegateQueue: nil)
     }
 
-    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+    // The method of the task, on purpose: `bytes(from:)` never calls the one of the session (tried on macOS 26 and iOS 26), and the
+    // system then decides alone. Without the one of the session, every kind of request comes here.
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let (what, credential) = decide(challenge)
         if what == .cancelAuthenticationChallenge { lock.withLock { said = true } }
         completionHandler(what, credential)
