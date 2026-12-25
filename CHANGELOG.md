@@ -16,6 +16,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - **Internet a coupé pendant l'installation ?** Retapez `sudo bash get.sh` : elle continue, sans rien perdre.
 - **Débuter sans rien deviner** : [Avant de commencer](https://github.com/hearthold-app/hearthold/blob/main/docs/avant-de-commencer.md) explique les écrans de Debian, les questions de l'installation et quoi faire si elle s'arrête.
 - **Sauvegarde vers un stockage qui ne répond plus** : la box le dit en clair.
+- **Confidentialité** : un IBAN, un numéro de sécurité sociale ou de carte est maintenant masqué aussi quand ses groupes sont séparés par des espaces insécables (fréquentes dans les PDF), et quand il est écrit en minuscules. Avant, il pouvait partir vers votre IA.
 
 **Bloqué par « cette machine a déjà une box » alors que l'installation n'est pas finie ?** Retapez les deux lignes, la première reprend la commande corrigée :
 
@@ -31,6 +32,7 @@ sudo bash get.sh
 - **Internet was cut during the installation?** Type `sudo bash get.sh` again: it goes on, and nothing is lost.
 - **Starting without guessing**: [Before you start](https://github.com/hearthold-app/hearthold/blob/main/docs/avant-de-commencer.en.md) explains the screens of Debian, the questions of the installer and what to do if it stops.
 - **Backup to a storage that no longer answers**: the box says so in plain words.
+- **Privacy**: a bank account, social security or card number is now masked too when its groups are separated by no-break spaces (common in PDFs), and when it is written in small letters. Before, it could reach your AI.
 
 **Stuck on "this machine already has a box" although the installation did not finish?** Type the two lines above again: the first one fetches the corrected command.
 
@@ -39,6 +41,8 @@ sudo bash get.sh
 ### Corrigé
 
 - Installation coupée en route (Internet, fenêtre fermée) : la commande d'installation répondait « cette machine a déjà une box » et conseillait `sudo box update`, qui n'existait pas encore. Elle reprend maintenant l'installation. Même chose après `sudo box uninstall`.
+- Reprise d'une installation coupée : si une version plus récente est sortie entre-temps, elle est téléchargée, vérifiée et utilisée. Jamais de retour à une version plus ancienne sans le demander (`HEARTHOLD_VERSION`), et sans GitHub, la version déjà là continue.
+- Ctrl+C pendant le téléchargement des applications n'arrêtait pas l'installation : elle recommençait dix secondes plus tard.
 - Stockage distant perdu pendant une sauvegarde : la box dit en clair ce qui se passe. Le détail technique de restic ne va plus que dans le journal.
 - Installation en français : quelques bouts de phrases restaient en anglais (disque ou processeur refusé).
 - « Avant de commencer » : les écrans de Debian qui bloquaient, les questions de l'installation, et que faire si elle s'arrête.

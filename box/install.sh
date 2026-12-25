@@ -1034,6 +1034,7 @@ answers() {
 
 main() {
   trap closed_notice EXIT
+  trap 'exit 130' INT   # else Ctrl+C is lost when « docker compose » ends by itself on it, and the download starts again
   own_install_dir
   remember
   if [ "$DRY" = 1 ]; then
