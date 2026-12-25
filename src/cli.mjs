@@ -23,6 +23,7 @@ import { planDossier, writeDossier, writeDossierPdf, formatDossier, reasonText, 
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { Devices, createHome } from './home.mjs';
+import { createPush } from './push.mjs';
 import { runInit } from './init.mjs';
 import { boxWire } from './box-wire.mjs';
 import { qrTerminal } from './qr.mjs';
@@ -46,6 +47,7 @@ Usage:
   ${NAME} dossier [NAME] [--for PERSON | --member ID] [--year YEAR] [--recipient NAME] [--out FILE] [--dry-run] [--with-private [--yes]] --config FILE  the papers of a rental, loan… file in one ZIP (or one PDF marked for NAME, with --recipient), and what is missing
   ${NAME} home pair [--member ID | --household] [--deposit] --config FILE   one-time code to show the week and the deadlines on a phone
   ${NAME} home devices | remove DEVICE --config FILE   phones connected, or disconnect one
+  ${NAME} home alert --config FILE   tell the phones of the household what is on the standard input (home.notifications)
   ${NAME} token                                    print a new random access token
 
 Secrets (environment, or NAME_FILE pointing to a file):
@@ -218,6 +220,14 @@ async function main(argv) {
     if (action === 'remove') {
       if (!devices.remove(id ?? '')) throw new Error(tr('no such device: see « home devices »'));
       return console.log(tr('device disconnected'));
+    }
+    if (action === 'alert') { // the box, about itself; nothing of it goes to the log
+      const push = cfg.home.notifications && createPush({ stateDir: cfg.home.state_dir, devices, principals: [{ id: null }], policy: null, at: cfg.home.notifications_at, timezone: cfg.home.timezone, log });
+      if (!push) throw new Error('notifications are off: set home.notifications to true');
+      const r = await push.alert(fs.readFileSync(0, 'utf8'));
+      console.log(JSON.stringify(r));
+      process.exitCode = r.sent + r.waiting ? 0 : 3; // 3: no phone could be told
+      return;
     }
     if (action !== 'pair') { console.error(HELP); process.exit(2); }
     if (values.member && values.household) throw new Error(tr('--member or --household, not both'));

@@ -45,7 +45,7 @@ export function vapid(endpoint, keys, now = Date.now()) {
   return `vapid t=${head}.${b64(crypto.sign('sha256', Buffer.from(head), { key, dsaEncoding: 'ieee-p1363' }))}, k=${keys.public}`;
 }
 
-const T = { fr: { test: 'Les notifications marchent. Vous recevrez ici les échéances à ne pas manquer.' }, en: { test: 'Notifications work. The deadlines not to miss will come here.' } };
+const T = { fr: { box: 'La box a besoin de vous', test: 'Les notifications marchent. Vous recevrez ici les échéances à ne pas manquer.' }, en: { box: 'The box needs you', test: 'Notifications work. The deadlines not to miss will come here.' } };
 
 /** `devices`: the paired phones; one that is removed receives nothing more. `principals`: what each may see, as on the screen.
  *  Null, with a message in the log, when the key of the box cannot be read: a new one would silently cut every phone off. */
@@ -113,12 +113,30 @@ export function createPush({ stateDir, devices, principals, policy, at, timezone
       try { return await send(id, s.sub, { title: 'Hearthold', body: T[s.lang].test, tag: 'test' }); } finally { hour.busy = false; }
     },
 
+    /** A problem of the box itself (« box alerts »): to the phones of the whole household, never to those of a member.
+     *  Gives { sent, waiting }: `waiting` are the phones with the application, which fetch it by themselves. */
+    async alert(text) {
+      const body = String(text).replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, 800), r = { sent: 0, waiting: 0 };
+      if (!body || !fs.existsSync(dir)) return r;
+      const one = async (id) => {
+        const c = current(id);
+        if (!c || c.who.id !== null) return;
+        if (!c.s.sub) { write(file(id), { ...c.s, alert: { body, key: `box:${crypto.randomBytes(6).toString('hex')}` } }); r.waiting++; } else if (await send(id, c.s.sub, { title: T[c.s.lang].box, body, tag: 'box' })) r.sent++;
+      };
+      await Promise.all(fs.readdirSync(dir).flatMap((f) => /^([0-9a-f]{8})\.json$/.exec(f)?.[1] ?? []).map((id) => one(id).catch((e) => log(`push: ${id}: ${e.message}`))));
+      return r;
+    },
+
     /** The Hearthold application cannot receive a push: it asks from time to time, shows the notice itself, then says so (`seen`). */
     async poll(id, now = new Date()) {
-      const { day, time } = localTime(now, timezone), c = current(id), n = c && time >= at && c.s.day !== day ? await notice(c, day) : null;
+      const { day, time } = localTime(now, timezone), c = current(id);
+      if (c?.s.alert) return { title: T[c.s.lang].box, body: c.s.alert.body, keys: [c.s.alert.key] };
+      const n = c && time >= at && c.s.day !== day ? await notice(c, day) : null;
       return n && current(id) ? { title: n.title, body: n.body, keys: n.some.map((x) => x.key) } : null;
     },
     async seen(id, list, now = new Date()) {
+      const a = current(id)?.s;
+      if (a?.alert && list.includes(a.alert.key)) { delete a.alert; return write(file(id), a); }
       const { day } = localTime(now, timezone), c = current(id), some = ((c && (await notice(c, day)))?.some || []).filter((x) => list.includes(x.key));
       if (some.length) told(id, day, some);
     },

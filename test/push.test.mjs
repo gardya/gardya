@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -116,6 +117,20 @@ test('push: a phone forgotten after 180 days, a damaged file, too many tests', a
   assert.deepEqual((await Promise.all(Array.from({ length: 9 }, () => x.push.test(b)))).filter((r) => r === true).length, 1, 'one at a time');
   for (let i = 0; i < 4; i++) assert.equal(await x.push.test(b), true); assert.equal(await x.push.test(b), 'limit');
   fs.writeFileSync(path.join(x.stateDir, 'push', 'keys.json'), ''); assert.equal(x.make(), null, 'off, and the server starts');
+});
+
+test('push: a problem of the box goes to the household, never to a member; the application fetches it at any hour', async () => {
+  const x = setup(), web = x.pair(null), app = x.pair(null), member = x.pair('camille'); x.push.subscribe(web, sub(x.p), 'fr'); x.push.subscribe(app, null, 'en'); x.push.subscribe(member, sub(phone()), 'fr');
+  assert.deepEqual(await x.push.alert('Le disque est presque plein\u0007'), { sent: 1, waiting: 1 }); assert.equal(x.sent.length, 1);
+  const m = open(x.sent[0].body, x.p); assert.deepEqual([m.title, m.body, m.tag], ['La box a besoin de vous', 'Le disque est presque plein', 'box']);
+  const night = new Date(`${DAY}T01:00:00Z`), n = await x.push.poll(app, night); assert.equal(n.title, 'The box needs you'); assert.equal(await x.push.poll(member, night), null);
+  await x.push.seen(app, n.keys, night); assert.equal(await x.push.poll(app, night), null); assert.match((await x.push.poll(app, NOON)).body, /Contrat eau/, 'the deadlines of the day still come');
+  assert.deepEqual(await x.push.alert('  '), { sent: 0, waiting: 0 }); await x.push.alert('👩'.repeat(5000)); assert.ok(x.sent.at(-1).body.length <= 4096);
+});
+
+test('push: « home alert » reads its text, and says when nobody was told', () => {
+  const dir = temp(), f = path.join(dir, 'c.json'), run = (home) => { fs.writeFileSync(f, JSON.stringify({ wallos: { db: 'x.db' }, home: { enabled: true, state_dir: path.join(dir, 'home'), ...home } })); return spawnSync(process.execPath, [new URL('../src/cli.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), 'home', 'alert', '--config', f], { input: 'x', encoding: 'utf8' }); };
+  assert.equal(run({}).status, 1); const r = run({ notifications: true }); assert.equal(r.status, 3, r.stderr); assert.deepEqual(JSON.parse(r.stdout), { sent: 0, waiting: 0 });
 });
 
 test('push: over HTTP, off by default, from a paired phone only', async () => {

@@ -60,12 +60,13 @@ La clé éventuelle va dans `HEARTHOLD_LLM_KEY`. Le modèle doit savoir appeler 
 "home": { "enabled": true, "notifications": true, "notifications_at": "08:00", "timezone": "Europe/Paris" }
 ```
 
-- Un message au plus par jour : les échéances qui arrivent à leur date de rappel, chacune annoncée une fois avant et une fois le jour même. Un membre ne reçoit que ce que son écran montre.
+- Un message d'échéances au plus par jour : celles qui arrivent à leur date de rappel, chacune annoncée une fois avant et une fois le jour même. Un membre ne reçoit que ce que son écran montre.
 - **Le contenu est chiffré pour ce téléphone** (norme Web Push). Le service du navigateur (Google, Apple, Mozilla ou Microsoft) le transporte sans pouvoir le lire. Il connaît l'heure, la taille approximative et l'adresse Internet de la maison.
 - Aucun compte et aucun serveur du projet : la box envoie directement.
 - Le titre d'un papier s'affiche sur le téléphone, même verrouillé selon ses réglages. Un papier confidentiel est annoncé sans son titre.
 - Il faut l'adresse HTTPS et, sur une box sans nom de domaine, son certificat installé sur le téléphone. Sur iPhone (iOS 16.4 ou plus), ajoutez d'abord la page à l'écran d'accueil. **Essayé sur Android avec Chrome ; pas encore sur un vrai iPhone.**
 - Un appareil retiré ne reçoit plus rien.
+- `hearthold home alert` envoie aux téléphones du foyer (jamais à ceux d'un membre) le texte lu sur son entrée : un script peut ainsi signaler une panne. Ces messages s'ajoutent à celui du jour. Si Hearthold lui-même est arrêté, rien ne part par ce chemin.
 
 ## Relier un téléphone
 
