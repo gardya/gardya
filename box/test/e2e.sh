@@ -11,6 +11,19 @@ BOX=/opt/hearthold-box
 OUT=$(mktemp)
 fail() { echo "FAIL: $*" >&2; docker compose --project-directory "$BOX" -f "$BOX/compose.yaml" --env-file "$BOX/.env" logs --tail 60 >&2 || true; exit 1; }
 ok() { echo "ok - $*"; }
+# The pretended services of this test stop with it, however it ends: one left behind would answer the next test.
+LISTENER=""
+finish() { local code=$?; [ -z "$LISTENER" ] || kill "$LISTENER" 2>/dev/null || true; exit "$code"; }
+trap finish EXIT
+serving() { # PORT: waits until the one just started, and no other, listens there
+  local seen
+  for _ in $(seq 50); do
+    seen=$(ss -Hltnp "sport = :$1"); case "$seen" in *"pid=$LISTENER,"*) return 0 ;; esac
+    kill -0 "$LISTENER" 2>/dev/null || break
+    sleep 0.2
+  done
+  fail "the pretended service of the test did not start, port $1 is held by: ${seen:-nothing}"
+}
 
 "$HERE/install.sh" --yes --lang fr "${IMG_FLAG[@]}"
 # shellcheck disable=SC1091
@@ -213,7 +226,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 http.server.HTTPServer(('127.0.0.1', 18999), H).serve_forever()
 EOF
-LISTENER=$!; sleep 1
+LISTENER=$!; serving 18999
 messages() { grep -c . "$MSG" || true; }
 box check >"$OUT" 2>&1 || fail "box check sees a problem on a sound box"
 box alerts on --to http://example.org/topic >"$OUT" 2>&1 && fail "an address in clear on the Internet is accepted"
@@ -245,7 +258,7 @@ box alerts off >/dev/null
 box alerts watch; [ "$(messages)" = 3 ] || fail "a message was sent with the alerts off"
 state > "$OUT"; grep -q '"problems":\[\]' "$OUT" || fail "the home page does not say that all is well again"
 systemctl start hearthold-box-alerts.timer
-kill "$LISTENER"
+kill "$LISTENER"; LISTENER=""
 ok "alerts: told once when it lasts, then when all is well"
 
 # iPhone: the profile is offered while the command waits, with the type Safari expects, and to nobody afterwards.
@@ -358,7 +371,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 http.server.ThreadingHTTPServer(('0.0.0.0', 18997), H).serve_forever()
 EOF
-LISTENER=$!; sleep 1
+LISTENER=$!; serving 18997
 echo wrong > "$OUT.bad"; box ai on --url "http://$IP:18997/v1" --model e2e-model --key-file "$OUT.bad" >"$OUT" 2>&1 </dev/null && fail "box ai: a wrong key is accepted"
 [ ! -s "$BOX/secrets/llm_key" ] || fail "box ai: a wrong key is kept"
 box ai on --url "http://$IP:18997/v1" --model e2e-model --key-file "$OUT.key" >"$OUT" 2>&1 </dev/null || fail "box ai on: $(tail -5 "$OUT")"
@@ -374,7 +387,7 @@ box ai >"$OUT" 2>&1 </dev/null; grep -q e2e-model "$OUT" || fail "box ai: lost b
 box ai off >"$OUT" 2>&1 </dev/null || fail "box ai off: $(tail -5 "$OUT")"
 [ ! -s "$BOX/secrets/llm_key" ] || fail "box ai off: the key is still there"
 [ "$(json_post ask '{"turns":[{"role":"user","content":"Bonjour ?"}]}')" = 403 ] || fail "box ai off: a question is still answered"
-kill "$LISTENER"; rm -f "$OUT.key" "$OUT.bad" "$OUT.logs" "$SEEN"
+kill "$LISTENER"; LISTENER=""; rm -f "$OUT.key" "$OUT.bad" "$OUT.logs" "$SEEN"
 ok "box ai: tried before it is kept, asked from a phone, key erased when it is turned off"
 
 # A problem of the box told to that phone, as the Hearthold application asks for it.
