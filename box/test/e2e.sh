@@ -460,7 +460,7 @@ ok "messages in the language of the box"
 
 # The router gave the machine another address: box status says so, and the command it shows repairs the box.
 sed -i 's/^BOX_IP=.*/BOX_IP=203.0.113.99/' "$BOX/.env"
-sed -i "s#https://$IP#https://203.0.113.99#g" "$BOX/hearthold/extra.json" "$BOX/hearthold/config/hearthold.json"
+sed -i "s#https://$IP#https://203.0.113.99#g" "$BOX/hearthold/extra.json" "$BOX/hearthold/written.json" "$BOX/hearthold/config/hearthold.json"   # the three files of a box installed there
 st=$(box status 2>&1 || true)
 echo "$st" | grep -q 'installed on 203.0.113.99, which is no longer an address' || fail "box status does not see a changed address: $st"
 warned=$(box pair </dev/null 2>&1 >/dev/null || true)
