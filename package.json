@@ -1,6 +1,6 @@
 {
   "name": "hearthold",
-  "version": "0.13.0-alpha.1",
+  "version": "0.13.1-alpha.1",
   "description": "Household papers, subscriptions, budget and deadlines for your AI assistant (MCP), with privacy rules enforced in code. Self-hosted, zero dependencies.",
   "license": "AGPL-3.0-only",
   "type": "module",
