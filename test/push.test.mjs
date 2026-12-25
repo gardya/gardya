@@ -97,6 +97,7 @@ test('push: the application asks by itself, and says what it has shown', async (
   assert.ok(await x.push.poll(id, NOON), 'an answer that was lost is given again');
   await x.push.seen(id, ['x', null, 3], NOON); assert.ok(await x.push.poll(id, NOON));
   await x.push.seen(id, n.keys, NOON); assert.equal(await x.push.poll(id, NOON), null); assert.equal(await x.push.poll(other, NOON), null);
+  for (let i = 2; i < 9; i++) x.list.push(x.doc(i, 'Papier ' + i, addDays(DAY, 4))); assert.equal(await x.push.poll(id, NOON), null, 'one message a day'); assert.ok(await x.push.poll(id, new Date(+NOON + 864e5)));
   assert.equal(await x.push.tick(NOON), 0); assert.equal(x.sent.length, 0, 'nothing goes through Google'); x.devices.remove(id); assert.equal(await x.push.poll(id, new Date(+NOON + 5 * 864e5)), null);
 });
 

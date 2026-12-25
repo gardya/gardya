@@ -73,10 +73,11 @@ export function createPush({ stateDir, devices, principals, policy, at, timezone
     const [title, ...lines] = formatNotices(some, { today: day, lang: s.lang, extra: all.length - some.length }).split('\n');
     return { title, body: lines.join('\n'), some };
   }
-  /** Told: never again. Only `sent` changes: the phone may have subscribed anew meanwhile. */
+  /** Told: never again. Only `sent` and `day` change: the phone may have subscribed anew meanwhile. */
   function told(id, day, some) {
     const s = load(id), keep = addDays(day, -60);
     if (!s) return;
+    s.day = day;
     s.sent = Object.fromEntries([...Object.entries(s.sent), ...some.map((n) => [n.key, n.e.date])].filter(([, d]) => d >= keep));
     write(file(id), s);
     audit?.record({ tool: 'home_push', args: { count: some.length, device: id }, shown: some.filter((n) => n.e.document_id).map((n) => n.e.document_id) });
@@ -114,7 +115,7 @@ export function createPush({ stateDir, devices, principals, policy, at, timezone
 
     /** The Hearthold application cannot receive a push: it asks from time to time, shows the notice itself, then says so (`seen`). */
     async poll(id, now = new Date()) {
-      const { day, time } = localTime(now, timezone), c = current(id), n = c && time >= at ? await notice(c, day) : null;
+      const { day, time } = localTime(now, timezone), c = current(id), n = c && time >= at && c.s.day !== day ? await notice(c, day) : null;
       return n && current(id) ? { title: n.title, body: n.body, keys: n.some.map((x) => x.key) } : null;
     },
     async seen(id, list, now = new Date()) {
