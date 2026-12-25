@@ -1,4 +1,13 @@
 import Foundation
+import os
+
+private let log = Logger(subsystem: "org.hearthold.app", category: "box")
+
+/// Why a connection failed, for the console of the phone: the kind of error, never an address nor a code.
+private func note(_ error: Error) {
+    let e = error as NSError, under = e.userInfo[NSUnderlyingErrorKey] as? NSError
+    log.error("connection: \(e.domain, privacy: .public) \(e.code), \(under?.domain ?? "-", privacy: .public) \(under?.code ?? 0), \(String(describing: e.userInfo["_kCFStreamErrorCodeKey"]), privacy: .public)")
+}
 
 enum PairError: Error { case notTheBox, codeRefused, unreachable }
 
@@ -40,7 +49,7 @@ struct Box: Codable, Equatable {
         let session = guardian.session()
         defer { session.invalidateAndCancel() }
         let response: URLResponse
-        do { response = try await session.data(for: r).1 } catch { throw guardian.refused ? PairError.notTheBox : PairError.unreachable }
+        do { response = try await session.data(for: r).1 } catch { note(error); throw guardian.refused ? PairError.notTheBox : PairError.unreachable }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw PairError.codeRefused }
         let cookies = HTTPCookie.cookies(withResponseHeaderFields: http.allHeaderFields as? [String: String] ?? [:], for: box.home).filter { $0.name == cookie }
         guard !cookies.isEmpty else { throw PairError.codeRefused }
@@ -57,7 +66,7 @@ struct Box: Codable, Equatable {
             var file = Data()
             for try await b in bytes { file.append(b); if file.count > 16 << 10 { return nil } }
             return file
-        } catch { throw PairError.unreachable }
+        } catch { note(error); throw PairError.unreachable }
     }
 }
 
