@@ -39,7 +39,7 @@ jobs:
           curl -sS --cacert "$BOX/box-root.crt" -o /dev/null -w '8444: %{http_code}\n' "https://$ip:8444/home/"
       - name: probe on the Mac
         run: |
-          swiftc -swift-version 5 -o "$RUNNER_TEMP/probe" ios/ci/probe/main.swift ios/Hearthold/{Box,Trust,Link}.swift
+          swiftc -swift-version 5 -enable-bare-slash-regex -o "$RUNNER_TEMP/probe" ios/ci/probe/main.swift ios/Hearthold/{Box,Trust,Link}.swift
           "$RUNNER_TEMP/probe" "$BOX"
       - name: private address ranges in App Transport Security
         if: matrix.ats == 'ranges'

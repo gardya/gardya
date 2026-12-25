@@ -56,7 +56,10 @@ struct Box: Codable, Equatable {
         return (box, cookies)
     }
 
-    /// The authority of the box, from a server not known yet: a public file, whose fingerprint decides. Nothing is sent this way.
+    /// THE ONLY CONNECTION THAT ACCEPTS ANY CERTIFICATE. The phone does not know the authority of the box yet, and this is the file that
+    /// tells it, so there is nothing to check the server against. It is safe because the server is not what is trusted: this public file is
+    /// kept only when its SHA-256 is the one read in the QR code, on the screen of the box, and when it is an authority within its dates.
+    /// Nothing is sent this way, neither code nor cookie. Every other connection is evaluated with this authority alone (`answer`).
     private static func download(_ address: String) async throws -> Data? {
         let session = Connection { c in c.protectionSpace.serverTrust.map { (.useCredential, URLCredential(trust: $0)) } ?? (.performDefaultHandling, nil) }.session()
         defer { session.invalidateAndCancel() }
