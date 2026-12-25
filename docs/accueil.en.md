@@ -64,6 +64,21 @@ The key, if any, goes in `HEARTHOLD_LLM_KEY`. The model must be able to call too
 - Under each answer: the papers shown to the AI. The conversation is kept neither on the phone nor on the box; the audit log records the tools called, with their search words.
 - An AI can be wrong: open the paper before paying or signing.
 
+## Being told on the phone (notifications)
+
+`"notifications": true` adds "Turn on for this device" to the House tab. Each phone chooses for itself, and can turn them off at any time:
+
+```json
+"home": { "enabled": true, "notifications": true, "notifications_at": "08:00", "timezone": "Europe/Paris" }
+```
+
+- One message a day at most: the deadlines that reach their reminder date, each told once before and once on the day. A member only receives what their screen shows.
+- **The content is encrypted for that phone** (Web Push standard). The service of the browser (Google, Apple, Mozilla or Microsoft) carries it without being able to read it. It knows the time, the approximate size and the Internet address of the home.
+- No account and no server of the project: the box sends directly.
+- The title of a paper shows on the phone, even locked, depending on its settings. A confidential paper is told without its title.
+- It needs the HTTPS address and, on a box without a domain name, its certificate on the phone. On iPhone (iOS 16.4 or later), first add the page to the home screen. **Tried on Android with Chrome; not yet on a real iPhone.**
+- A device that is removed receives nothing more.
+
 ## What is protected
 
 - Same [privacy rules](confidentialite.en.md) as for the AI, same separation between [members](membres.en.md).

@@ -52,6 +52,21 @@ La clé éventuelle va dans `HEARTHOLD_LLM_KEY`. Le modèle doit savoir appeler 
 - Sous chaque réponse : les papiers montrés à l'IA. La conversation n'est gardée ni sur le téléphone ni sur la box ; le journal d'audit note les outils appelés, avec leurs mots de recherche.
 - Une IA peut se tromper : ouvrez le papier avant de payer ou de signer.
 
+## Être prévenu sur le téléphone (notifications)
+
+`"notifications": true` ajoute « Activer sur cet appareil » dans l'onglet Maison. Chaque téléphone choisit pour lui, et peut couper à tout moment :
+
+```json
+"home": { "enabled": true, "notifications": true, "notifications_at": "08:00", "timezone": "Europe/Paris" }
+```
+
+- Un message au plus par jour : les échéances qui arrivent à leur date de rappel, chacune annoncée une fois avant et une fois le jour même. Un membre ne reçoit que ce que son écran montre.
+- **Le contenu est chiffré pour ce téléphone** (norme Web Push). Le service du navigateur (Google, Apple, Mozilla ou Microsoft) le transporte sans pouvoir le lire. Il connaît l'heure, la taille approximative et l'adresse Internet de la maison.
+- Aucun compte et aucun serveur du projet : la box envoie directement.
+- Le titre d'un papier s'affiche sur le téléphone, même verrouillé selon ses réglages. Un papier confidentiel est annoncé sans son titre.
+- Il faut l'adresse HTTPS et, sur une box sans nom de domaine, son certificat installé sur le téléphone. Sur iPhone (iOS 16.4 ou plus), ajoutez d'abord la page à l'écran d'accueil. **Essayé sur Android avec Chrome ; pas encore sur un vrai iPhone.**
+- Un appareil retiré ne reçoit plus rien.
+
 ## Relier un téléphone
 
 ```
