@@ -562,6 +562,8 @@ $(sites 443), https://localhost:443 {
 $(local_only_import)
 	tls internal
 	root * /srv/home
+	@authority path /hearthold-box-root.crt
+	header @authority Content-Type application/x-x509-ca-cert
 	@pair path /pair/*
 	root @pair /srv
 	header @pair Cache-Control no-store

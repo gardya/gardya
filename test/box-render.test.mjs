@@ -45,6 +45,7 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8447 \{[^}]*reverse_proxy wallos:80/);
   assert.match(caddy, /https:\/\/192\.168\.1\.10:8449 \{[^}]*@admin path \/admin \/admin\/\*\n\trespond @admin 404\n(?:\trequest_header Cookie .*\n)*\treverse_proxy vaultwarden:80/);
   assert.equal(caddy.match(/@admin path/g).length, 1, 'only for Vaultwarden');
+  assert.match(caddy, /@authority path \/hearthold-box-root\.crt\n\theader @authority Content-Type application\/x-x509-ca-cert\n/, 'Caddy gives this file no type by itself: Safari would show it as text');
   assert.match(env, /^URL_VAULTWARDEN=https:\/\/192\.168\.1\.10:8449$/m);
   const extra = JSON.parse(read('hearthold/extra.json'));
   assert.deepEqual(Object.keys(extra), ['paperless', 'caldav', 'actual', 'wallos', 'immich', 'pdf', 'home'], 'passwords are never linked to Hearthold');

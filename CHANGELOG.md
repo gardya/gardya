@@ -9,6 +9,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Certificat de la box : la page d'accueil reconnaît l'appareil et montre ses étapes en premier (Windows, Android, iPhone et iPad, Mac, Linux), avec les pièges de chacun. Tout se passe dans le navigateur : rien n'est envoyé.
 - `box report` parle français sur une box en français, avec une légende. Le nom anglais de chaque ligne reste entre crochets, pour les personnes qui aident.
 - Installation : quand Docker ne peut pas être installé, qu'un port est pris ou que la place manque, le message dit quoi faire. Un numéro de disque mal tapé est redemandé au lieu de tout arrêter.
+- iPhone et iPad : le certificat de la box est envoyé avec son type, et Safari l'ouvre au lieu de l'enregistrer. Essayé dans des navigateurs d'ordinateur seulement, pas encore sur un vrai iPhone.
 - Relier un téléphone : la box rappelle le certificat **avant** d'afficher le code, qui ne dure que 5 minutes, et « Pour commencer » donne les deux étapes dans l'ordre.
 - Documentation : `box uninstall --purge` efface aussi les photos et les coffres de mots de passe, c'est maintenant écrit. `create_reminder` est cité comme la seule exception à la lecture seule.
 
