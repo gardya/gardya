@@ -18,7 +18,7 @@ jobs:
     strategy:   # for now: which App Transport Security setting lets the box in?
       fail-fast: false
       matrix:
-        ats: [local, ranges]
+        ats: [local]
     env:
       BOX: ${{ github.workspace }}/ios-box
     steps:
@@ -36,6 +36,10 @@ jobs:
           ip=$(sed -E 's#https://([0-9.]+):.*#\1#' "$BOX/link.txt")
           curl -sS --cacert "$BOX/box-root.crt" -o /dev/null -w '443: %{http_code}\n' "https://$ip/hearthold-box-root.crt"
           curl -sS --cacert "$BOX/box-root.crt" -o /dev/null -w '8444: %{http_code}\n' "https://$ip:8444/home/"
+      - name: probe on the Mac
+        run: |
+          swiftc -swift-version 5 -o "$RUNNER_TEMP/probe" ios/ci/probe/main.swift ios/Hearthold/{Box,Trust,Link}.swift
+          "$RUNNER_TEMP/probe" "$BOX"
       - name: private address ranges in App Transport Security
         if: matrix.ats == 'ranges'
         run: |
