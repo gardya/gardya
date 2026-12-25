@@ -36,6 +36,13 @@ for _ in $(seq 1 90); do [ "$(documents)" = 1 ] && break; sleep 2; done
 DAY=$(date -u -d tomorrow +%Y%m%d)
 printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//e2e//EN\r\nBEGIN:VEVENT\r\nUID:e2e@hearthold\r\nDTSTAMP:%sT080000Z\r\nDTSTART:%sT090000Z\r\nDTEND:%sT100000Z\r\nSUMMARY:Upgrade e2e\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n' "$DAY" "$DAY" "$DAY" > "$T/e.ics"
 curl -fsS "${CA[@]}" -o /dev/null -u "famille:$CALPW" -X PUT -H 'Content-Type: text/calendar' --data-binary "@$T/e.ics" "https://$IP:8445/famille/famille/e2e.ics"
+# A phone connected before (« box devices » came with 0.12).
+JAR="$T/jar"; phone() { curl -s "${CA[@]}" -b "$JAR" -c "$JAR" -H "Origin: https://$IP:8444" -H 'Content-Type: application/json' "$@"; }
+CODE=$(box devices add --json 2>/dev/null </dev/null | sed -n 's/.*"code":"\([^"]*\)".*/\1/p') || CODE=""
+[ -n "$CODE" ] || fail "box devices add gives no code in $OLD"
+phone -f -o /dev/null -d "{\"code\":\"$CODE\"}" "https://$IP:8444/home/pair" || fail "a phone cannot be connected to $OLD"
+phone -f -o /dev/null "https://$IP:8444/home/data" || fail "the phone connected to $OLD sees nothing"
+grep -q '"notifications"' "$BOX/hearthold/config/hearthold.json" && HAD=1 || HAD=0
 ok "box $OLD in use"
 
 "$HERE/install.sh" --yes --hearthold-image "$IMAGE" >"$T/out" 2>&1 || fail "installation over $OLD"
@@ -51,6 +58,12 @@ echo "$events" | grep -q 'Upgrade e2e' || fail "Hearthold does not see the event
 [ "$(sed -n 's/^COMPOSE_PROFILES=//p' "$BOX/.env")" = "$OLD_APPS" ] || fail "applications added or removed without being asked"
 st=$(box status 2>&1 || true); echo "$st" | grep -q '^paperless .*healthy' || fail "box status: $st"
 [ -z "$(find "$BOX/hearthold" ! -user root)" ] || fail "hearthold/ still belongs to another account"
+phone -f -o "$T/home" "https://$IP:8444/home/data" || fail "the phone connected before has to be connected again"
+grep -q 'Upgrade e2e' "$T/home" || fail "the phone does not see the event any more"
+[ "$HAD" = 1 ] || grep -q '"notifications": true' "$BOX/hearthold/config/hearthold.json" || fail "notifications are not offered after the upgrade"
+[ "$(phone -o /dev/null -w '%{http_code}' -d '{"app":true,"lang":"fr"}' "https://$IP:8444/home/push")" = 200 ] || fail "the phone connected before cannot turn notifications on"
+[ "$(phone -o /dev/null -w '%{http_code}' -d '{"turns":[{"role":"user","content":"Bonjour ?"}]}' "https://$IP:8444/home/ask")" = 403 ] || fail "an AI answers after the upgrade, and nobody chose one"
+ok "the phone connected before still is, notifications are offered to it, and there is no AI"
 ok "upgraded: papers, calendar, accounts, passwords, certificate and applications are the same"
 
 # Up to 0.9 everything shared one network: nothing of the databases stays there.
