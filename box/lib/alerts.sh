@@ -104,16 +104,14 @@ turn_on() {
   while [ $# -gt 0 ]; do
     case "$1" in --to) url=${2:?}; shift ;; --phones) phones=1 ;; *) say 'box alerts on [--to ADDRESS] [--phones] | off | test' >&2; exit 2 ;; esac; shift
   done
-  if [ "$phones" = 1 ]; then
+  if [ "$phones" = 1 ] && [ -z "$url" ]; then
     if ! post_phones "$(t 'Alerts are on: a message will come here if the box has a problem.')"; then
       die 'no phone could be told, nothing was changed. On a phone of the household: House, then « Turn on for this device », and again: sudo box alerts on --phones'
     fi
-    if [ -z "$url" ]; then
-      : > "$PHONES"; rm -f -- "$STATE"; timer
-      say 'Alerts are on: a test message was just sent to the phones (within an hour or two in the Android application). The box is checked every 15 minutes.'
-      [ -s "$TARGET" ] || say 'If Docker or Hearthold is what stops, this way stops too. To be told then as well, add ntfy or Discord: sudo box alerts on --to ADDRESS'
-      return
-    fi
+    : > "$PHONES"; rm -f -- "$STATE"; timer
+    say 'Alerts are on: a test message was just sent to the phones (within an hour or two in the Android application). The box is checked every 15 minutes.'
+    [ -s "$TARGET" ] || say 'If Docker or Hearthold is what stops, this way stops too. To be told then as well, add ntfy or Discord: sudo box alerts on --to ADDRESS'
+    return
   fi
   if [ -n "$url" ]; then :
   elif [ -t 0 ]; then
@@ -127,8 +125,12 @@ turn_on() {
   # Tried first: an address that does not work must not replace one that does.
   if ! post "$(t 'Alerts are on: a message will come here if the box has a problem.')" "$TARGET.new"; then rm -f -- "$TARGET.new"; die 'the message could not be sent: nothing was changed'; fi
   mv -- "$TARGET.new" "$TARGET"; rm -f -- "$STATE"
-  [ "$phones" = 0 ] || : > "$PHONES"
   timer
+  # After the address: when it does not work, the phones must not have been told that all is set.
+  if [ "$phones" = 1 ]; then
+    if post_phones "$(t 'Alerts are on: a message will come here if the box has a problem.')"; then : > "$PHONES"
+    else die 'Alerts are on at this address, but no phone could be told. On a phone of the household: House, then « Turn on for this device », then: sudo box alerts on --phones'; fi
+  fi
   say 'Alerts are on: a test message was just sent. The box is checked every 15 minutes.'
   say 'If the whole machine stops, nothing can tell you: only a check from another machine would.'
 }

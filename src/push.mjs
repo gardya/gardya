@@ -99,6 +99,13 @@ export function createPush({ stateDir, devices, principals, policy, at, timezone
     return r.ok;
   }
 
+  // What the application did not fetch yet is not lost: the new text goes under it, the oldest lines leave when it gets long.
+  const pile = (before, body) => {
+    const fresh = body.split('\n'), l = [...(before || '').split('\n').filter((x) => x && !fresh.includes(x)), ...fresh];
+    while (l.length > fresh.length && l.join('\n').length > 800) l.shift();
+    return l.join('\n');
+  };
+
   return {
     key: keys.public,
     at,
@@ -123,7 +130,7 @@ export function createPush({ stateDir, devices, principals, policy, at, timezone
       const one = async (id) => {
         const c = current(id);
         if (!c || c.who.id !== null) return;
-        if (!c.s.sub) { write(file(id), { ...c.s, alert: { body, key: `box:${crypto.randomBytes(6).toString('hex')}` } }); r.waiting++; } else if (await send(id, c.s.sub, { title: T[c.s.lang].box, body, tag: 'box' })) r.sent++;
+        if (!c.s.sub) { write(file(id), { ...c.s, alert: { body: pile(c.s.alert?.body, body), key: `box:${crypto.randomBytes(6).toString('hex')}` } }); r.waiting++; } else if (await send(id, c.s.sub, { title: T[c.s.lang].box, body, tag: 'box' })) r.sent++;
       };
       await Promise.all(fs.readdirSync(dir).flatMap((f) => /^([0-9a-f]{8})\.json$/.exec(f)?.[1] ?? []).map((id) => one(id).catch((e) => log(`push: ${id}: ${e.message}`))));
       return r;

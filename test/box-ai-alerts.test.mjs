@@ -13,7 +13,7 @@ printf '%s\\n' "$*" >> "$T/calls"
 case "$*" in
   *BOX_AI=show*) cat "$T/show" ;;
   *BOX_AI=try*) cat > "$T/stdin"; [ ! -e "$T/bad" ] || { echo 'the service refused the key' >&2; exit 1; } ;;
-  *BOX_AI=on*) echo '{"new":1}' > "$BOX_DIR/hearthold/config/hearthold.json" ;;
+  *BOX_AI=on*) cat "$BOX_DIR/secrets/llm_key" > "$T/key-during"; [ ! -e "$T/cut" ] || { kill -9 $PPID; exit 1; }; echo '{"new":1}' > "$BOX_DIR/hearthold/config/hearthold.json" ;;
   *BOX_AI=off*) echo '{"off":1}' > "$BOX_DIR/hearthold/config/hearthold.json" ;;
   *--force-recreate*) [ ! -e "$T/broken" ] || exit 1 ;;
   *'home alert'*) [ ! -e "$T/nobody" ] || exit 3; cat >> "$T/told"; echo >> "$T/told" ;;
@@ -67,6 +67,28 @@ test('box ai: refused by the service, or Hearthold does not start: everything as
   for (const [args, why] of [[['on', '--key', KEY], /never the key/], [['on', '--url', 'https://a:b@c.example/v1', '--model', 'm'], /no key/], [['on'], /give the address/], [['on', '--what'], /box ai/]]) {
     r = x.run('ai.sh', ...args); assert.notEqual(r.code, 0); assert.match(r.said, why); assert.ok(!r.said.includes(KEY));
   }
+  x.end();
+});
+
+test('box ai: a full disk changes nothing, a cut never leaves a key with another address, « off » erases every copy', { skip }, () => {
+  const x = make(), key = path.join(x.B, 'secrets/llm_key'), args = [...ON, '--key-file', path.join(x.T, 'key')]; x.put('key', KEY); fs.writeFileSync(key, 'before');
+  // A copy that stops half way, as on a full disk.
+  fs.writeFileSync(path.join(x.T, 'bin/cp'), '#!/bin/bash\ncase "${@: -1}" in *hearthold.json*) : > "${@: -1}"; exit 1 ;; esac\nexec /bin/cp "$@"\n', { mode: 0o755 });
+  let r = x.run('ai.sh', ...args); assert.equal(r.code, 1); assert.match(r.said, /disk full/); assert.match(x.read(CFG), /old/); assert.equal(x.read('secrets/llm_key'), 'before');
+  assert.deepEqual(fs.readdirSync(path.join(x.B, 'secrets')).sort(), ['llm_key', 'paperless_chat_ro']); assert.doesNotMatch(x.read('/calls'), /BOX_AI=on|recreate/); fs.rmSync(path.join(x.T, 'bin/cp'));
+  x.flag('cut'); r = x.run('ai.sh', ...args); assert.notEqual(r.code, 0); assert.equal(x.read('/key-during'), '', 'no key while the address changes'); assert.match(x.read(CFG), /old/); assert.equal(x.read('secrets/llm_key'), '');
+  x.flag('cut', false);
+  const old = [path.join(x.B, '.update/failed-1/secrets'), path.join(x.T, 'data/.replaced-1/box/secrets')]; for (const d of old) { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'llm_key'), KEY); fs.writeFileSync(path.join(d, 'other'), 'kept'); }
+  assert.equal(x.run('ai.sh', 'off').code, 0); assert.equal(spawnSync('grep', ['-rlE', 'before$|' + KEY, x.B, path.join(x.T, 'data'), '--include=llm_key*'], { encoding: 'utf8' }).stdout, '');
+  for (const d of old) assert.equal(fs.readFileSync(path.join(d, 'other'), 'utf8'), 'kept');
+  x.end();
+});
+
+test('box alerts on --phones --to: an address that fails tells no phone', { skip }, () => {
+  const x = make(), on = ['on', '--phones', '--to', 'https://ntfy.sh/topic'];
+  x.flag('nonet'); let r = x.run('alerts.sh', ...on); assert.equal(r.code, 1); assert.match(r.said, /nothing was changed/); assert.equal(x.read('/told'), null); assert.equal(x.read('alerts.phones'), null);
+  x.flag('nonet', false); x.flag('nobody'); r = x.run('alerts.sh', ...on); assert.equal(r.code, 1); assert.match(r.said, /on at this address, but no phone/); assert.equal(x.read('alerts.phones'), null); assert.ok(x.read('secrets/alert_url'));
+  x.flag('nobody', false); assert.equal(x.run('alerts.sh', ...on).code, 0); assert.notEqual(x.read('alerts.phones'), null);
   x.end();
 });
 

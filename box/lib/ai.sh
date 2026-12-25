@@ -79,20 +79,29 @@ turn_on() {
   say 'Trying it with one very short question…'
   # Tried first: a setting that does not work must not replace one that does.
   printf '%s' "$key" | wire try || die 'nothing was changed'
+  prepare "$key" || { leftovers; die 'the settings could not be saved (is the disk full?): nothing was changed'; }
   trap 'put_back' EXIT
-  cp -a -- "$CONFIG" "$CONFIG.before"; [ ! -e "$KEY" ] || cp -a -- "$KEY" "$KEY.before"
-  install -m 600 /dev/null "$KEY.new"; printf '%s' "$key" > "$KEY.new"
-  chown --reference="$BOX_DIR/secrets/paperless_chat_ro" "$KEY.new"; mv -- "$KEY.new" "$KEY"
-  if ! { wire on < /dev/null && restart; }; then die 'Hearthold did not start with this setting: it was put back'; fi
-  trap - EXIT; rm -f -- "$CONFIG.before" "$KEY.before"
+  # Never a key next to the address of another service, even if the power goes now: no key at all in between.
+  : > "$KEY"
+  if ! { wire on < /dev/null && mv -- "$KEY.new" "$KEY" && restart; }; then die 'Hearthold did not start with this setting: it was put back'; fi
+  trap - EXIT; leftovers
   say 'The phones of the household can now ask a question. To stop: sudo box ai off'
   [ "$AT_HOME" = 1 ] || say 'What leaves: the question and the useful extracts, after the privacy rules.'
 }
-put_back() {
+# All that needs room on the disk, before anything is changed. A name in « .before » is a whole copy.
+prepare() { # KEY
+  leftovers
+  if [ ! -e "$KEY" ]; then : > "$KEY" && chown --reference="$BOX_DIR/secrets/paperless_chat_ro" "$KEY" || return 1; fi
+  cp -a -- "$KEY" "$KEY.new" && chmod 600 "$KEY.new" && printf '%s' "$1" > "$KEY.new" && [ "$(cat "$KEY.new")" = "$1" ] || return 1
+  cp -a -- "$KEY" "$KEY.copy" && cmp -s -- "$KEY" "$KEY.copy" && mv -- "$KEY.copy" "$KEY.before" || return 1
+  cp -a -- "$CONFIG" "$CONFIG.copy" && cmp -s -- "$CONFIG" "$CONFIG.copy" && mv -- "$CONFIG.copy" "$CONFIG.before"
+}
+leftovers() { rm -f -- "$KEY.new" "$KEY.copy" "$KEY.before" "$CONFIG.copy" "$CONFIG.before"; }
+put_back() { # the same order: no key, the address, its key
   trap - EXIT
-  rm -f -- "$KEY.new"
-  if [ -e "$KEY.before" ]; then mv -- "$KEY.before" "$KEY"; else : > "$KEY"; fi
-  [ ! -e "$CONFIG.before" ] || mv -- "$CONFIG.before" "$CONFIG"
+  : > "$KEY"
+  if mv -- "$CONFIG.before" "$CONFIG"; then mv -- "$KEY.before" "$KEY" || true; fi
+  leftovers
   restart || true
 }
 
@@ -101,6 +110,10 @@ turn_off() {
   wire off < /dev/null || die 'the settings could not be changed'
   # The file stays, empty: Docker wants it. Same owner, same rights.
   : > "$KEY"
+  leftovers
+  # The copies left by a failed update or by a restore hold it too.
+  local data; data=$(sed -n 's/^DATA_DIR=//p' "$BOX_DIR/state.env")
+  find "$BOX_DIR/.update" ${data:+"$data"/.replaced-*} -maxdepth 6 -type f -path '*/secrets/llm_key*' -exec truncate -s 0 {} + 2>/dev/null || true
   restart || die 'Hearthold does not start: box logs hearthold'
   say 'No more AI: the key was erased from the box. Revoke it at the service too.'
 }

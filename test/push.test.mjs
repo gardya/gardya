@@ -125,6 +125,10 @@ test('push: a problem of the box goes to the household, never to a member; the a
   const m = open(x.sent[0].body, x.p); assert.deepEqual([m.title, m.body, m.tag], ['La box a besoin de vous', 'Le disque est presque plein', 'box']);
   const night = new Date(`${DAY}T01:00:00Z`), n = await x.push.poll(app, night); assert.equal(n.title, 'The box needs you'); assert.equal(await x.push.poll(member, night), null);
   await x.push.seen(app, n.keys, night); assert.equal(await x.push.poll(app, night), null); assert.match((await x.push.poll(app, NOON)).body, /Contrat eau/, 'the deadlines of the day still come');
+  for (const t of ['A est en panne', 'B est en panne', 'A est en panne']) await x.push.alert(t);
+  const two = await x.push.poll(app, night); assert.equal(two.body, 'B est en panne\nA est en panne', 'one not fetched yet is not lost'); await x.push.alert('Tout va bien');
+  await x.push.seen(app, two.keys, night); assert.match((await x.push.poll(app, night)).body, /Tout va bien/, 'one that came meanwhile is still to be shown');
+  for (let i = 0; i < 30; i++) await x.push.alert('Panne ' + i + 'x'.repeat(60)); const many = (await x.push.poll(app, night)).body; assert.ok(many.length <= 800 && many.includes('Panne 29x'));
   assert.deepEqual(await x.push.alert('  '), { sent: 0, waiting: 0 }); await x.push.alert('👩'.repeat(5000)); assert.ok(x.sent.at(-1).body.length <= 4096);
 });
 
