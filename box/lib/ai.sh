@@ -19,6 +19,7 @@ usage() { say 'box ai [on [--url ADDRESS] [--model NAME] [--key-file FILE] [--at
 
 only_one() {
   [ ! -s "$BOX_DIR/.update/phase" ] || die 'an update is under way, or was interrupted. If none is running: sudo box update'
+  [ "${BOX_LOCK_HELD:-}" != 1 ] || return 0
   exec 9> /run/hearthold-box.lock
   flock -n 9 || die 'another command is working on the box (installation, backup or update)'
 }

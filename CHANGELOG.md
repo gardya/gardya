@@ -9,6 +9,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 - Écran du foyer redessiné : quatre onglets (accueil, agenda, échéances, maison), la prochaine échéance en grand, les montants, une allure Android ou iPhone, et une vraie mise en page sur ordinateur.
 - Assistant dans l'écran du foyer, éteint par défaut : poser une question depuis le téléphone, avec les papiers montrés à l'IA sous la réponse, une limite par jour et aucun droit d'écriture.
 - Notifications sur le téléphone, éteintes par défaut : les échéances à ne pas manquer, chiffrées de la box jusqu'au téléphone, sans compte ni serveur intermédiaire du projet.
+- `sudo box ai on` : choisir l'IA qui répond aux questions, avec un essai avant de changer quoi que ce soit ; la clé n'est jamais dans une commande. `sudo box ai off` coupe et efface la clé.
+- `sudo box alerts on --phones` : une panne de la box prévient les téléphones du foyer, en plus ou à la place de ntfy et Discord.
 
 ### Amélioré
 

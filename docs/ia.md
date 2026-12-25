@@ -31,7 +31,12 @@ Fixez aussi une limite de dépense chez le fournisseur. Hearthold a la sienne, e
 
 ## La régler
 
-Voir [Poser une question à la maison](accueil.md#poser-une-question-à-la-maison-assistant). N'écrivez jamais la clé dans le fichier de configuration : elle va dans `HEARTHOLD_LLM_KEY`.
+Sur la box : `sudo box ai on`. La commande demande l'adresse du service, le nom du modèle et la clé (elle ne s'affiche pas), essaie avec une question très courte, puis règle tout. Rien n'est changé si l'essai échoue. `sudo box ai` montre ce qui est réglé, `sudo box ai off` coupe et efface la clé de la box.
+
+- Un modèle chez vous : donnez l'adresse de la machine sur votre réseau, pas « localhost », même s'il tourne sur la box. Il doit accepter les connexions du réseau.
+- Sans clavier : `sudo box ai on --url ADRESSE --model NOM --key-file FICHIER`, puis effacez ce fichier. La clé n'est jamais acceptée dans la commande : elle resterait dans l'historique.
+
+Sans la box : voir [Poser une question à la maison](accueil.md#poser-une-question-à-la-maison-assistant). N'écrivez jamais la clé dans le fichier de configuration : elle va dans `HEARTHOLD_LLM_KEY`.
 
 ## Ce que l'IA ne peut pas faire
 

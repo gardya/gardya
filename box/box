@@ -41,7 +41,7 @@ usage() {
   if [ "$MSG_LANG" = fr ]; then cat <<'EOF'
 box status                     santé, adresse et version de chaque application
 box check                      ce qui ne va pas maintenant, s'il y a quelque chose (code de sortie 1)
-box alerts on | off | test     un message sur votre téléphone (ntfy, Discord) quand quelque chose ne va pas
+box alerts on | off | test     un message quand quelque chose ne va pas : sur les téléphones reliés (on --phones), ou par ntfy ou Discord
 box up | down                  tout démarrer ou tout arrêter (les données restent)
 box logs [SERVICE]             dernières lignes des journaux (paperless, hearthold, caddy…)
 box report [--share]           ce qu'il faut joindre à une demande d'aide : rien sur votre foyer, rien n'est envoyé (--share : sur une page, pour le copier)
@@ -64,7 +64,7 @@ EOF
   else cat <<'EOF'
 box status                     health, address and version of each application
 box check                      what is wrong now, if anything (exit code 1)
-box alerts on | off | test     a message on your phone (ntfy, Discord) when something goes wrong
+box alerts on | off | test     a message when something goes wrong: on the phones connected (on --phones), or by ntfy or Discord
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
 box report [--share]           what to join to a request for help: nothing about your household in it, nothing sent (--share: on a page, to copy it)
@@ -582,7 +582,7 @@ uninstall() {
     rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/tailscale" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || say 'kept %s: it holds other files' "$DATA_DIR"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/src" "${BOX_DIR:?}/src.new" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
-    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/backup.noted" "$BOX_DIR/backup.waiting" "$BOX_DIR/alerts.state" "$BOX_DIR/stopped"
+    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/backup.noted" "$BOX_DIR/backup.waiting" "$BOX_DIR/alerts.state" "$BOX_DIR/alerts.phones" "$BOX_DIR/stopped"
     rmdir -- "$BOX_DIR" 2>/dev/null || say 'kept %s: it holds other files' "$BOX_DIR"
     say 'box and data deleted'
   else

@@ -201,6 +201,10 @@ Internet: anyone would read it). To receive a message as well:
 `sudo box alerts on` asks where to send the messages: an [ntfy](https://ntfy.sh) topic (`https://ntfy.sh/a-long-name-nobody-can-guess`,
 to open in the ntfy application of the phone) or a Discord webhook. A test message is sent at once. It is off at first.
 
+`sudo box alerts on --phones` tells the phones of the household instead, where [notifications](accueil.en.md#being-told-on-the-phone-notifications)
+are on, with no other account; never those connected for a single member. If Docker or Hearthold is what stops, this way stops
+too: keep ntfy or Discord as well (`--to ADDRESS`) if you want to know. Both work together.
+
 It tells you if an application no longer works, if the disk is almost full or missing, if
 the backup is more than two days old, if the address of the machine has changed, or if an update failed. **One message** per
 problem, only if it lasts, then another when all is well again. `sudo box check` runs the check at once.

@@ -31,7 +31,12 @@ Set a spending limit at the provider too. Hearthold has its own, in tokens per d
 
 ## Setting it
 
-See [Asking the house a question](accueil.en.md#asking-the-house-a-question-assistant). Never write the key in the configuration file: it goes in `HEARTHOLD_LLM_KEY`.
+On the box: `sudo box ai on`. It asks for the address of the service, the name of the model and the key (not shown), tries one very short question, then sets everything. Nothing is changed if the trial fails. `sudo box ai` shows what is set, `sudo box ai off` stops it and erases the key from the box.
+
+- A model at home: give the address of the machine on your network, not "localhost", even if it runs on the box. It must accept connections from the network.
+- Without a keyboard: `sudo box ai on --url ADDRESS --model NAME --key-file FILE`, then delete that file. The key is never accepted in the command: it would stay in the history.
+
+Without the box: see [Asking the house a question](accueil.en.md#asking-the-house-a-question-assistant). Never write the key in the configuration file: it goes in `HEARTHOLD_LLM_KEY`.
 
 ## What the AI cannot do
 
