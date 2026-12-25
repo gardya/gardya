@@ -17,7 +17,7 @@ On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Ret
 
 > ⚠️ **Version alpha.** Le code vient d'un service utilisé au quotidien dans un homelab depuis novembre 2026, mais l'interface et la configuration peuvent encore changer. Retours bienvenus.
 
-<p align="center"><img src="docs/img/accueil.png" width="300" alt="L'écran du foyer sur un téléphone : rendez-vous de la semaine, choses à faire, échéances (foyer fictif)"></p>
+<p align="center"><img src="docs/img/accueil.png" width="720" alt="L'écran du foyer sur un téléphone : prochaine échéance, échéances du mois et budget (foyer fictif)"></p>
 
 ## Par où commencer
 
@@ -70,7 +70,7 @@ node src/cli.mjs serve --http --demo
 ou avec Docker :
 
 ```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.12.1-alpha.1 serve --http --demo
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.13.0-alpha.1 serve --http --demo
 ```
 
 Le foyer a trois membres fictifs, Camille, Dominique et leur enfant Sacha : la démo affiche aussi un jeton par membre, qui ne voit que ses données et le commun. Pour voir ce qui est au nom de quelqu'un, et le plan si cette personne quitte le foyer :
@@ -87,7 +87,7 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 ## Installer à côté de vos applications
 
 1. Créez dans Paperless un **utilisateur dédié en lecture seule** (droit « voir » sur les documents, les types, les correspondants, les tags et les champs personnalisés), puis son jeton d'API.
-2. **Le plus simple : `hearthold init`**, qui interroge votre Paperless (noms des types et droits du jeton, jamais un document), propose les règles de confidentialité et écrit `config/hearthold.json`, `config/privacy.json` et `.env` sans aucun secret. Avec Docker, depuis le dossier d'installation : `docker run --rm -it --user "$(id -u):$(id -g)" --network <réseau de Paperless> -e HEARTHOLD_PAPERLESS_TOKEN -v "$PWD:/out" ghcr.io/hearthold-app/hearthold:0.12.1-alpha.1 init --out /out`. Essai à blanc : `hearthold init --demo`. Détails : [docs/installation.md](docs/installation.md). Sinon, à la main : copiez `config/hearthold.example.json` vers `config/hearthold.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/hearthold-app/hearthold:0.12.1-alpha.1 token`.
+2. **Le plus simple : `hearthold init`**, qui interroge votre Paperless (noms des types et droits du jeton, jamais un document), propose les règles de confidentialité et écrit `config/hearthold.json`, `config/privacy.json` et `.env` sans aucun secret. Avec Docker, depuis le dossier d'installation : `docker run --rm -it --user "$(id -u):$(id -g)" --network <réseau de Paperless> -e HEARTHOLD_PAPERLESS_TOKEN -v "$PWD:/out" ghcr.io/hearthold-app/hearthold:0.13.0-alpha.1 init --out /out`. Essai à blanc : `hearthold init --demo`. Détails : [docs/installation.md](docs/installation.md). Sinon, à la main : copiez `config/hearthold.example.json` vers `config/hearthold.json` et `.env.example` vers `.env`, puis remplissez-les. Générez les jetons avec `docker run --rm ghcr.io/hearthold-app/hearthold:0.13.0-alpha.1 token`.
 3. **Adaptez `config/privacy.fr.json` à vos types de documents Paperless**. C'est la liste de ce que l'IA a le droit de voir. Vérifiez le résultat avec `hearthold check`.
 4. `docker compose up -d` (voir [compose.yaml](compose.yaml)).
 
@@ -101,7 +101,7 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 
 **Notifications (facultatif).** `hearthold notify`, lancé une fois par jour, envoie les échéances qui arrivent à leur date de rappel vers ntfy, Discord ou n'importe quel webhook, chacune une seule fois, avec les mêmes règles de confidentialité ; `titles: false` n'envoie que les dates. Détails : [docs/notifications.md](docs/notifications.md).
 
-**Écran d'accueil (facultatif).** La semaine et les échéances sur votre téléphone, sans IA : [docs/accueil.md](docs/accueil.md).
+**Écran d'accueil (facultatif).** La semaine et les échéances sur votre téléphone, sans IA : [docs/accueil.md](docs/accueil.md). En option : poser une question à la maison depuis le téléphone, et être prévenu des échéances. Quelle IA prendre, et ce qu'elle fait de vos données : [docs/ia.md](docs/ia.md).
 
 Pour brancher votre client IA (Claude Desktop, Open WebUI, LibreChat…) : [docs/clients.md](docs/clients.md).
 

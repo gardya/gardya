@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { wirePaperless, wireRadicale, wireActual, inviteToVault, remoteSteps, wireAdguard, wireImmich, wireImmichInventory, mergeMissing, setDeposit, seedFor, waitFor } from '../src/box-wire.mjs';
+import { wirePaperless, wireRadicale, wireActual, inviteToVault, remoteSteps, wireAdguard, wireImmich, wireImmichInventory, mergeMissing, setDeposit, checkAi, tryAi, setAi, seedFor, waitFor } from '../src/box-wire.mjs';
 import { classifyType, deepMerge, runInit } from '../src/init.mjs';
 import { Readable, Writable } from 'node:stream';
 
@@ -337,5 +337,54 @@ test('box-wire deposit: only that setting changes, and nothing is allowed withou
   fs.writeFileSync(f, '{}');
   assert.deepEqual(setDeposit({ configFile: f, on: false }), { changed: false });
   assert.throws(() => setDeposit({ configFile: f, on: true }), /is off/);
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('box ai: the address, the model and the key are checked before anything is sent', () => {
+  const ok = { url: 'https://api.example.com/v1', model: 'some-model', key: 'sk-test' };
+  checkAi(ok); checkAi({ ...ok, url: 'http://192.168.1.20:11434/v1', key: '', atHome: true });
+  for (const [bad, why] of [[{ url: 'x' }, /expected/], [{ url: 'https://me:pw@api.example.com/v1' }, /no key/], [{ url: 'https://api.example.com/v1?key=abc' }, /no key/],
+    [{ url: 'http://localhost:11434/v1' }, /myself/], [{ url: 'http://127.0.0.1:11434/v1' }, /myself/], [{ url: 'http://api.example.com/v1' }, /https/],
+    [{ atHome: true }, /not at home/], [{ model: '' }, /model/], [{ model: 'a b' }, /model/], [{ key: 'sk é' }, /key/]]) assert.throws(() => checkAi({ ...ok, ...bad }), why, JSON.stringify(bad));
+});
+
+test('box ai: one short question with a tool, and what is wrong told without the key', async () => {
+  const ai = { url: 'https://api.example.com/v1', model: 'some-model', key: 'sk-very-secret' }, said = [], log = (m) => said.push(m);
+  const answer = (message, status = 200) => async (url, o) => { answer.sent = { url, ...o }; return { ok: status < 300, status, text: async () => '', json: async () => ({ choices: [{ message }] }) }; };
+  assert.deepEqual(await tryAi({ ...ai, log, fetchImpl: answer({ tool_calls: [{ id: '1', function: { name: 'hearthold_test', arguments: '{}' } }] }) }), { tools: true });
+  assert.equal(answer.sent.url, 'https://api.example.com/v1/chat/completions'); assert.equal(answer.sent.headers.Authorization, 'Bearer sk-very-secret');
+  assert.deepEqual(await tryAi({ ...ai, log, fetchImpl: answer({ content: 'Hello' }) }), { tools: false });
+  assert.match(said.at(-1), /WARNING/);
+  for (const [status, why] of [[401, /refused the key/], [403, /refused the key/], [404, /nothing at this address/], [400, /tools/], [429, /quota/], [500, /no usable answer/]])
+    await assert.rejects(tryAi({ ...ai, log, fetchImpl: answer({}, status) }), (e) => why.test(e.message) && !e.message.includes(ai.key), String(status));
+  assert.ok(!said.join().includes(ai.key));
+});
+
+test('box ai: a recent model of OpenAI, that wants another name for the limit, passes the trial too', async () => {
+  const sent = [], picky = async (url, o) => { const b = JSON.parse(o.body); sent.push(b); return 'max_tokens' in b ? { ok: false, status: 400, text: async () => 'use max_completion_tokens' } : { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'x' } }] }) }; };
+  assert.deepEqual(await tryAi({ url: 'https://api.example.com/v1', model: 'm', fetchImpl: picky }), { tools: false }); assert.equal(sent.length, 2);
+});
+
+test('box ai: the configuration has no key, the rest stays, and off cuts everything that asks a model', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-ai-')), f = path.join(d, 'c.json'), read = () => JSON.parse(fs.readFileSync(f, 'utf8'));
+  const start = { paperless: { url: 'http://p' }, home: { enabled: true, links: [] }, triage: { enabled: true } };
+  fs.writeFileSync(f, JSON.stringify(start));
+  setAi({ configFile: f, on: true, url: 'http://192.168.1.20:11434/v1', model: 'm', atHome: true });
+  assert.deepEqual(read(), { ...start, llm: { url: 'http://192.168.1.20:11434/v1', model: 'm', at_home: true }, home: { ...start.home, assistant: true } });
+  setAi({ configFile: f, on: true, url: 'https://api.example.com/v1', model: 'm2' });
+  assert.deepEqual(read().llm, { url: 'https://api.example.com/v1', model: 'm2' }, '« at home » is said again for each address');
+  setAi({ configFile: f, on: false });
+  assert.deepEqual(read(), { ...start, home: { ...start.home, assistant: false }, triage: { enabled: false } });
+  fs.writeFileSync(f, '{}');
+  assert.throws(() => setAi({ configFile: f, on: true, url: 'https://api.example.com/v1', model: 'm' }), /is off/);
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('box-wire config: notifications are offered to a box made before them, a refusal by hand stays', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-notif-')), c = path.join(d, 'c.json'), x = path.join(d, 'x.json');
+  fs.writeFileSync(x, JSON.stringify({ home: { enabled: true, links: [], notifications: true, timezone: 'Europe/Brussels' } }));
+  const after = (home) => { fs.writeFileSync(c, JSON.stringify({ home })); mergeMissing({ configFile: c, extraFile: x }); return JSON.parse(fs.readFileSync(c, 'utf8')).home; };
+  assert.deepEqual(after({ enabled: true, links: [] }), { enabled: true, links: [], notifications: true, timezone: 'Europe/Brussels' });
+  assert.deepEqual(after({ enabled: true, links: [], notifications: false }), { enabled: true, links: [], notifications: false });
   fs.rmSync(d, { recursive: true, force: true });
 });

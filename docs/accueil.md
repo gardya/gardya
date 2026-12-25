@@ -2,7 +2,7 @@
 
 [English version](accueil.en.md)
 
-Une page pour le téléphone, à l'adresse `/home/` de Hearthold : les rendez-vous des 7 prochains jours, les tâches, les échéances des 30 jours et des liens vers vos applications. Aucune IA n'intervient, et rien ne peut y être modifié. Éteint par défaut.
+Une page pour le téléphone, à l'adresse `/home/` de Hearthold : les rendez-vous des 7 prochains jours, les tâches, les échéances des 30 jours et des liens vers vos applications. Aucune IA n'intervient, sauf si vous allumez l'assistant, et rien ne peut y être modifié. Éteint par défaut.
 
 ```json
 "home": {
@@ -33,6 +33,41 @@ Une page pour le téléphone, à l'adresse `/home/` de Hearthold : les rendez-vo
 - Avec des membres, un papier qui vient d'arriver n'est attribué à personne : il leur reste caché tant que vous ne l'avez pas classé ([membres.md](membres.md)).
 - Dans Paperless, un papier ajouté par l'API appartient au compte qui l'envoie : le compte de lecture ne le voit pas. Créez un workflow Paperless (déclencheur « début de la consommation ») qui retire ce propriétaire. **Un papier sans propriétaire est visible de tous les comptes Paperless qui ont le droit de voir les documents**, jusqu'à ce que vous lui en donniez un.
 
+## Poser une question à la maison (assistant)
+
+`"assistant": true` ajoute un champ « Posez une question à la maison ». C'est éteint par défaut, et Hearthold n'impose aucun modèle :
+
+```json
+"llm": { "url": "http://ollama:11434/v1", "model": "le-modèle-choisi", "at_home": true },
+"home": { "enabled": true, "assistant": true, "assistant_tokens_per_day": 150000 }
+```
+
+La clé éventuelle va dans `HEARTHOLD_LLM_KEY`. Le modèle doit savoir appeler des outils.
+
+- **Ce qui part vers le modèle** : la question, et ce que les outils ont trouvé, après les [règles de confidentialité](confidentialite.md) et le cloisonnement par membre. Les papiers confidentiels ne partent pas ; IBAN et numéros longs sont masqués, même tapés dans la question.
+- **`at_home: true`** affiche « rien ne sort de la maison ». Ne le mettez que si le modèle tourne vraiment chez vous : une passerelle locale peut tout transmettre à un service extérieur, et Hearthold ne peut pas le savoir.
+- **Service extérieur** : lisez ses conditions (entraînement sur vos données, conservation, pays) avant de le choisir.
+- **Lecture seule** : l'assistant n'a aucun outil qui écrit, même si les rappels sont permis à une autre IA. Le budget ne lui est ouvert que si l'écran le montre (`"budget": true`, téléphones du foyer).
+- **Pas de facture surprise** : la limite du jour vaut pour tout le foyer et tient après un redémarrage. En plus, 30 questions par heure et par téléphone.
+- Sous chaque réponse : les papiers montrés à l'IA. La conversation n'est gardée ni sur le téléphone ni sur la box ; le journal d'audit note les outils appelés, avec leurs mots de recherche.
+- Une IA peut se tromper : ouvrez le papier avant de payer ou de signer.
+
+## Être prévenu sur le téléphone (notifications)
+
+`"notifications": true` ajoute « Activer sur cet appareil » dans l'onglet Maison. Chaque téléphone choisit pour lui, et peut couper à tout moment :
+
+```json
+"home": { "enabled": true, "notifications": true, "notifications_at": "08:00", "timezone": "Europe/Paris" }
+```
+
+- Un message d'échéances au plus par jour : celles qui arrivent à leur date de rappel, chacune annoncée une fois avant et une fois le jour même. Un membre ne reçoit que ce que son écran montre.
+- **Le contenu est chiffré pour ce téléphone** (norme Web Push). Le service du navigateur (Google, Apple, Mozilla ou Microsoft) le transporte sans pouvoir le lire. Il connaît l'heure, la taille approximative et l'adresse Internet de la maison.
+- Aucun compte et aucun serveur du projet : la box envoie directement.
+- Le titre d'un papier s'affiche sur le téléphone, même verrouillé selon ses réglages. Un papier confidentiel est annoncé sans son titre.
+- Il faut l'adresse HTTPS et, sur une box sans nom de domaine, son certificat installé sur le téléphone. Sur iPhone (iOS 16.4 ou plus), ajoutez d'abord la page à l'écran d'accueil. **Essayé sur Android avec Chrome ; pas encore sur un vrai iPhone.**
+- Un appareil retiré ne reçoit plus rien.
+- `hearthold home alert` envoie aux téléphones du foyer (jamais à ceux d'un membre) le texte lu sur son entrée : un script peut ainsi signaler une panne. Ces messages s'ajoutent à celui du jour. Si Hearthold lui-même est arrêté, rien ne part par ce chemin.
+
 ## Relier un téléphone
 
 ```
@@ -50,9 +85,9 @@ Le code affiché sert **une seule fois, pendant 5 minutes** ; cinq essais ratés
 
 - Mêmes règles de confidentialité que pour l'IA (docs/confidentialite.md), même cloisonnement par membre (docs/membres.md). Un membre retiré de la configuration perd ses téléphones au redémarrage de Hearthold.
 - Chaque téléphone a sa propre clé, qui n'ouvre que cette page : ni l'accès de l'IA, ni l'agenda ICS. Hearthold n'en garde qu'une empreinte. Un téléphone inutilisé pendant 180 jours est oublié.
-- Les données ne sont pas enregistrées sur le téléphone. Sans connexion à la box, la page le dit et n'affiche rien d'ancien.
+- Les données ne sont pas enregistrées sur le téléphone, sauf les notifications affichées, tant que vous ne les effacez pas. Sans connexion à la box, la page le dit et n'affiche rien d'ancien.
 - **Après avoir restauré une sauvegarde**, un téléphone retiré depuis pourrait revenir : videz `state_dir`, puis reliez de nouveau les téléphones.
 
-Sur la box, tout est déjà réglé : `box devices add` (voir [docs/box.md](box.md)).
+Sur la box, relier un téléphone est déjà réglé : `box devices add` (voir [docs/box.md](box.md)).
 
 L'installation comme application demande un certificat reconnu par le téléphone ; sinon la page marche comme un simple raccourci.

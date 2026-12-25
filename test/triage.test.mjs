@@ -68,7 +68,7 @@ test('llm: 401, 403 and 429 stop at once; 5xx and time-outs get one retry; 400 d
       calls.push(JSON.parse(o.body));
       const s = statuses[calls.length - 1] ?? 200;
       if (s === 'timeout') { const e = new Error('t'); e.name = 'TimeoutError'; throw e; }
-      return { ok: s < 300, status: s, json: async () => ({ choices: [{ message: { content: '```json\n{"type":"Facture"}\n```' } }], usage: { prompt_tokens: 50, completion_tokens: 5 } }) };
+      return { ok: s < 300, status: s, text: async () => 'bad request', json: async () => ({ choices: [{ message: { content: '```json\n{"type":"Facture"}\n```' } }], usage: { prompt_tokens: 50, completion_tokens: 5 } }) };
     });
     try { return { r: await llm.complete([{ role: 'user', content: 'x' }]), calls }; } catch (e) { return { e, calls }; }
   };

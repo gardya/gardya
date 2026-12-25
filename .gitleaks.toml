@@ -1,0 +1,8 @@
+# The default rules, all of them, and one exact value let through: the « auth » of the worked example published in
+# RFC 8291 (appendix A), which test/push.test.mjs replays byte for byte. It protects nothing.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Example of RFC 8291"
+regexes = ['''^BTBZMqHH6r4Tts7J_aSIgg$''']

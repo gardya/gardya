@@ -11,7 +11,7 @@ const button = (text, onclick, className = '') => { const b = el('button', { typ
 const size = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} ${T.kb}` : `${(n / 1048576).toFixed(1)} ${T.mb}`);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const asked = el('div', { className: 'shared', hidden: true });
-const list = el('ul', { hidden: true }), problem = el('p', { className: 'soft', hidden: true, textContent: T.denied });
+const list = el('ul', { className: 'sent', hidden: true }), problem = el('p', { className: 'soft', hidden: true, textContent: T.denied });
 let queue = Promise.resolve();
 
 /** Sent one after the other; each line then says what became of the file. */
@@ -40,7 +40,7 @@ async function follow(task, state) {
 
 /** What « Share » of Android gave to the service worker: taken once and deleted at once. Another
  * site can post a form to the same place, without anyone knowing: nothing is sent before a tap on « Send ». Left from long ago: only deleted. */
-async function shared() {
+async function shared(found) {
   const names = globalThis.caches ? await caches.keys() : [];
   if (!names.includes('hearthold-shared')) return;
   const box = await caches.open('hearthold-shared'), files = [];
@@ -50,8 +50,7 @@ async function shared() {
   const done = (then) => () => { asked.hidden = true; asked.replaceChildren(); then?.(); };
   asked.replaceChildren(el('p', { textContent: T.shared }), el('ul', {}, ...files.map((f) => el('li', {}, el('span', { className: 'when', textContent: size(f.size) }), el('span', { textContent: f.name || T.scanned })))),
     button(T.send, done(() => send(files))), button(T.cancel, done(), 'quiet'));
-  asked.hidden = false;
-  asked.scrollIntoView?.({ block: 'center' });
+  asked.hidden = false; found?.();
 }
 
 /** This phone may not add papers: what was shared to it does not stay. */
@@ -104,7 +103,7 @@ async function camera() {
   });
   refresh(); label.textContent = T.focus; shoot.disabled = true;
   view.append(button(T.cancel, close, 'quiet'), video, label, strip, el('div', { className: 'bar' }, undo, shoot, go));
-  document.body.append(view); addEventListener('pagehide', close);
+  (document.querySelector('dialog[open]') || document.body).append(view); addEventListener('pagehide', close);
   // Some phones start with a small picture: ask for the largest one, and wait for it six seconds at most.
   const can = track.getCapabilities?.() || {};
   try { await track.applyConstraints({ width: can.width?.max, height: can.height?.max, advanced: [{ focusMode: 'continuous' }] }); } catch { /* as it is */ }
@@ -113,9 +112,10 @@ async function camera() {
 }
 
 /** The section of the page; made again at each refresh, with the same list of files. */
-export function depositSection(who) {
+export function depositSection(who, { icon, shared: found } = {}) {
   const input = el('input', { type: 'file', multiple: true, hidden: true, accept: 'application/pdf,image/jpeg,image/png,image/webp,image/tiff' });
   input.addEventListener('change', () => { send([...input.files]); input.value = ''; });
-  shared().catch(() => {});
-  return [el('h2', { textContent: T.title }), asked, el('div', { className: 'links' }, button(T.scan, camera), button(T.pick, () => input.click())), input, problem, list, ...(who === 'member' ? [el('p', { className: 'soft', textContent: T.member })] : [])];
+  shared(found).catch(() => {});
+  const big = (name, label, onclick) => { const b = button('', onclick, 'choice'); b.append(...(icon ? [icon(name)] : []), el('span', { textContent: label })); return b; };
+  return [el('h2', { textContent: T.title }), asked, el('div', { className: 'choices' }, big('camera', T.scan, camera), big('paper', T.pick, () => input.click())), input, problem, list, ...(who === 'member' ? [el('p', { className: 'soft', textContent: T.member })] : [])];
 }

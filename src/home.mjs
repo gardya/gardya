@@ -7,6 +7,9 @@ import path from 'node:path';
 import { buildTools, collectDeadlines } from './tools.mjs';
 import { addDays, today } from './dates.mjs';
 import { createDeposit } from './deposit.mjs';
+import { createPush, HORIZON, parseSubscription } from './push.mjs';
+import { localTime } from './triage-schedule.mjs';
+import { askable, createAssistant, FakeChat, parseTurns } from './ask.mjs';
 
 const CODE_MINUTES = 5, TRIES = 5, DAY = 864e5, KEEP_DAYS = 180;
 const COOKIE = '__Secure-hearthold_home';
@@ -16,10 +19,13 @@ const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.lengt
 
 export function parseHome(raw = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('home: an object is expected');
-  const h = { enabled: false, state_dir: 'home-state', public_url: null, links: [], budget: false, deposit: false, ...raw };
-  for (const k of Object.keys(h)) if (!['enabled', 'state_dir', 'public_url', 'links', 'budget', 'deposit'].includes(k)) throw new Error(`home: unknown setting "${k}"`);
+  const h = { enabled: false, state_dir: 'home-state', public_url: null, links: [], budget: false, deposit: false, assistant: false, assistant_tokens_per_day: 150000, notifications: false, notifications_at: '08:00', timezone: 'Europe/Paris', ...raw };
+  for (const k of Object.keys(h)) if (!['enabled', 'state_dir', 'public_url', 'links', 'budget', 'deposit', 'assistant', 'assistant_tokens_per_day', 'notifications', 'notifications_at', 'timezone'].includes(k)) throw new Error(`home: unknown setting "${k}"`);
   if (typeof h.enabled !== 'boolean') throw new Error('home.enabled: true or false');
-  for (const k of ['budget', 'deposit']) if (typeof h[k] !== 'boolean') throw new Error(`home.${k}: true or false`);
+  for (const k of ['budget', 'deposit', 'assistant', 'notifications']) if (typeof h[k] !== 'boolean') throw new Error(`home.${k}: true or false`);
+  if (!(Number.isInteger(h.assistant_tokens_per_day) && h.assistant_tokens_per_day >= 10000 && h.assistant_tokens_per_day <= 100000000)) throw new Error('home.assistant_tokens_per_day: integer in 10000..100000000');
+  if (typeof h.notifications_at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(h.notifications_at)) throw new Error('home.notifications_at: a time such as "08:00"');
+  try { localTime(new Date(0), h.timezone); } catch { throw new Error('home.timezone: unknown time zone'); }
   if (typeof h.state_dir !== 'string' || !h.state_dir) throw new Error('home.state_dir: a folder is expected');
   const web = (u, what) => { let x; try { x = new URL(u); } catch { throw new Error(`${what}: a web address is expected`); } if (!['http:', 'https:'].includes(x.protocol)) throw new Error(`${what}: http or https only`); return x; };
   if (h.public_url !== null) { const u = web(h.public_url, 'home.public_url'); if (u.protocol !== 'https:') throw new Error('home.public_url: https is required (the phone keeps its key in a cookie)'); h.public_url = u.origin; }
@@ -78,6 +84,12 @@ export class Devices {
     return { id: m[1], member: d.member, name: d.name, deposit: d.deposit === true };
   }
 
+  /** A device by its number, for what is sent to it without it asking: { member }, or null once removed or forgotten. */
+  get(id) {
+    const file = path.join(this.dir, `${id}.json`), d = Devices.read(file);
+    try { return d && Date.now() - fs.statSync(file).mtimeMs <= KEEP_DAYS * DAY ? { member: d.member } : null; } catch { return null; }
+  }
+
   remove(id) {
     if (!/^[0-9a-f]{8}$/.test(id)) return false;
     try { fs.unlinkSync(path.join(this.dir, `${id}.json`)); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
@@ -93,7 +105,7 @@ export class Devices {
   }
 }
 
-const FILES = { '': ['index.html', 'text/html; charset=utf-8'], 'app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'], 'deposit.mjs': ['deposit.mjs', 'text/javascript; charset=utf-8'], 'sw.mjs': ['sw.mjs', 'text/javascript; charset=utf-8'],
+const FILES = { '': ['index.html', 'text/html; charset=utf-8'], 'app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'], 'deposit.mjs': ['deposit.mjs', 'text/javascript; charset=utf-8'], 'sw.mjs': ['sw.mjs', 'text/javascript; charset=utf-8'], 'ask.mjs': ['ask.mjs', 'text/javascript; charset=utf-8'], 'push.mjs': ['push.mjs', 'text/javascript; charset=utf-8'], 'ui.mjs': ['ui.mjs', 'text/javascript; charset=utf-8'],
   'style.css': ['style.css', 'text/css; charset=utf-8'], 'manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], 'icon-180.png': ['icon-180.png', 'image/png'], 'icon-512.png': ['icon-512.png', 'image/png'] };
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" };
@@ -105,12 +117,21 @@ function month({ months: [m], currency, data_as_of }) {
     over: m.expenses_by_category.filter((c) => c.budgeted > 0 && c.left <= -1 && c.category !== '(masked)').map((c) => ({ name: c.category, by: -c.left })) };
 }
 
+/** What the screen lays out apart: nature, reason and amount. Nothing more than the title already says, and nothing for a confidential paper. */
+function parts(e) {
+  if (e.source === 'documents (confidential)') return { kind: 'paper' };
+  if (e.source !== 'subscriptions') { const [label, ...name] = e.title.split(' : '); return name.length ? { kind: 'paper', label, name: name.join(' : ') } : { kind: 'paper', name: e.title }; }
+  return e.pay ? { kind: 'payment', name: e.pay.name, amount: e.pay.amount, currency: e.pay.currency } : { kind: 'end' };
+}
+
 /** `principals`: the household (id null) and each member of the configuration, with their own sources. `demo`: the household is
  *  invented, the screen opens to anyone, without a code or a cookie. */
-export function createHome({ home, principals, policy, audit, demo = false, depositTo = null, log = () => {}, fetchImpl }) {
+export function createHome({ home, principals, policy, audit, demo = false, depositTo = null, llm = null, llmUrl = null, llmAtHome = false, englishOnly = true, log = () => {}, fetchImpl }) {
   const devices = new Devices(home.state_dir);
   const files = Object.fromEntries(Object.entries(FILES).map(([k, [f, type]]) => [k, { type, body: fs.readFileSync(new URL(`./home/${f}`, import.meta.url)) }]));
   const deposit = home.deposit && depositTo ? createDeposit({ ...depositTo, audit: audit.forClient('home'), log, fetchImpl }) : null;
+  const assistant = home.assistant && (llm || demo) ? createAssistant({ llm: demo ? new FakeChat() : llm, url: demo ? null : llmUrl, atHome: llmAtHome, policy, stateDir: demo ? null : home.state_dir, tokensPerDay: home.assistant_tokens_per_day, log }) : null;
+  const push = home.notifications && !demo ? createPush({ stateDir: home.state_dir, devices, principals, policy, at: home.notifications_at, timezone: home.timezone, audit: audit.forClient('home'), log, fetchImpl }) : null;
   if (deposit) { // « Share » of Android offers Hearthold only where papers can be added
     const m = files['manifest.webmanifest'];
     m.body = JSON.stringify({ ...JSON.parse(m.body), share_target: { action: '/home/share', method: 'POST', enctype: 'multipart/form-data', params: { files: [{ name: 'files', accept: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/tiff'] }] } } });
@@ -124,15 +145,47 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
     const spending = home.budget && who.id === null && sources.finances ? buildTools({ finances: sources.finances, policy, audit: seen }).find((t) => t.name === 'spending_by_category') : null;
     const [week, due, money] = await Promise.all([
       cal ? part(() => cal.run({ days: 7 })) : undefined,
-      sources.documents || sources.subscriptions ? part(() => collectDeadlines({ ...sources, policy }, addDays(today(), -7), addDays(today(), 30))) : undefined,
+      sources.documents || sources.subscriptions ? part(async () => (await collectDeadlines({ ...sources, policy }, addDays(today(), -7), addDays(today(), HORIZON)))
+        .filter((e) => e.date <= addDays(today(), 30) || (e.reminder != null && addDays(e.date, -e.reminder) <= today()))) : undefined,
       spending ? part(() => spending.run({ months: 1 })) : undefined]);
     if (due) seen.record({ tool: 'home_deadlines', args: {}, shown: due.filter((e) => e.document_id).map((e) => e.document_id) });
     return { today: today(), events: week && week.events, tasks: week && week.tasks,
-      deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, link: (!demo && e.link) || undefined })),
-      budget: money && month(money), links: home.links, demo: demo || undefined, deposit: deposit && device.deposit ? (who.id === null ? 'household' : 'member') : undefined };
+      deadlines: due && due.map((e) => ({ date: e.date, title: e.source === 'documents (confidential)' ? null : e.title, ...parts(e), link: (!demo && e.link) || undefined })),
+      budget: money && month(money), links: home.links, demo: demo || undefined, assistant: assistant ? assistant.where : undefined, push: push && device.id ? { key: push.key, at: push.at, on: push.has(device.id) } : undefined, deposit: deposit && device.deposit ? (who.id === null ? 'household' : 'member') : undefined };
   }
 
-  return async function handle(req, res, url) {
+  /** One question. The conversation lives in the page: the box keeps nothing of it, only the audit log of what the tools gave. */
+  async function ask(req, send, who, device, still) {
+    if (!assistant) return send(403, { error: 'the assistant is off' }, { Connection: 'close' });
+    let size = 0, turns = null, lang;
+    const chunks = [];
+    try { for await (const c of req) { size += c.length; if (size > 65536) return send(413, { error: 'too large' }, { Connection: 'close' }); chunks.push(c); } } catch { return; }
+    try { const b = JSON.parse(Buffer.concat(chunks).toString('utf8')); turns = parseTurns(b.turns); lang = b.lang === 'en' ? 'en' : 'fr'; } catch { /* refused below */ }
+    if (!turns) return send(400, { error: 'a question is expected' });
+    const tools = askable(buildTools({ ...who.sources, englishOnly, policy, audit: audit.forClient(`home:${who.id || 'household'}`) }), home.budget && who.id === null);
+    const r = await assistant.answer({ device, turns, tools, lang, still });
+    if (r.error === 'gone') return send(401, { error: 'not paired' }, { 'Set-Cookie': cookie('', 0) });
+    if (r.papers) r.papers = r.papers.map((p) => ({ title: p.title, link: demo ? undefined : p.link }));
+    return send(r.error ? { limit: 429, busy: 409 }[r.error] || 502 : 200, r);
+  }
+
+  /** This phone takes notifications, stops, or asks for a test. */
+  async function notifications(req, send, id) {
+    if (!push) return send(403, { error: 'notifications are off' }, { Connection: 'close' });
+    let text = '', b;
+    try { for await (const c of req) { text += c; if (text.length > 4096) return send(413, { error: 'too large' }, { Connection: 'close' }); } } catch { return; }
+    try { b = JSON.parse(text); } catch { /* refused below */ }
+    if (b?.off === true) { push.forget(id); return send(200, { ok: true }); }
+    if (b?.test === true) { const r = await push.test(id); return r === 'limit' ? send(429, { error: 'limit' }) : r ? send(200, { ok: true }) : send(502, { error: 'not sent' }); }
+    if (b?.poll === true) return send(200, { notice: await push.poll(id) });
+    if (Array.isArray(b?.seen)) { await push.seen(id, b.seen); return send(200, { ok: true }); }
+    const app = b?.app === true, sub = app ? null : b && parseSubscription(b.subscription);
+    if (!sub && !app) return send(400, { error: 'refused' });
+    push.subscribe(id, sub, b.lang === 'en' ? 'en' : 'fr');
+    return send(200, { ok: true });
+  }
+
+  async function handle(req, res, url) {
     const send = (code, body, extra = {}) => { res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...extra }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
     if (url.pathname === '/home') return send(308, '', { Location: '/home/' });
     const name = url.pathname.slice('/home/'.length);
@@ -140,7 +193,7 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
     // Shared before the service worker was ready: nothing is taken, the page opens.
     if (name === 'share') { req.resume(); return send(303, '', { Location: '/home/' }); }
     const adding = name === 'deposit' && req.method === 'POST';
-    if (name === 'pair' || name === 'leave' || adding) {
+    if (name === 'pair' || name === 'leave' || name === 'ask' || name === 'push' || adding) {
       if (req.method !== 'POST') return send(405, { error: 'POST only' }, { Allow: 'POST' }); // opening a link never uses the code
       let origin = null;
       try { origin = new URL(req.headers.origin).host; } catch { /* missing or « null » */ }
@@ -157,15 +210,18 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
       audit.record({ tool: 'home_pair', args: { device: d.id } });
       return send(200, { ok: true }, { 'Set-Cookie': cookie(d.cookie, KEEP_DAYS) });
     }
-    if (name === 'data' || name === 'leave' || name === 'deposit') {
+    if (name === 'data' || name === 'leave' || name === 'deposit' || name === 'ask' || name === 'push') {
       const given = String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
+      if (demo && name === 'ask') return ask(req, send, principals[0], 'demo');
       if (demo) return name === 'data' ? send(200, await data(principals[0], {})) : send(403, { error: 'not in the demo' }, { Connection: 'close' });
       const d = devices.find(given);
       // The member is looked up every time: once out of the configuration, their devices open nothing.
       const who = d && principals.find((p) => p.id === d.member);
-      if (d && (!who || name === 'leave')) devices.remove(d.id);
+      if (d && (!who || name === 'leave')) { devices.remove(d.id); push?.forget(d.id); }
       if (name === 'leave') return send(200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
       if (!who) return send(401, { error: 'not paired' }, given ? { 'Set-Cookie': cookie('', 0) } : {});
+      if (name === 'ask') return ask(req, send, who, d.id, () => !!devices.find(given));
+      if (name === 'push') return notifications(req, send, d.id);
       if (name === 'deposit') {
         if (!deposit || !d.deposit) return send(403, { error: 'this phone may not add papers' }, { Connection: 'close' });
         const r = adding ? await deposit.add(req, d.id, () => !!devices.find(given)) : await deposit.status(url.searchParams.get('task'), d.id, who.id !== null);
@@ -175,5 +231,7 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
     }
     const f = Object.hasOwn(files, name) ? files[name] : null;
     return f ? send(200, req.method === 'HEAD' ? '' : f.body, { 'Content-Type': f.type }) : send(404, { error: 'not found' });
-  };
+  }
+  handle.push = push; // started by the server, not by the tests
+  return handle;
 }

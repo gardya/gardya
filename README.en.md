@@ -17,7 +17,7 @@ Then ask: *"When does my home insurance renew?"*, *"Find my last property tax no
 
 > ⚠️ **Alpha.** Extracted from a service in daily use in a homelab since November 2026; interfaces and configuration may still change. Feedback welcome.
 
-<p align="center"><img src="docs/img/accueil.en.png" width="300" alt="The household's screen on a phone: appointments of the week, things to do, deadlines (invented household)"></p>
+<p align="center"><img src="docs/img/accueil.en.png" width="720" alt="The household's screen on a phone: next deadline, deadlines of the month and budget (invented household)"></p>
 
 ## Where to start
 
@@ -68,7 +68,7 @@ node src/cli.mjs serve --http --demo
 ```
 
 ```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.12.1-alpha.1 serve --http --demo
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/hearthold-app/hearthold:0.13.0-alpha.1 serve --http --demo
 ```
 
 The demo household deliberately contains a payslip, a bank statement, a medical letter, an ID card and recovery codes. Ask your AI for them: it will not get them. An English privacy profile is in `config/privacy.en.json`.
@@ -78,7 +78,7 @@ The demo household has three fictional members, Camille, Dominique and their chi
 ## Install next to your apps
 
 1. In Paperless, create a **dedicated read-only user** (view documents, types, correspondents, tags, custom fields) and its API token.
-2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see [guided setup](docs/installation.en.md)). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.12.1-alpha.1 token` makes tokens).
+2. **Simplest: `hearthold init`**, which asks your Paperless (type names and token rights, never a document), proposes the privacy rules and writes the configuration and the environment file without any secret (`hearthold init --demo` for a dry run; see [guided setup](docs/installation.en.md)). Or by hand: copy `config/hearthold.example.json` to `config/hearthold.json` and `.env.example` to `.env`, then fill them in (`docker run --rm ghcr.io/hearthold-app/hearthold:0.13.0-alpha.1 token` makes tokens).
 3. **Adapt the privacy file to your own Paperless document types.** It is the list of what the AI may see. Check it with `hearthold check`.
 4. `docker compose up -d` (see [compose.yaml](compose.yaml)). Client setup: [docs/clients.en.md](docs/clients.en.md).
 
@@ -96,7 +96,7 @@ The demo household has three fictional members, Camille, Dominique and their chi
 
 **Notifications (optional).** `hearthold notify`, run once a day, sends the deadlines that reach their reminder date to ntfy, Discord or any webhook, each one once, with the same privacy rules; `titles: false` only sends the dates. See [docs/notifications.en.md](docs/notifications.en.md).
 
-**Home screen (optional).** The week and the deadlines on your phone, without AI: [docs/accueil.en.md](docs/accueil.en.md).
+**Home screen (optional).** The week and the deadlines on your phone, without AI: [docs/accueil.en.md](docs/accueil.en.md). As an option: ask the house a question from the phone, and be told about deadlines. Which AI to choose, and what it does with your data: [docs/ia.en.md](docs/ia.en.md).
 
 Phone calendar: subscribe to `https://your-host/calendar.ics?key=<HEARTHOLD_CALENDAR_TOKEN>` (ICSx⁵ on Android, "Add Subscribed Calendar" on iPhone). Reminders depend on the kind of deadline: 90 days ahead for an ID document, 30 for a contract, 14 for a warranty…
 

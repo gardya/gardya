@@ -27,7 +27,7 @@ export function checkLlmUrl(raw, { hasKey = false } = {}) {
 }
 
 /** The provider said no: wrong key, no rights, or quota. Never retried. */
-export class LlmRefused extends Error {}
+export class LlmRefused extends Error { free = true; }
 
 export class Llm {
   constructor({ url, model, key = '', timeout_s = 30, demo = false }, fetchImpl = fetch) {
@@ -39,33 +39,61 @@ export class Llm {
     this.timeout = timeout_s * 1000;
     this.fetch = fetchImpl;
     this.jsonMode = true;
+    this.limit = 'max_tokens'; // the recent models of OpenAI want max_completion_tokens, and no temperature
+    this.temperature = true;
   }
 
-  /** One chat completion that must answer a JSON object. Returns { json, usage: { input, output } | null }. */
-  async complete(messages, { max_tokens = 300 } = {}) {
-    let retried = false;
+  /** The provider refused a parameter (HTTP 400, nothing billed) and named it: say the same in its own words from now on. */
+  adapt(why) {
+    if (this.limit === 'max_tokens' && why.includes('max_completion_tokens')) { this.limit = 'max_completion_tokens'; return true; }
+    if (this.temperature && /temperature/.test(why)) { this.temperature = false; return true; }
+    return false;
+  }
+
+  /** One request, tried again once (unless `once`) after a time-out, a network error or a 5xx. Returns { status: 400 } or { answer }.
+   *  An error with `free: true` cost nothing: refused, or never received. */
+  async post(body, { once = false } = {}) {
+    let retried = once;
     for (;;) {
       let r;
       try {
-        const body = { model: this.model, messages, temperature: 0, max_tokens, ...(this.jsonMode ? { response_format: { type: 'json_object' } } : {}) };
         r = await this.fetch(this.url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(this.timeout),
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(this.key ? { Authorization: 'Bearer ' + this.key } : {}) }, body: JSON.stringify(body) });
       } catch (e) {
-        if (!retried) { retried = true; continue; } // time-out or network error: one more try
-        throw new Error(`model unreachable: ${e.name === 'TimeoutError' ? 'timed out' : e.message}`);
+        if (!retried) { retried = true; continue; }
+        throw Object.assign(new Error(`model unreachable: ${e.name === 'TimeoutError' ? 'timed out' : e.message}`), { free: ['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH'].includes(e.cause?.code) });
       }
       if ([401, 403, 429].includes(r.status)) {
         throw new LlmRefused(r.status === 429 ? 'the model provider says the quota or the rate limit is reached (HTTP 429): stopped, nothing retried'
           : `the model provider refused the key (HTTP ${r.status}): check HEARTHOLD_LLM_KEY and its rights; stopped, nothing retried`);
       }
-      if (r.status === 400 && this.jsonMode) { this.jsonMode = false; continue; } // provider without response_format
+      if (r.status === 400) return { status: 400, why: (await r.text().catch(() => '')).slice(0, 2000) }; // read here, never shown: it may repeat the question
       if (r.status >= 500) { if (!retried) { retried = true; continue; } throw new Error(`model provider error (HTTP ${r.status})`); }
       if (!r.ok) throw new Error(`model provider: HTTP ${r.status}`);
-      const j = await r.json();
-      const text = j?.choices?.[0]?.message?.content ?? '';
-      const u = j?.usage;
-      return { json: parseJson(text), usage: u && Number.isFinite(u.prompt_tokens) ? { input: u.prompt_tokens, output: u.completion_tokens || 0 } : null };
+      const j = await r.json(), u = j?.usage;
+      return { answer: j?.choices?.[0]?.message ?? {}, usage: u && Number.isFinite(u.prompt_tokens) ? { input: u.prompt_tokens, output: u.completion_tokens || 0 } : null };
     }
+  }
+
+  /** One chat completion that must answer a JSON object. Returns { json, usage: { input, output } | null }. */
+  async complete(messages, { max_tokens = 300 } = {}) {
+    for (;;) {
+      const r = await this.post({ model: this.model, messages, ...(this.temperature ? { temperature: 0 } : {}), [this.limit]: max_tokens, ...(this.jsonMode ? { response_format: { type: 'json_object' } } : {}) });
+      if (r.status === 400 && this.adapt(r.why)) continue;
+      if (r.status === 400 && this.jsonMode) { this.jsonMode = false; continue; } // provider without response_format
+      if (r.status) throw new Error(`model provider: HTTP ${r.status}`);
+      return { json: parseJson(r.answer.content ?? ''), usage: r.usage };
+    }
+  }
+
+  /** One turn of a conversation with tools, never sent twice: a late answer may be billed. Returns { text, calls, usage }. */
+  async chat(messages, tools = [], { max_tokens = 1500 } = {}) {
+    const ask = () => this.post({ model: this.model, messages, [this.limit]: max_tokens, ...(tools.length ? { tools } : {}) }, { once: true });
+    let r = await ask();
+    if (r.status && this.adapt(r.why)) r = await ask();
+    if (r.status) throw Object.assign(new Error(`model provider: HTTP ${r.status} (does this model accept tools?)`), { free: true });
+    const calls = Array.isArray(r.answer.tool_calls) ? r.answer.tool_calls.filter((c) => c?.id && c.function?.name).map((c) => ({ id: c.id, type: 'function', function: { name: c.function.name, arguments: c.function.arguments } })) : [];
+    return { text: typeof r.answer.content === 'string' ? r.answer.content.trim() : '', calls, usage: r.usage };
   }
 }
 

@@ -23,6 +23,7 @@ import { planDossier, writeDossier, writeDossierPdf, formatDossier, reasonText, 
 import { applyRun, undoRun, formatApply } from './triage-apply.mjs';
 import { Paperless } from './connectors/paperless.mjs';
 import { Devices, createHome } from './home.mjs';
+import { createPush } from './push.mjs';
 import { runInit } from './init.mjs';
 import { boxWire } from './box-wire.mjs';
 import { qrTerminal } from './qr.mjs';
@@ -46,6 +47,7 @@ Usage:
   ${NAME} dossier [NAME] [--for PERSON | --member ID] [--year YEAR] [--recipient NAME] [--out FILE] [--dry-run] [--with-private [--yes]] --config FILE  the papers of a rental, loan… file in one ZIP (or one PDF marked for NAME, with --recipient), and what is missing
   ${NAME} home pair [--member ID | --household] [--deposit] --config FILE   one-time code to show the week and the deadlines on a phone
   ${NAME} home devices | remove DEVICE --config FILE   phones connected, or disconnect one
+  ${NAME} home alert --config FILE   tell the phones of the household what is on the standard input (home.notifications)
   ${NAME} token                                    print a new random access token
 
 Secrets (environment, or NAME_FILE pointing to a file):
@@ -219,6 +221,14 @@ async function main(argv) {
       if (!devices.remove(id ?? '')) throw new Error(tr('no such device: see « home devices »'));
       return console.log(tr('device disconnected'));
     }
+    if (action === 'alert') { // the box, about itself; nothing of it goes to the log
+      const push = cfg.home.notifications && createPush({ stateDir: cfg.home.state_dir, devices, principals: [{ id: null }], policy: null, at: cfg.home.notifications_at, timezone: cfg.home.timezone, log });
+      if (!push) throw new Error('notifications are off: set home.notifications to true');
+      const r = await push.alert(fs.readFileSync(0, 'utf8'));
+      console.log(JSON.stringify(r));
+      process.exitCode = r.sent + r.waiting ? 0 : 3; // 3: no phone could be told
+      return;
+    }
     if (action !== 'pair') { console.error(HELP); process.exit(2); }
     if (values.member && values.household) throw new Error(tr('--member or --household, not both'));
     if (values.member && !members.some((m) => m.id === values.member)) throw new Error(tr('unknown member: %s', values.member));
@@ -261,7 +271,9 @@ async function main(argv) {
     if (!t) { log(`member ${p.id}: no ${ENV_PREFIX}TOKEN${envSuffix(p.id)}, not served over HTTP`); continue; }
     members.push({ id: p.id, server: p.server, sources: p.sources, token: t, calendarToken: secret('CALENDAR_TOKEN' + envSuffix(p.id)) || null });
   }
-  const srv = createHttpServer({ server, token, calendarToken, sources, members, home: cfg.home.enabled ? createHome({ home: cfg.home, principals, policy: cfg.policy, audit, log, demo, depositTo: cfg.home.deposit && !demo ? { url: cfg.paperless.url, token: secret('PAPERLESS_DEPOSIT_TOKEN') } : null }) : null, cfg, log });
+  const home = cfg.home.enabled ? createHome({ home: cfg.home, principals, policy: cfg.policy, audit, log, demo, englishOnly: demo ? false : cfg.immich?.english_only ?? true, llm: cfg.home.assistant && !demo ? new Llm(cfg.llm) : null, llmUrl: cfg.llm?.url, llmAtHome: cfg.llm?.at_home === true, depositTo: cfg.home.deposit && !demo ? { url: cfg.paperless.url, token: secret('PAPERLESS_DEPOSIT_TOKEN') } : null }) : null;
+  const srv = createHttpServer({ server, token, calendarToken, sources, members, home, cfg, log });
+  if (home?.push) { home.push.start(); log(`notifications to the phones every day at ${cfg.home.notifications_at} (${cfg.home.timezone})`); }
   srv.listen(cfg.http.port, cfg.http.host, () => {
     log(`${VERSION} ready on http://${cfg.http.host}:${cfg.http.port}/mcp${demo ? ' (demo household)' : ''}`);
     if (demo && cfg.home.enabled) log(`open this in a browser: http://127.0.0.1:${cfg.http.port}/home/`);

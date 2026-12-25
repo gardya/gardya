@@ -429,9 +429,9 @@ secrets() {
   gen_secret immich_db_password
   gen_secret immich_password 18
   local f
-  for f in paperless_chat_ro paperless_deposit immich_api_key; do [ -e "$INSTALL_DIR/secrets/$f" ] || : > "$INSTALL_DIR/secrets/$f"; done  # filled by the wiring
+  for f in paperless_chat_ro paperless_deposit immich_api_key llm_key; do [ -e "$INSTALL_DIR/secrets/$f" ] || : > "$INSTALL_DIR/secrets/$f"; done  # filled by the wiring
   chmod 600 "$INSTALL_DIR/secrets/"*
-  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/paperless_deposit" "$INSTALL_DIR/secrets/radicale_hearthold_password" "$INSTALL_DIR/secrets/immich_api_key"
+  owned_by_hearthold "$INSTALL_DIR/secrets/hearthold_token" "$INSTALL_DIR/secrets/paperless_chat_ro" "$INSTALL_DIR/secrets/paperless_deposit" "$INSTALL_DIR/secrets/radicale_hearthold_password" "$INSTALL_DIR/secrets/immich_api_key" "$INSTALL_DIR/secrets/llm_key"
   say 'in %s/secrets (mode 600); « sudo box secrets show APP » shows a password' "$INSTALL_DIR"
 }
 
@@ -640,7 +640,7 @@ render_extra() {
   # Only once the wiring got a key: Hearthold does not start with an Immich block and no key.
   if enabled immich && { [ "$DRY" = 1 ] || [ -s "$INSTALL_DIR/secrets/immich_api_key" ]; }; then printf ',\n  "immich": { "url": "http://immich:2283", "public_url": "%s" }' "$URL_IMMICH"; fi
   printf ',\n  "pdf": { "url": "http://paperless-gotenberg:3000" }'
-  printf ',\n  "home": { "enabled": true, "state_dir": "/data/home", "public_url": "%s", "links": [%s] }' "${URL_HEARTHOLD%/mcp}" "$(home_links)"
+  printf ',\n  "home": { "enabled": true, "state_dir": "/data/home", "public_url": "%s", "links": [%s], "notifications": true, "timezone": "%s" }' "${URL_HEARTHOLD%/mcp}" "$(home_links)" "$TZ_NAME"
   printf '\n}\n'
 }
 

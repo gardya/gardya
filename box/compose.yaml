@@ -312,7 +312,8 @@ services:
       HEARTHOLD_PAPERLESS_DEPOSIT_TOKEN_FILE: /run/secrets/paperless_deposit
       HEARTHOLD_CALDAV_PASSWORD_FILE: /run/secrets/radicale_hearthold_password
       HEARTHOLD_IMMICH_API_KEY_FILE: /run/secrets/immich_api_key
-    secrets: [hearthold_token, paperless_chat_ro, paperless_deposit, radicale_hearthold_password, immich_api_key]
+      HEARTHOLD_LLM_KEY_FILE: /run/secrets/llm_key
+    secrets: [hearthold_token, paperless_chat_ro, paperless_deposit, radicale_hearthold_password, immich_api_key, llm_key]
     volumes:
       - ./hearthold/config:/config:ro
       - ${DATA_DIR}/hearthold:/data
@@ -350,4 +351,5 @@ secrets:
   radicale_hearthold_password: { file: ./secrets/radicale_hearthold_password }
   immich_db_password: { file: ./secrets/immich_db_password }
   immich_api_key: { file: ./secrets/immich_api_key }
+  llm_key: { file: ./secrets/llm_key }                      # empty until « box ai on »
   vaultwarden_admin_token: { file: ./secrets/vaultwarden_admin_token }

@@ -29,7 +29,7 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.match(env, /^PAPERLESS_OCR_LANGUAGE=fra\+eng$/m);
   assert.match(env, /^PAPERLESS_ALLOWED_HOSTS=192\.168\.1\.10,paperless,localhost$/m);
   const secrets = fs.readdirSync(path.join(dir, 'secrets'));
-  assert.deepEqual(secrets.sort(), ['actual_password', 'hearthold_token', 'immich_api_key', 'immich_db_password', 'immich_password', 'paperless_admin_password', 'paperless_chat_ro', 'paperless_db_password', 'paperless_deposit', 'paperless_secret_key', 'radicale_family_password', 'radicale_hearthold_password', 'vaultwarden_admin_token']);
+  assert.deepEqual(secrets.sort(), ['actual_password', 'hearthold_token', 'immich_api_key', 'immich_db_password', 'immich_password', 'llm_key', 'paperless_admin_password', 'paperless_chat_ro', 'paperless_db_password', 'paperless_deposit', 'paperless_secret_key', 'radicale_family_password', 'radicale_hearthold_password', 'vaultwarden_admin_token']);
   assert.match(env, /^COMPOSE_PROFILES=paperless,radicale,actual,wallos,vaultwarden,immich$/m);
   const values = secrets.map((s) => read(`secrets/${s}`)).filter(Boolean);
   assert.ok(values.every((v) => v.length >= 24), 'long random secrets');
@@ -51,7 +51,7 @@ test('dry run: every file of the box, images pinned by digest, no secret outside
   assert.deepEqual(Object.keys(extra), ['paperless', 'caldav', 'actual', 'wallos', 'immich', 'pdf', 'home'], 'passwords are never linked to Hearthold');
   assert.equal(extra.home.enabled, true); assert.equal(extra.home.public_url, 'https://192.168.1.10:8444');
   assert.deepEqual(extra.home.links.map((l) => `${l.name} ${l.url.slice(-4)}`), ['Papiers 8443', 'Budget 8446', 'Abonnements 8447', 'Photos 8448', 'Coffre 8449']);
-  parseHome(extra.home);
+  parseHome(extra.home); assert.equal(extra.home.notifications, true); assert.equal(extra.home.assistant, undefined, 'no AI until it is chosen');
   assert.equal(extra.caldav.url, 'http://radicale:5232/famille/');
   assert.equal(extra.caldav.username, 'hearthold');
   assert.equal(extra.caldav.write, false);

@@ -2,7 +2,7 @@
 # Install the latest published version of the box, and nothing not published yet:
 #   curl -fsSL https://raw.githubusercontent.com/hearthold-app/hearthold/main/box/get.sh -o get.sh
 #   sudo bash get.sh [options of install.sh]
-# To choose a version: sudo HEARTHOLD_VERSION=0.12.1-alpha.1 bash get.sh. On a machine that already has a box: sudo box update.
+# To choose a version: sudo HEARTHOLD_VERSION=0.13.0-alpha.1 bash get.sh. On a machine that already has a box: sudo box update.
 # An installation stopped half-way goes on with the same command, with a newer version if there is one.
 # All in functions, run by the last line: a download cut half-way runs nothing.
 # shellcheck disable=SC1112  # French apostrophes

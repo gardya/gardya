@@ -8,7 +8,7 @@ import { parseHome } from './home.mjs';
 import { parseTriage } from './triage.mjs';
 import { parseNotify, checkNotifyUrl } from './notify.mjs';
 import { parseDossiers } from './dossier.mjs';
-import { checkLlmUrl } from './llm.mjs';
+import { checkLlmUrl, isLocalHost } from './llm.mjs';
 import { parsePdf } from './pdf.mjs';
 
 const DEFAULTS = {
@@ -28,7 +28,7 @@ const DEFAULTS = {
   notify: {}, //      deadline notifications (hearthold notify), see docs/notifications.en.md
   dossiers: {}, //    lists of papers for hearthold dossier, see docs/dossier.en.md
   pdf: null, //       { url } of Gotenberg: hearthold dossier --recipient, all the papers in one stamped PDF
-  llm: null, //       { url, model, timeout_s? }: any OpenAI-compatible API, for the triage only
+  llm: null, //       { url, model, timeout_s?, at_home? }: any OpenAI-compatible API, for the triage and the assistant of the home screen
 };
 
 /** Read a secret from NAME or from the file named by NAME_FILE (Docker secrets). */
@@ -72,13 +72,16 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
   cfg.warnings = [];
   cfg.triage = parseTriage(raw.triage);
   if (demo && !file) cfg.triage.enabled = true; // with a fake model: the demo never calls one
-  if (cfg.triage.enabled && !demo) {
-    if (!cfg.paperless) throw new Error('triage.enabled needs paperless');
-    if (!cfg.llm?.url || !cfg.llm?.model) throw new Error('triage.enabled needs llm.url and llm.model (no default model is imposed)');
+  const asks = raw.home?.enabled === true && raw.home?.assistant === true;
+  if (cfg.triage.enabled && !cfg.paperless && !demo) throw new Error('triage.enabled needs paperless');
+  if ((cfg.triage.enabled || asks) && !demo) {
+    if (!cfg.llm?.url || !cfg.llm?.model) throw new Error(`${cfg.triage.enabled ? 'triage.enabled' : 'home.assistant'} needs llm.url and llm.model (no default model is imposed)`);
     cfg.llm.key = secret('LLM_KEY', env);
     const { warning } = checkLlmUrl(cfg.llm.url, { hasKey: !!cfg.llm.key });
     if (warning) cfg.warnings.push(warning);
     cfg.llm.timeout_s ??= 30;
+    if (![undefined, true, false].includes(cfg.llm.at_home)) throw new Error('llm.at_home: true or false');
+    if (cfg.llm.at_home && !isLocalHost(new URL(cfg.llm.url).hostname)) throw new Error('llm.at_home: true, but llm.url is not at home');
     if (!(Number.isInteger(cfg.llm.timeout_s) && cfg.llm.timeout_s >= 5 && cfg.llm.timeout_s <= 600)) throw new Error('llm.timeout_s: integer in 5..600');
   }
   cfg.triage.state_dir = path.resolve(base, cfg.triage.state_dir);
@@ -91,7 +94,7 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
     if (!u) throw new Error(`notify.enabled needs ${ENV_PREFIX}NOTIFY_URL (the ntfy topic, Discord webhook or webhook URL)`);
     cfg.notify.url = checkNotifyUrl(u);
   }
-  cfg.home = parseHome(raw.home ?? (demo ? { enabled: true, budget: true } : {}));
+  cfg.home = parseHome(raw.home ?? (demo ? { enabled: true, budget: true, assistant: true } : {}));
   cfg.home.state_dir = path.resolve(base, cfg.home.state_dir);
   cfg.household = parseMembers(cfg.members, cfg.shared, cfg.members_unassigned);
 

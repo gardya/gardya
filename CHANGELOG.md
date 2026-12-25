@@ -4,6 +4,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.13.0-alpha.1] - 2026-12-25
+
+**La maison dans la poche : un nouvel écran, une IA que vous choisissez, et des messages sur le téléphone.** C'est une version d'essai : gardez une autre copie de ce qui compte.
+
+- **Rien ne part vers une IA sans vous** : l'assistant est éteint. `sudo box ai on` pour choisir le service, ou un modèle chez vous.
+- **Notifications** : proposées sur la box, mais chaque téléphone doit dire oui.
+- **Pas encore essayé sur un vrai iPhone ni un vrai téléphone Android** : seulement sur un Android virtuel et dans des navigateurs d'ordinateur. Dites-nous ce que vous voyez.
+
+### Ajouté
+
+- Écran du foyer redessiné : quatre onglets (accueil, agenda, échéances, maison), la prochaine échéance en grand, les montants, une allure Android ou iPhone, et une vraie mise en page sur ordinateur.
+- Assistant dans l'écran du foyer, éteint par défaut : poser une question depuis le téléphone, avec les papiers montrés à l'IA sous la réponse, une limite par jour et aucun droit d'écriture.
+- Notifications sur le téléphone, éteintes par défaut : les échéances à ne pas manquer, chiffrées de la box jusqu'au téléphone, sans compte ni serveur intermédiaire du projet.
+- `sudo box ai on` : choisir l'IA qui répond aux questions, avec un essai avant de changer quoi que ce soit ; la clé n'est jamais dans une commande. `sudo box ai off` coupe et efface la clé.
+- `sudo box alerts on --phones` : une panne de la box prévient les téléphones du foyer, en plus ou à la place de ntfy et Discord.
+
 ### Amélioré
 
 - Certificat de la box : la page d'accueil reconnaît l'appareil et montre ses étapes en premier (Windows, Android, iPhone et iPad, Mac, Linux), avec les pièges de chacun. Tout se passe dans le navigateur : rien n'est envoyé.

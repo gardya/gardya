@@ -16,7 +16,7 @@ as_root() {
   [ "$(id -u)" != 0 ] || return 0
   case " $* " in *' --help '*|*' -h '*) return 0 ;; esac
   case "${1:-}" in   # no password for the help, nor for a word mistyped
-    status|check|logs|up|down|pair|devices|dossier|apps|secrets|report|invite|alerts|backup|restore|setup|remote|update|uninstall) ;;
+    status|check|logs|up|down|pair|devices|dossier|apps|secrets|report|invite|alerts|backup|restore|setup|remote|update|uninstall|ai) ;;
     *) return 0 ;;
   esac
   case "$1" in status|check|logs|up|down|pair|devices|dossier|apps) if docker info >/dev/null 2>&1; then return 0; fi ;; esac
@@ -41,7 +41,7 @@ usage() {
   if [ "$MSG_LANG" = fr ]; then cat <<'EOF'
 box status                     santé, adresse et version de chaque application
 box check                      ce qui ne va pas maintenant, s'il y a quelque chose (code de sortie 1)
-box alerts on | off | test     un message sur votre téléphone (ntfy, Discord) quand quelque chose ne va pas
+box alerts on | off | test     un message quand quelque chose ne va pas : sur les téléphones reliés (on --phones), ou par ntfy ou Discord
 box up | down                  tout démarrer ou tout arrêter (les données restent)
 box logs [SERVICE]             dernières lignes des journaux (paperless, hearthold, caddy…)
 box report [--share]           ce qu'il faut joindre à une demande d'aide : rien sur votre foyer, rien n'est envoyé (--share : sur une page, pour le copier)
@@ -55,6 +55,7 @@ box update auto on | off       installe les versions toute seule, la nuit (deman
 box apps [add | remove APP…]   applications installées ; en ajouter, ou en arrêter (leurs données restent)
 box setup [OPTIONS]            relance l'installation : réparer, nouvelle adresse de la machine, ou --domain, --local… (box setup --help)
 box remote                     accès depuis l'extérieur (Tailscale) : relier la box à votre compte, ou voir ce qu'il reste à faire
+sudo box ai [on | off]         l'IA qui répond aux questions posées depuis un téléphone : aucune au départ, à vous de la choisir
 box invite ADDRESS             permet à quelqu'un d'ouvrir un compte dans Vaultwarden (mots de passe)
 box backup [setup | list]      sauvegarde chiffrée sur un autre disque ou un stockage distant (box backup --help)
 box restore                    remet une sauvegarde ; ce que la box contient maintenant est mis de côté
@@ -63,7 +64,7 @@ EOF
   else cat <<'EOF'
 box status                     health, address and version of each application
 box check                      what is wrong now, if anything (exit code 1)
-box alerts on | off | test     a message on your phone (ntfy, Discord) when something goes wrong
+box alerts on | off | test     a message when something goes wrong: on the phones connected (on --phones), or by ntfy or Discord
 box up | down                  start or stop everything (data is kept)
 box logs [SERVICE]             last lines of the logs (paperless, hearthold, caddy…)
 box report [--share]           what to join to a request for help: nothing about your household in it, nothing sent (--share: on a page, to copy it)
@@ -77,6 +78,7 @@ box update auto on | off       install releases by itself, at night (needs a bac
 box apps [add | remove APP…]   applications installed; add some, or stop some (their data is kept)
 box setup [OPTIONS]            run the installer again: repair, new address of the machine, or --domain, --local… (box setup --help)
 box remote                     access from outside (Tailscale): connect the box to your account, or see what is left to do
+sudo box ai [on | off]         the AI that answers the questions asked from a phone: none at first, yours to choose
 box invite ADDRESS             let someone open an account in Vaultwarden (passwords)
 box backup [setup | list]      encrypted backup on another disk or remote storage (box backup --help)
 box restore                    put a backup back; what the box holds now is set aside
@@ -580,7 +582,7 @@ uninstall() {
     rm -rf -- "${DATA_DIR:?}/paperless" "${DATA_DIR:?}/caddy" "${DATA_DIR:?}/hearthold" "${DATA_DIR:?}/radicale" "${DATA_DIR:?}/actual" "${DATA_DIR:?}/wallos" "${DATA_DIR:?}/vaultwarden" "${DATA_DIR:?}/adguard" "${DATA_DIR:?}/tailscale" "${DATA_DIR:?}/immich" "${DATA_DIR:?}/.update" "${DATA_DIR:?}/.backup" "${DATA_DIR:?}/.restore" "${DATA_DIR:?}"/.replaced-* "${DATA_DIR:?}/.hearthold-box"
     rmdir -- "$DATA_DIR" 2>/dev/null || say 'kept %s: it holds other files' "$DATA_DIR"
     rm -rf -- "${BOX_DIR:?}/secrets" "${BOX_DIR:?}/caddy" "${BOX_DIR:?}/home" "${BOX_DIR:?}/lib" "${BOX_DIR:?}/src" "${BOX_DIR:?}/src.new" "${BOX_DIR:?}/hearthold" "${BOX_DIR:?}/radicale" "${BOX_DIR:?}/.update"
-    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/backup.noted" "$BOX_DIR/backup.waiting" "$BOX_DIR/alerts.state" "$BOX_DIR/stopped"
+    rm -f -- "$BOX_DIR/compose.yaml" "$BOX_DIR/versions.lock" "$BOX_DIR/.env" "$BOX_DIR/state.env" "$BOX_DIR/box" "$BOX_DIR/wire-paperless.log" "$BOX_DIR/backup.env" "$BOX_DIR/backup.last" "$BOX_DIR/backup.checked" "$BOX_DIR/backup.noted" "$BOX_DIR/backup.waiting" "$BOX_DIR/alerts.state" "$BOX_DIR/alerts.phones" "$BOX_DIR/stopped"
     rmdir -- "$BOX_DIR" 2>/dev/null || say 'kept %s: it holds other files' "$BOX_DIR"
     say 'box and data deleted'
   else
@@ -602,6 +604,7 @@ case "${1:-}" in
   dossier) shift; dossier "$@" ;;
   invite) shift; invite "$@" ;;
   check) BOX_COMMAND=check exec bash "$BOX_DIR/lib/alerts.sh" check ;;
+  ai) shift; exec bash "$BOX_DIR/lib/ai.sh" "$@" ;;
   alerts) shift; exec bash "$BOX_DIR/lib/alerts.sh" "$@" ;;
   backup) shift; exec bash "$BOX_DIR/lib/backup.sh" "$@" ;;
   restore) shift; exec bash "$BOX_DIR/lib/backup.sh" restore "$@" ;;
