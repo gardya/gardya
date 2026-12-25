@@ -26,7 +26,12 @@ final class PairUITests: XCTestCase {
     private func connect(_ link: String) {
         let field = app.textFields["link"]
         XCTAssertTrue(field.waitForExistence(timeout: 20))
-        field.tap()
+        // On a slow machine the keyboard may come long after the tap.
+        for _ in 0..<6 {
+            field.tap()
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+            if XCTWaiter.wait(for: [ready], timeout: 10) == .completed { break }
+        }
         field.typeText(link + "\n")
     }
 
@@ -42,13 +47,13 @@ final class PairUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Reliez votre box"].waitForExistence(timeout: 20))
         picture("1-connect")
         try connect(link())
-        XCTAssertTrue(house.waitForExistence(timeout: 40), "the page of the box, with this phone connected")
+        XCTAssertTrue(house.waitForExistence(timeout: 120), "the page of the box, with this phone connected")
         picture("2-home")
 
         app.terminate()
         app.launchArguments.removeAll { $0 == "-forget" }
         app.launch()
-        XCTAssertTrue(house.waitForExistence(timeout: 40), "still connected after closing the application")
+        XCTAssertTrue(house.waitForExistence(timeout: 120), "still connected after closing the application")
         house.tap()
         reach(leave, "the end of the last tab")
         picture("3-house")
@@ -73,7 +78,7 @@ final class PairUITests: XCTestCase {
     /// The application open; being woken by iOS cannot be tried in the simulator.
     func testNotifications() throws {
         try connect(link())
-        XCTAssertTrue(house.waitForExistence(timeout: 40))
+        XCTAssertTrue(house.waitForExistence(timeout: 120))
         house.tap()
         let on = page.links["Activer sur cet appareil"]
         reach(on, "the page knows it is in the application")

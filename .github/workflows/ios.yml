@@ -43,6 +43,8 @@ jobs:
           for try in 1 2; do
             xcrun simctl boot "$phone" || true   # kept on afterwards, for its log
             xcrun simctl bootstatus "$phone" -b
+            # The first page of a new simulator takes minutes to come: this one, of the pretended box, is not part of the tests.
+            xcrun simctl openurl "$phone" "$(sed -E 's#(https://[0-9.]+):.*#\1/hearthold-box-root.crt#' "$BOX/link.txt")" || true; sleep 90
             rm -rf "$RUNNER_TEMP/result.xcresult"; : > "$RUNNER_TEMP/build.log"; rc=0
             TEST_RUNNER_BOX_FOLDER="$BOX" run test-without-building -resultBundlePath "$RUNNER_TEMP/result.xcresult" -parallel-testing-enabled NO | show || rc=$?
             [ "$rc" != 0 ] || exit 0
