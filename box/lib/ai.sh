@@ -112,7 +112,7 @@ turn_off() {
   : > "$KEY"
   leftovers
   # The copies left by a failed update or by a restore hold it too.
-  local data; data=$(sed -n 's/^DATA_DIR=//p' "$BOX_DIR/state.env")
+  local data; data=$(sed -n 's/^DATA_DIR=//p' "$BOX_DIR/state.env"); data=${data//\\/}    # written with %q: a space there has a backslash
   find "$BOX_DIR/.update" ${data:+"$data"/.replaced-*} -maxdepth 6 -type f -path '*/secrets/llm_key*' -exec truncate -s 0 {} + 2>/dev/null || true
   restart || die 'Hearthold does not start: box logs hearthold'
   say 'No more AI: the key was erased from the box. Revoke it at the service too.'

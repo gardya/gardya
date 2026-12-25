@@ -23,14 +23,14 @@ case "$*" in
 esac
 `;
 function make() {
-  const T = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-ai-')), B = path.join(T, 'box'), D = path.join(T, 'data'), bin = path.join(T, 'bin');
+  const T = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-ai-')), B = path.join(T, 'box'), D = path.join(T, 'my data'), bin = path.join(T, 'bin');
   for (const d of [bin, path.join(B, 'secrets'), path.join(B, 'home'), path.join(B, 'hearthold/config'), D]) fs.mkdirSync(d, { recursive: true });
   fs.cpSync(lib, path.join(B, 'lib'), { recursive: true });
   const alerts = path.join(B, 'lib/alerts.sh'), sh = fs.readFileSync(alerts, 'utf8');
   assert.ok(sh.includes('UNIT=/etc/systemd/system/') && sh.includes('exec 9> /run/') && sh.includes('[ -d /run/systemd/system ]'));
   fs.writeFileSync(alerts, sh.replace('UNIT=/etc/systemd/system/', `UNIT=${T}/`).replace('exec 9> /run/', `exec 9> ${T}/`).replace('[ -d /run/systemd/system ]', 'true'));   // never the machine of the test
   for (const [name, text] of [['systemctl', '#!/bin/bash\n'], ['docker', DOCKER], ['id', '#!/bin/bash\necho 0\n'], ['curl', '#!/bin/bash\ncat > /dev/null\n[ ! -e "$T/nonet" ] || exit 7\necho sent >> "$T/ntfy"\n']]) fs.writeFileSync(path.join(bin, name), text, { mode: 0o755 });
-  for (const [f, text] of [['state.env', `BOX_LANG=en\nAPPS=paperless\nDATA_DIR=${D}\n`], ['.env', 'BOX_PUBLIC=0\n'], ['compose.yaml', ''], ['secrets/paperless_chat_ro', 'x'], ['secrets/llm_key', ''], ['hearthold/config/hearthold.json', '{"old":1}\n']]) fs.writeFileSync(path.join(B, f), text);
+  for (const [f, text] of [['state.env', `BOX_LANG=en\nAPPS=paperless\nDATA_DIR=${D.replace(/ /g, '\\ ')}\n`], ['.env', 'BOX_PUBLIC=0\n'], ['compose.yaml', ''], ['secrets/paperless_chat_ro', 'x'], ['secrets/llm_key', ''], ['hearthold/config/hearthold.json', '{"old":1}\n']]) fs.writeFileSync(path.join(B, f), text);
   fs.writeFileSync(path.join(D, '.hearthold-box'), ''); fs.writeFileSync(path.join(T, 'show'), '');
   const env = { ...process.env, T, BOX_DIR: B, BOX_LOCK_HELD: '1', BOX_MESSAGES: 'en', PATH: `${bin}:${process.env.PATH}` };
   const read = (f) => { try { return fs.readFileSync(path.join(f.startsWith('/') ? T : B, f), 'utf8'); } catch { return null; } };
@@ -78,8 +78,8 @@ test('box ai: a full disk changes nothing, a cut never leaves a key with another
   assert.deepEqual(fs.readdirSync(path.join(x.B, 'secrets')).sort(), ['llm_key', 'paperless_chat_ro']); assert.doesNotMatch(x.read('/calls'), /BOX_AI=on|recreate/); fs.rmSync(path.join(x.T, 'bin/cp'));
   x.flag('cut'); r = x.run('ai.sh', ...args); assert.notEqual(r.code, 0); assert.equal(x.read('/key-during'), '', 'no key while the address changes'); assert.match(x.read(CFG), /old/); assert.equal(x.read('secrets/llm_key'), '');
   x.flag('cut', false);
-  const old = [path.join(x.B, '.update/failed-1/secrets'), path.join(x.T, 'data/.replaced-1/box/secrets')]; for (const d of old) { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'llm_key'), KEY); fs.writeFileSync(path.join(d, 'other'), 'kept'); }
-  assert.equal(x.run('ai.sh', 'off').code, 0); assert.equal(spawnSync('grep', ['-rlE', 'before$|' + KEY, x.B, path.join(x.T, 'data'), '--include=llm_key*'], { encoding: 'utf8' }).stdout, '');
+  const old = [path.join(x.B, '.update/failed-1/secrets'), path.join(x.T, 'my data/.replaced-1/box/secrets')]; for (const d of old) { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'llm_key'), KEY); fs.writeFileSync(path.join(d, 'other'), 'kept'); }
+  assert.equal(x.run('ai.sh', 'off').code, 0); assert.equal(spawnSync('grep', ['-rlE', 'before$|' + KEY, x.B, path.join(x.T, 'my data'), '--include=llm_key*'], { encoding: 'utf8' }).stdout, '');
   for (const d of old) assert.equal(fs.readFileSync(path.join(d, 'other'), 'utf8'), 'kept');
   x.end();
 });
