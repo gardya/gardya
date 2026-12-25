@@ -25,7 +25,9 @@ for f in "$BOX"/secrets/*; do [ "$(stat -c %a "$f")" = 600 ] || fail "$f not 600
 ok "secrets in 600"
 
 # Home page over HTTPS with the box's own authority.
-curl -fsS "${CA[@]}" "https://$IP/" | grep -q 'Paperless' || fail "home page"
+# Read whole, then searched: « curl | grep -q » fails now and then on a long page, as grep leaves at the first match.
+PAGE=$(curl -fsS "${CA[@]}" "https://$IP/") || fail "home page"
+grep -q 'Paperless' <<<"$PAGE" || fail "home page without its applications"
 curl -fsS "${CA[@]}" -o /dev/null "https://$IP/hearthold-box-root.crt" || fail "root certificate on the home page"
 ok "home page and certificate"
 
@@ -165,7 +167,8 @@ done
 [[ "$seen" == *'"count":1,'* ]] || fail "Hearthold's key does not read the photos"
 code=$(curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -H "x-api-key: $IMKEY" -F assetData=@/tmp/e2e.png -F fileCreatedAt=2026-01-02T03:04:05.000Z -F fileModifiedAt=2026-01-02T03:04:05.000Z "$IM/assets")
 [ "$code" = 403 ] || fail "Hearthold's key can add photos ($code)"
-curl -fsS "${CA[@]}" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "https://$IP:8444/mcp" | grep -q 'find_photos\|search_photos' || fail "Hearthold has no photo tool"
+PAGE=$(curl -fsS "${CA[@]}" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "https://$IP:8444/mcp") || fail "the list of tools"
+grep -q 'find_photos\|search_photos' <<<"$PAGE" || fail "Hearthold has no photo tool"
 # The search model runs in « immich-ml »: Immich is told where it is, and reaches it (no search here: 2 GB to download).
 curl -fsS "${CA[@]}" -H "Authorization: Bearer $IMTOK" "$IM/system-config" | grep -q '"urls":\["http://immich-ml:3003"\]' || fail "Immich does not know its search service"
 docker exec "$(docker ps -q --filter label=com.docker.compose.project=hearthold-box --filter label=com.docker.compose.service=immich)" curl -fsS -m 10 http://immich-ml:3003/ping | grep -q pong || fail "Immich does not reach its search service"
@@ -326,7 +329,8 @@ fi
 HOME_URL="https://$IP:8444/home"; JAR=$(mktemp); OUT=$(mktemp)
 json_post() { curl -s "${CA[@]}" -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -H "Origin: https://$IP:8444" -H 'Content-Type: application/json' -d "$2" "$HOME_URL/$1"; }
 home_code() { curl -s "${CA[@]}" -o "$OUT.home" -w '%{http_code}' -b "$JAR" "$HOME_URL/data"; }
-curl -fsS "${CA[@]}" "$HOME_URL/" | grep -q 'app.mjs' || fail "the household's screen is not served"
+PAGE=$(curl -fsS "${CA[@]}" "$HOME_URL/") || fail "the household's screen does not answer"
+grep -q 'app.mjs' <<<"$PAGE" || fail "the household's screen is not served"
 [ "$(home_code)" = 401 ] || fail "the household's screen shows its data to anyone"
 CODE=$(box devices add --json 2>/dev/null </dev/null | sed -n 's/.*"code":"\([^"]*\)".*/\1/p'); [ -n "$CODE" ] || fail "box devices add gives no code"
 [ "$(json_post pair "{\"code\":\"$CODE\"}")" = 200 ] || fail "the code of a phone is refused"

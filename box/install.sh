@@ -290,10 +290,14 @@ check_disk() {
       say 'Other disks:'; printf '  %s\n' "$others" | nl -w2 -s'. '
       if [ "$YES" = 0 ] && [ -t 0 ]; then
         local n mount
-        read -r -p "$(t 'Number of the disk to use, or Enter to keep %s: ' "$DATA_DIR")" n || n=""
+        while :; do   # a mistyped answer is asked again
+          read -r -p "$(t 'Number of the disk to use, or Enter to keep %s: ' "$DATA_DIR")" n || n=""
+          [ -n "$n" ] || break
+          mount=""; if [[ $n =~ ^[1-9][0-9]?$ ]]; then mount=$(printf '%s\n' "$others" | sed -n "${n}p" | awk '{print $1}'); fi
+          [ -z "$mount" ] || break
+          say 'no disk number %s' "$n"
+        done
         if [ -n "$n" ]; then
-          mount=$(printf '%s\n' "$others" | sed -n "${n}p" | awk '{print $1}')
-          [ -n "$mount" ] || die 'no disk number %s' "$n"
           DATA_DIR="$mount/hearthold-box"; own_data_dir; say 'data: %s' "$DATA_DIR"
           p=$(existing_parent "$DATA_DIR"); avail_gb=$(df -P -BG "$p" | awk 'NR==2 {gsub("G","",$4); print $4}')
         fi
@@ -302,7 +306,7 @@ check_disk() {
   fi
   check_disk_type "$p"
   local need=20; [ ! -e "$DATA_DIR/$MARKER" ] || need=2   # already installed: a box filled over the years must still be repaired and updated
-  [ "$avail_gb" -ge "$need" ] || die '%s GB free for %s: %s GB at least' "${avail_gb}" "$DATA_DIR" "$need"
+  [ "$avail_gb" -ge "$need" ] || die '%s GB free for %s: %s GB at least. Free some space, or choose a folder on another disk with --data-dir' "${avail_gb}" "$DATA_DIR" "$need"
   say 'data: %s (%s GB free)' "$DATA_DIR" "${avail_gb}"
 }
 
@@ -322,7 +326,7 @@ check_ports() {
     if [ -n "$LOCAL_NAME" ] && [ -z "$line" ]; then line=$(ss -Hltnp "sport = :$p" 2>/dev/null | head -1); fi   # it listens on every address
     [ -z "$line" ] && continue
     case "$line" in *docker-proxy*) [ -f "$INSTALL_DIR/.env" ] && continue ;; esac   # our own Caddy, on a re-run
-    die 'port %s is already used (%s): the box needs %s' "$p" "$(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)" "$ports"
+    die 'port %s is already used (%s): the box needs %s. Stop that program, or take a machine that does nothing else' "$p" "$(printf '%s' "$line" | grep -o 'users:(("[^"]*' | cut -d'"' -f2)" "$ports"
   done
   if enabled adguard; then  # DNS, over UDP and TCP. The resolver of Debian and Ubuntu listens on 127.0.0.53 only: not in the way.
     line=$(ss -Hlntup "sport = :53" 2>/dev/null | awk -v ip="$BOX_IP" '{a=$5; sub(/:[0-9]+$/, "", a)} a=="0.0.0.0" || a=="*" || a=="[::]" || a==ip' | grep -v docker-proxy | head -1 || true)
@@ -338,21 +342,26 @@ check_docker() {
   install_docker
 }
 
+docker_failed() { die 'Docker could not be installed: see the message above. Check that this machine has Internet, then run the same command again'; }
 install_docker() {
   step 'Installing Docker (official repository)'
   # shellcheck disable=SC1091
   . /etc/os-release
   local distro=$ID; case " ${ID_LIKE:-} " in *" ubuntu "*) distro=ubuntu ;; esac
-  apt-get update -qq
-  apt-get install -y -qq ca-certificates curl >/dev/null
+  # No question from the packages (Ubuntu asks which services to restart, on a screen nobody sees here), and a new machine
+  # may be installing its own updates: wait for it.
+  local -x DEBIAN_FRONTEND=noninteractive
+  local apt=(apt-get -qq -o DPkg::Lock::Timeout=600)
+  "${apt[@]}" update || docker_failed
+  "${apt[@]}" install -y ca-certificates curl >/dev/null || docker_failed
   install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL "https://download.docker.com/linux/$distro/gpg" -o /etc/apt/keyrings/docker.asc
+  curl -fsSL "https://download.docker.com/linux/$distro/gpg" -o /etc/apt/keyrings/docker.asc || docker_failed
   chmod a+r /etc/apt/keyrings/docker.asc
   printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\n' \
     "$(dpkg --print-architecture)" "$distro" "${UBUNTU_CODENAME:-$VERSION_CODENAME}" > /etc/apt/sources.list.d/docker.list
   chmod 644 /etc/apt/sources.list.d/docker.list
-  apt-get update -qq
-  apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
+  "${apt[@]}" update || docker_failed
+  "${apt[@]}" install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null || docker_failed
   systemctl enable --now docker >/dev/null 2>&1 || true
   docker compose version >/dev/null || die 'Docker was installed but « docker compose » does not work'
 }
@@ -553,6 +562,8 @@ $(sites 443), https://localhost:443 {
 $(local_only_import)
 	tls internal
 	root * /srv/home
+	@authority path /hearthold-box-root.crt
+	header @authority Content-Type application/x-x509-ca-cert
 	@pair path /pair/*
 	root @pair /srv
 	header @pair Cache-Control no-store
@@ -715,17 +726,53 @@ fetch('status.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)
 EOF
 )
   [ -z "$DOMAIN" ] && cert=$(cat <<EOF
-<li><details><summary>$(t 'Install the certificate of the box (once per device)')</summary>
-<p>$(t 'Without it, browsers warn that the connection is not private.') <a href="hearthold-box-root.crt" download>$(t 'Download the certificate')</a></p>
-<ul>
-<li><b>Android</b> $(t 'Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.')</li>
-<li><b>iPhone, iPad</b> $(t 'Open the file, Settings → Profile downloaded → Install; then Settings → General → About → Certificate trust settings → turn it on.')</li>
-<li><b>Windows</b> $(t 'Double-click → Install certificate → Local machine → Trusted Root Certification Authorities.')</li>
-<li><b>macOS</b> $(t 'Double-click (Keychain Access) → the certificate → Trust → Always trust.')</li>
-</ul></details></li>
+<li><details id="cert"><summary>$(t 'Install the certificate of the box (once per device)')</summary>
+<p>$(t 'Without it, browsers warn at each visit, and the phone applications refuse the box.')</p>
+<p><a class="get" id="crt" href="hearthold-box-root.crt" download>$(t 'Download the certificate')</a><br><small>$(t 'In the lists, it is called « Caddy Local Authority ».')</small></p>
+<p>$(t 'Then, on this device:')</p>
+<div id="devices">
+<details data-device="windows"><summary>Windows</summary><ol>
+<li>$(t 'Open the downloaded file, then « Open » if Windows asks.')</li>
+<li>$(t '« Install certificate… », « Current user », « Next ».')</li>
+<li>$(t '<b>Do not keep the automatic choice</b>: « Place all certificates in the following store », « Browse… », « Trusted Root Certification Authorities », « OK ».')</li>
+<li>$(t '« Next », « Finish », then « Yes » to the security warning.')</li>
+</ol></details>
+<details data-device="android"><summary>Android</summary><ol>
+<li>$(t 'Open the settings of the phone, and search for « CA certificate » in them.')</li>
+<li>$(t 'Choose « CA certificate » (not « Wi-Fi », nor « VPN and app »), « Install anyway », then the downloaded file.')</li>
+</ol><p><small>$(t 'Not found? Security and privacy → More security settings → Encryption &amp; credentials → Install a certificate. The names change with the brand.') $(t 'Android then says that the network may be monitored: it says so for any certificate added by hand.')</small></p></details>
+<details data-device="ios"><summary>iPhone, iPad</summary><ol>
+<li>$(t 'Do this in Safari: press the button above, then « Allow ».')</li>
+<li>$(t 'Settings → « Profile Downloaded », at the top → « Install ».')</li>
+<li>$(t '<b>One step is left, often forgotten</b>: Settings → General → About → Certificate Trust Settings, at the bottom → turn it on.')</li>
+</ol></details>
+<details data-device="mac"><summary>Mac</summary><ol>
+<li>$(t 'Open the downloaded file: Keychain Access opens. Add it to « login ».')</li>
+<li>$(t 'Search for « Caddy » there, and double-click the certificate.')</li>
+<li>$(t 'Open « Trust », choose « Always Trust », close the window, and give your password.')</li>
+</ol></details>
+<details data-device="linux"><summary>Linux</summary><ul>
+<li>$(t 'Firefox: Settings → search for « certificates » → « View Certificates… » → « Authorities » → « Import… » → the file → tick « Trust this CA to identify websites ».')</li>
+<li>$(t 'Chrome and others: Settings → search for « certificates » → import the file among the authorities.')</li>
+</ul></details>
+</div>
+<p>$(t 'Close the browser completely, then open this page again: the warning is gone. It is the same for Firefox, which uses the certificates of Windows, macOS and Android.')</p>
+</details></li>
+<script>
+/* The device that reads this page comes first. Decided here, in the browser: nothing is sent. */
+{ const ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1;
+  const name = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch) ? 'ios' : /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) ? 'mac' : /Linux|X11/.test(ua) ? 'linux' : '';
+  const mine = name && document.querySelector('[data-device=' + name + ']');
+  if (mine) { mine.open = true; mine.parentNode.prepend(mine); }
+  /* Safari offers to install a certificate that it opens, not one it was told to save. */
+  if (name === 'ios') document.getElementById('crt').removeAttribute('download'); }
+</script>
 EOF
 )
   local keep=""; [ -n "$LOCAL_NAME" ] || keep="<li>$(t 'Keep this address: in the settings of your router, reserve %s for the box (« static lease » or « DHCP reservation »). Otherwise, one day, nothing answers any more.' "<code>$BOX_IP</code>")</li>"
+  local phone; phone=$(t 'Connect your phone: %s shows a code to scan with it. It then shows the week, and the deadlines of the next 30 days.' '<code>box devices add</code>')
+  [ -n "$DOMAIN" ] || phone="$(t 'On your phone, on the home Wi-Fi, open this same page (%s shows a code to scan) and install the certificate there too.' '<code>box pair</code>') $phone"
+  phone="<li>$phone</li>"
   # What to do the first time, in order. Folded once « Done » was pressed on that device.
   first_steps=$(cat <<EOF
 <details id="first" open>
@@ -734,7 +781,7 @@ EOF
 $cert
 <li>$(t 'Get the passwords: on the machine of the box, type %s. They open on a page, with buttons to copy them.' '<code>sudo box secrets share</code>')</li>
 <li>$(t 'Add a first paper: open « Papers » below (user « admin »), and drop a PDF or a photo on the page. A minute later, open it: choose its type, and fill in « Deadline » if it has one.')</li>
-<li>$(t 'Connect your phone: %s. It shows the week, and the deadlines of the next 30 days.' '<code>box devices add</code>')</li>
+$phone
 $keep
 <li>$(t 'Plug in another disk, then: %s. Until then, nothing is backed up.' '<code>sudo box backup setup</code>')</li>
 </ol>
@@ -755,7 +802,7 @@ EOF
 <style>body{font-family:system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#1d2b2a}
 a.app{display:block;padding:1rem;margin:.5rem 0;border:1px solid #cdd8d6;border-radius:.6rem;text-decoration:none;color:inherit}
 a.app b{display:block;font-size:1.1rem}small{color:#5b6b69}
-#state{padding:.6rem 1rem;border-radius:.6rem;background:#e6f2ec}#state.bad{background:#fdecd8}#first{padding:.8rem 1rem;margin:1rem 0;border-radius:.6rem;background:#f3f1e7}summary{cursor:pointer}#first li{margin:.5rem 0}code{background:#0001;padding:.1rem .3rem;border-radius:.3rem;overflow-wrap:anywhere}button{font:inherit;padding:.4rem .9rem}#state ul{margin:.3rem 0;padding-left:1.2rem}</style></head>
+#state{padding:.6rem 1rem;border-radius:.6rem;background:#e6f2ec}#state.bad{background:#fdecd8}#first{padding:.8rem 1rem;margin:1rem 0;border-radius:.6rem;background:#f3f1e7}summary{cursor:pointer}#first li{margin:.5rem 0}code{background:#0001;padding:.1rem .3rem;border-radius:.3rem;overflow-wrap:anywhere}button{font:inherit;padding:.4rem .9rem}#state ul{margin:.3rem 0;padding-left:1.2rem}#devices details{margin:.4rem 0;padding:.5rem .8rem;border:1px solid #cdd8d6;border-radius:.5rem;background:#fff}a.get{display:inline-block;margin:.4rem 0;padding:.6rem 1.1rem;border-radius:.5rem;background:#1f5f4a;color:#fff;font-weight:600;text-decoration:none}</style></head>
 <body>
 <h1>Hearthold box</h1>
 $state
@@ -978,8 +1025,11 @@ wire_immich() {
 # Not « box up »: it would open applications whose account is perhaps not created yet.
 CLOSED=0; PENDING=0
 closed_notice() {
+  local rc=$?
   [ "$PENDING" = 0 ] || t '\nThe new settings are NOT applied: a box already running goes on with the old ones, access included.\nFix the error above, then run the same command again.\n' >&2
   [ "$CLOSED" = 0 ] || t '\nThe installation did not finish: the box is closed (nothing answers), its data is intact.\nFix the error above, then run the same command again: it opens the box when everything is ready.\n' >&2
+  # A command that failed with a code of its own: 1 for whoever called, so that get.sh shows the report. Not after Ctrl+C.
+  case "$rc" in 0|1|2|129|130|141|143) ;; *) t '\nThe installation stopped on an error it does not know: see the message above, then run the same command again.\n' >&2; exit 1 ;; esac
 }
 
 # NAME.local, announced on the home network (mDNS): Windows, macOS, iPhone, Linux and recent Android find it by themselves.

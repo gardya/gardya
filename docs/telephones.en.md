@@ -6,12 +6,12 @@ Once per phone, on the home Wi-Fi. Start with the certificate: without it, the a
 
 ## 1. The certificate (unless the box has a domain)
 
-On the box, `box pair` shows a QR code. Scan it: the home page of the box opens with a warning, which is normal this one time. Download the certificate there, then:
+On the box, `box pair` shows a QR code. Scan it: the home page of the box opens with a warning, which is normal this one time. Open "Install the certificate of the box" there: the steps for your phone come first. In the lists, the certificate is called "Caddy Local Authority".
 
-- **Android**: Settings → Security & privacy → More security settings → Encryption & credentials → Install a certificate → **CA certificate** (not "Wi-Fi certificate"). These names are those of Pixel phones; on another brand, search for "certificate" in the settings. Android then says that the network may be monitored: it says so for any certificate added by hand.
-- **iPhone, iPad**: open the file, then Settings → Profile Downloaded → Install. **One step is left**: Settings → General → About → Certificate Trust Settings → turn on the one of the box.
+- **Android**: download it, then search for "CA certificate" in the settings of the phone. Choose **CA certificate** (not "Wi-Fi", nor "VPN and app"), "Install anyway", then the file. Not found? On a Pixel: Security & privacy → More security settings → Encryption & credentials → Install a certificate; the names change with the brand. Android then says that the network may be monitored: it says so for any certificate added by hand.
+- **iPhone, iPad**: in **Safari**, download it and press "Allow", then Settings → Profile Downloaded → Install. **One step is left, often forgotten**: Settings → General → About → Certificate Trust Settings, at the bottom → turn it on.
 
-Open the home page again: the warning must be gone.
+Close the browser and open the home page again: the warning must be gone.
 
 ## 2. The apps
 

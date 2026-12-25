@@ -74,8 +74,8 @@ stays).
 The household account (`family` or `famille`) keeps its name if you change the language.
 
 The installation, the `box` commands, the home page and the alerts speak the language of the system, English or French. To
-change it: `sudo box setup --lang en` or `--lang fr`. The report of `box report` stays in English: it is made to go with a
-request for help.
+change it: `sudo box setup --lang en` or `--lang fr`. The report of `box report`
+follows it too; the English name of each line stays there in brackets, for the people who help you.
 
 ## Addresses
 
@@ -98,7 +98,7 @@ applications, even if a port is open on the router. `--public` lifts this limit 
 AdGuard (with a warning): passwords and tokens are then the only protection of your papers, photos and everything else.
 
 The certificates come from an authority that belongs to the box. The home page offers its root certificate and explains how to
-install it once per device (Android, iPhone and iPad, Windows, macOS). Without it, browsers warn that the connection is not
+install it once per device (Windows, Android, iPhone and iPad, Mac, Linux), the one you are holding first. Without it, browsers warn that the connection is not
 private.
 
 With a domain (`--domain home.example.org`), the addresses become `https://home.example.org`,
@@ -132,11 +132,12 @@ sudo box backup setup         # choose where the backups go, and run them every 
 sudo box backup               # back up now (list: available backups)
 sudo box restore              # put a backup back
 sudo box uninstall            # remove everything but the data and the secrets
-sudo box uninstall --purge    # also delete the papers, settings and secrets of the box (typed confirmation)
+sudo box uninstall --purge    # also delete the papers, photos, passwords and everything else of the box (typed confirmation)
 ```
 
-`--purge` deletes only what the box created: its own folders in the data folder, which is marked by a `.hearthold-box` file, and
-`/opt/hearthold-box`. It refuses a folder without that mark.
+**`--purge` deletes the data of every application**: papers, photos, password vaults, calendars, budget, subscriptions, and the
+settings and secrets in `/opt/hearthold-box`. It leaves the other files of the data folder alone, and refuses a folder that the box
+did not mark (`.hearthold-box` file).
 
 ### The week on your phone
 
