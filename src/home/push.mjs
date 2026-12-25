@@ -1,11 +1,11 @@
 // Notifications of this phone: turned on by a tap, tried at once, turned off as easily.
 import { el, fr, text } from './ui.mjs';
 const T = fr ? {
-  title: 'Notifications', why: 'Une échéance approche ? Ce téléphone vous le dit, une fois, sans ouvrir l\'appli.', on: 'Activer sur cet appareil', isOn: (h) => `Activées. Un message au plus par jour, vers ${h}.`, off: 'Couper', test: 'Envoyer un essai',
+  title: 'Notifications', why: 'Une échéance approche ? Ce téléphone vous le dit, une fois, sans ouvrir l\'appli.', on: 'Activer sur cet appareil', isOn: (h) => `Activées. Un message au plus par jour, vers ${h}.`, off: 'Couper', change: 'Modifier', test: 'Envoyer un essai',
   sent: 'Essai envoyé : il arrive dans un instant.', failed: 'L\'envoi n\'a pas marché. La box a-t-elle Internet ?', denied: 'Le téléphone les refuse : autorisez les notifications pour cette page dans ses réglages.',
   install: 'Sur iPhone, ajoutez d\'abord cette page à l\'écran d\'accueil (Partager, « Sur l\'écran d\'accueil »), puis ouvrez-la de là.', cert: 'Il faut d\'abord installer le certificat de la box sur ce téléphone.', none: 'Ce navigateur ne sait pas recevoir de notifications.',
 } : {
-  title: 'Notifications', why: 'A deadline is near? This phone tells you, once, without opening the app.', on: 'Turn on for this device', isOn: (h) => `On. One message a day at most, around ${h}.`, off: 'Turn off', test: 'Send a test',
+  title: 'Notifications', why: 'A deadline is near? This phone tells you, once, without opening the app.', on: 'Turn on for this device', isOn: (h) => `On. One message a day at most, around ${h}.`, off: 'Turn off', change: 'Change', test: 'Send a test',
   sent: 'Test sent: it arrives in a moment.', failed: 'It could not be sent. Does the box have Internet?', denied: 'The phone refuses them: allow notifications for this page in its settings.',
   install: 'On iPhone, first add this page to the home screen (Share, "Add to Home Screen"), then open it from there.', cert: 'The certificate of the box must be on this phone first.', none: 'This browser cannot receive notifications.',
 };
@@ -31,6 +31,8 @@ async function turnOff() {
 }
 
 export function pushSection(push, refresh) {
+  // In the Hearthold application, the application itself asks the phone: it catches this address.
+  if (/ HeartholdApp\//.test(navigator.userAgent)) return el('section', {}, text('h2', '', T.title), el('div', { className: 'panel' }, text('p', '', push.on ? T.isOn(push.at) : T.why), el('a', { className: 'primary', href: 'app/notifications', textContent: push.on ? T.change : T.on })));
   const said = el('p', { className: 'why', hidden: true });
   said.setAttribute('role', 'status');
   const say = (t) => { said.textContent = t; said.hidden = !t; };

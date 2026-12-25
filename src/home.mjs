@@ -84,6 +84,12 @@ export class Devices {
     return { id: m[1], member: d.member, name: d.name, deposit: d.deposit === true };
   }
 
+  /** A device by its number, for what is sent to it without it asking: { member }, or null once removed or forgotten. */
+  get(id) {
+    const file = path.join(this.dir, `${id}.json`), d = Devices.read(file);
+    try { return d && Date.now() - fs.statSync(file).mtimeMs <= KEEP_DAYS * DAY ? { member: d.member } : null; } catch { return null; }
+  }
+
   remove(id) {
     if (!/^[0-9a-f]{8}$/.test(id)) return false;
     try { fs.unlinkSync(path.join(this.dir, `${id}.json`)); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
@@ -169,9 +175,11 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
     try { for await (const c of req) { text += c; if (text.length > 4096) return send(413, { error: 'too large' }, { Connection: 'close' }); } } catch { return; }
     try { b = JSON.parse(text); } catch { /* refused below */ }
     if (b?.off === true) { push.forget(id); return send(200, { ok: true }); }
-    if (b?.test === true) return (await push.test(id)) ? send(200, { ok: true }) : send(502, { error: 'not sent' });
-    const sub = b && parseSubscription(b.subscription);
-    if (!sub) return send(400, { error: 'refused' });
+    if (b?.test === true) { const r = await push.test(id); return r === 'limit' ? send(429, { error: 'limit' }) : r ? send(200, { ok: true }) : send(502, { error: 'not sent' }); }
+    if (b?.poll === true) return send(200, { notice: await push.poll(id) });
+    if (Array.isArray(b?.seen)) { await push.seen(id, b.seen); return send(200, { ok: true }); }
+    const app = b?.app === true, sub = app ? null : b && parseSubscription(b.subscription);
+    if (!sub && !app) return send(400, { error: 'refused' });
     push.subscribe(id, sub, b.lang === 'en' ? 'en' : 'fr');
     return send(200, { ok: true });
   }
