@@ -12,19 +12,26 @@ function luhn(s) {
   return sum % 10 === 0;
 }
 
+// What may stand between two groups of a number: any space (the no-break ones of PDFs and phones too), a dot, a hyphen, an invisible character.
+const SEP = '(?:[^\\S\\r\\n]|[.\\-\\u2010\\u2011\\u00ad\\u200b\\u2060])?';
+const spaced = (source, flags = 'g') => new RegExp(source.replaceAll('_', SEP), flags);
+const digits = (s) => s.replace(/\D/g, '').length;
+
 const BUILTIN_REDACTIONS = {
   // International bank account numbers (FR76 3000 6000 0112 3456 7890 189, with or without spaces)
-  iban: { re: /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g, label: '[IBAN]' },
+  iban: { re: spaced('\\b[A-Z]{2}\\d{2}(?:_[A-Z0-9]{4}){3,7}(?:_[A-Z0-9]{1,4})?\\b'), label: '[IBAN]' },
+  // The same in small letters, as typed on a phone: ten digits at least, so that a plain sentence is never taken for one
+  iban_typed: { re: spaced('\\b[a-z]{2}\\d{2}(?:_[a-z0-9]{4}){3,7}(?:_[a-z0-9]{1,4})?\\b', 'gi'), label: '[IBAN]', check: (s) => digits(s) >= 10 },
   // French social security number (NIR): 1 85 05 78 006 084 (36)
-  fr_nir: { re: /\b[12][ .]?\d{2}[ .]?(?:0[1-9]|1[0-2]|[2-9]\d)[ .]?(?:\d{2}|2A|2B)[ .]?\d{3}[ .]?\d{3}(?:[ .]?\d{2})?\b/g, label: '[NIR]' },
+  fr_nir: { re: spaced('\\b[12]_\\d{2}_(?:0[1-9]|1[0-2]|[2-9]\\d)_(?:\\d{2}|2A|2B)_\\d{3}_\\d{3}(?:_\\d{2})?\\b', 'gi'), label: '[NIR]' },
   // Payment card numbers: 13 to 19 digits, grouped by 4 or not
   // (Luhn-valid only, so that other long numbers keep their own label)
-  card: { re: /\b(?:\d[ -]?){12,18}\d\b/g, label: '[CARD]', check: luhn },
+  card: { re: spaced('\\b(?:\\d_){12,18}\\d\\b'), label: '[CARD]', check: luhn },
   email: { re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, label: '[EMAIL]' },
   // French phone numbers: 06 12 34 56 78, +33 6 12 34 56 78
-  phone: { re: /(?:\+33[ .]?|\b0)[1-9](?:[ .-]?\d{2}){4}\b/g, label: '[PHONE]' },
+  phone: { re: spaced('(?:\\+33_|\\b0)[1-9](?:_\\d{2}){4}\\b'), label: '[PHONE]' },
   // Any remaining long number (contract, customer, tax ids): 11 digits or more
-  long_numbers: { re: /\b\d(?:[ .-]?\d){10,}\b/g, label: '[NUMBER]' },
+  long_numbers: { re: spaced('\\b\\d(?:_\\d){10,}\\b'), label: '[NUMBER]' },
 };
 const REDACTION_ORDER = ['iban', 'fr_nir', 'card', 'email', 'phone', 'long_numbers'];
 
@@ -89,8 +96,8 @@ export class Policy {
       if (typeof s !== 'string' || s.length > 300) throw new Error('privacy.block_patterns: each entry must be a string (300 chars max)');
       return new RegExp(s, 'i');
     });
-    for (const k of Object.keys(p.redact)) if (!BUILTIN_REDACTIONS[k]) throw new Error(`privacy.redact: unknown redaction "${k}"`);
-    this.redactions = REDACTION_ORDER.filter((k) => p.redact[k]).map((k) => BUILTIN_REDACTIONS[k]);
+    for (const k of Object.keys(p.redact)) if (!REDACTION_ORDER.includes(k)) throw new Error(`privacy.redact: unknown redaction "${k}"`);
+    this.redactions = REDACTION_ORDER.filter((k) => p.redact[k]).flatMap((k) => (k === 'iban' ? ['iban', 'iban_typed'] : [k])).map((k) => BUILTIN_REDACTIONS[k]);
     const f = p.finances;
     if (typeof f.balances !== 'boolean') throw new Error('privacy.finances.balances must be true or false');
     if (!Array.isArray(f.hidden_categories) || f.hidden_categories.some((c) => typeof c !== 'string')) throw new Error('privacy.finances.hidden_categories must be a list of category names');
