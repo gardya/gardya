@@ -17,7 +17,7 @@ On peut alors demander : *« Quand finit mon assurance habitation ? »*, *« Ret
 
 > ⚠️ **Version alpha.** Le code vient d'un service utilisé au quotidien dans un homelab depuis novembre 2026, mais l'interface et la configuration peuvent encore changer. Retours bienvenus.
 
-<p align="center"><img src="docs/img/accueil.png" width="300" alt="L'écran du foyer sur un téléphone : rendez-vous de la semaine, choses à faire, échéances (foyer fictif)"></p>
+<p align="center"><img src="docs/img/accueil.png" width="720" alt="L'écran du foyer sur un téléphone : prochaine échéance, échéances du mois et budget (foyer fictif)"></p>
 
 ## Par où commencer
 
@@ -101,7 +101,7 @@ Le foyer fictif (la famille Martin, à Lyon) contient volontairement une fiche d
 
 **Notifications (facultatif).** `hearthold notify`, lancé une fois par jour, envoie les échéances qui arrivent à leur date de rappel vers ntfy, Discord ou n'importe quel webhook, chacune une seule fois, avec les mêmes règles de confidentialité ; `titles: false` n'envoie que les dates. Détails : [docs/notifications.md](docs/notifications.md).
 
-**Écran d'accueil (facultatif).** La semaine et les échéances sur votre téléphone, sans IA : [docs/accueil.md](docs/accueil.md).
+**Écran d'accueil (facultatif).** La semaine et les échéances sur votre téléphone, sans IA : [docs/accueil.md](docs/accueil.md). En option : poser une question à la maison depuis le téléphone, et être prévenu des échéances. Quelle IA prendre, et ce qu'elle fait de vos données : [docs/ia.md](docs/ia.md).
 
 Pour brancher votre client IA (Claude Desktop, Open WebUI, LibreChat…) : [docs/clients.md](docs/clients.md).
 

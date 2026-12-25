@@ -17,7 +17,7 @@ Then ask: *"When does my home insurance renew?"*, *"Find my last property tax no
 
 > ⚠️ **Alpha.** Extracted from a service in daily use in a homelab since November 2026; interfaces and configuration may still change. Feedback welcome.
 
-<p align="center"><img src="docs/img/accueil.en.png" width="300" alt="The household's screen on a phone: appointments of the week, things to do, deadlines (invented household)"></p>
+<p align="center"><img src="docs/img/accueil.en.png" width="720" alt="The household's screen on a phone: next deadline, deadlines of the month and budget (invented household)"></p>
 
 ## Where to start
 
@@ -96,7 +96,7 @@ The demo household has three fictional members, Camille, Dominique and their chi
 
 **Notifications (optional).** `hearthold notify`, run once a day, sends the deadlines that reach their reminder date to ntfy, Discord or any webhook, each one once, with the same privacy rules; `titles: false` only sends the dates. See [docs/notifications.en.md](docs/notifications.en.md).
 
-**Home screen (optional).** The week and the deadlines on your phone, without AI: [docs/accueil.en.md](docs/accueil.en.md).
+**Home screen (optional).** The week and the deadlines on your phone, without AI: [docs/accueil.en.md](docs/accueil.en.md). As an option: ask the house a question from the phone, and be told about deadlines. Which AI to choose, and what it does with your data: [docs/ia.en.md](docs/ia.en.md).
 
 Phone calendar: subscribe to `https://your-host/calendar.ics?key=<HEARTHOLD_CALENDAR_TOKEN>` (ICSx⁵ on Android, "Add Subscribed Calendar" on iPhone). Reminders depend on the kind of deadline: 90 days ahead for an ID document, 30 for a contract, 14 for a warranty…
 
