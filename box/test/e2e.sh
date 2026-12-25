@@ -338,6 +338,56 @@ CODE=$(box devices add --json 2>/dev/null </dev/null | sed -n 's/.*"code":"\([^"
 [ "$(home_code)" = 200 ] || fail "a connected phone sees nothing"
 grep -q '"events":\[' "$OUT.home" || fail "the household's screen has no appointments: $(cut -c1-300 "$OUT.home")"
 grep -q '"deadlines":\[' "$OUT.home" || fail "the household's screen has no deadlines: $(cut -c1-300 "$OUT.home")"
+
+# The AI chosen by the household: a pretended service, that wants a key and calls the tool it is given.
+SEEN=$(mktemp); AI_KEY="sk-e2e-$RANDOM$RANDOM"; printf '%s\n' "$AI_KEY" > "$OUT.key"
+[ "$(json_post ask '{"turns":[{"role":"user","content":"Bonjour ?"}]}')" = 403 ] || fail "an AI answers before anyone chose one"
+python3 - "$SEEN" "$OUT.key" <<'EOF' &
+import http.server, json, sys
+key = open(sys.argv[2]).read().strip()
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        b = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        ok = self.headers.get('Authorization') == 'Bearer ' + key
+        with open(sys.argv[1], 'a') as f: f.write(('ok ' if ok else 'refused ') + b['model'] + '\n')
+        names = [t['function']['name'] for t in b.get('tools', [])]
+        m = {'content': 'Tout va bien, dit le faux modele.'}
+        if 'hearthold_test' in names: m = {'content': '', 'tool_calls': [{'id': '1', 'type': 'function', 'function': {'name': 'hearthold_test', 'arguments': '{}'}}]}
+        r = json.dumps({'choices': [{'message': m}], 'usage': {'prompt_tokens': 10, 'completion_tokens': 5}}).encode()
+        self.send_response(200 if ok else 401); self.send_header('Content-Length', str(len(r))); self.end_headers(); self.wfile.write(r)
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(('0.0.0.0', 18997), H).serve_forever()
+EOF
+LISTENER=$!; sleep 1
+echo wrong > "$OUT.bad"; box ai on --url "http://$IP:18997/v1" --model e2e-model --key-file "$OUT.bad" >"$OUT" 2>&1 </dev/null && fail "box ai: a wrong key is accepted"
+[ ! -s "$BOX/secrets/llm_key" ] || fail "box ai: a wrong key is kept"
+box ai on --url "http://$IP:18997/v1" --model e2e-model --key-file "$OUT.key" >"$OUT" 2>&1 </dev/null || fail "box ai on: $(tail -5 "$OUT")"
+[ "$(stat -c %a "$BOX/secrets/llm_key")" = 600 ] || fail "box ai: the key can be read by others"
+grep -qrF -- "$AI_KEY" "$OUT" "$BOX/hearthold" "$BOX/.env" "$BOX/state.env" && fail "box ai: the key is written elsewhere"
+box logs hearthold >"$OUT.logs" 2>&1 || fail "box logs hearthold"
+grep -qF -- "$AI_KEY" "$OUT.logs" && fail "box ai: the key is in the logs"
+[ "$(json_post ask '{"turns":[{"role":"user","content":"Bonjour ?"}]}')" = 200 ] || fail "a question from a phone has no answer"
+grep -c '^ok e2e-model' "$SEEN" | grep -qx 2 || fail "box ai: the model was not asked twice (trial, question): $(cat "$SEEN")"
+box setup --yes >"$OUT" 2>&1 </dev/null || fail "box setup with an AI: $(tail -5 "$OUT")"
+box ai >"$OUT" 2>&1 </dev/null; grep -q e2e-model "$OUT" || fail "box ai: lost by a new installation"
+[ "$(cat "$BOX/secrets/llm_key")" = "$AI_KEY" ] || fail "box ai: key lost by a new installation"
+box ai off >"$OUT" 2>&1 </dev/null || fail "box ai off: $(tail -5 "$OUT")"
+[ ! -s "$BOX/secrets/llm_key" ] || fail "box ai off: the key is still there"
+[ "$(json_post ask '{"turns":[{"role":"user","content":"Bonjour ?"}]}')" = 403 ] || fail "box ai off: a question is still answered"
+kill "$LISTENER"; rm -f "$OUT.key" "$OUT.bad" "$OUT.logs" "$SEEN"
+ok "box ai: tried before it is kept, asked from a phone, key erased when it is turned off"
+
+# A problem of the box told to that phone, as the Hearthold application asks for it.
+notice() { curl -s "${CA[@]}" -b "$JAR" -H "Origin: https://$IP:8444" -H 'Content-Type: application/json' -d '{"poll":true}' "$HOME_URL/push"; }
+box alerts on --phones >"$OUT" 2>&1 </dev/null && fail "alerts to phones that nobody turned on"
+[ ! -e "$BOX/alerts.phones" ] || fail "alerts on for phones, with no phone"
+[ "$(json_post push '{"app":true,"lang":"en"}')" = 200 ] || fail "notifications are not offered to the phone"
+box alerts on --phones >"$OUT" 2>&1 </dev/null || fail "box alerts on --phones: $(tail -5 "$OUT")"
+systemctl stop hearthold-box-alerts.timer
+SAID=$(notice); case "$SAID" in *'"box:'*) ;; *) fail "the test alert did not reach the phone: $SAID" ;; esac
+box alerts off >/dev/null; systemctl start hearthold-box-alerts.timer
+ok "box alerts on --phones: told to the phone that said yes"
+
 DEV=$(box devices </dev/null | awk 'NR == 1 {print $1}'); box devices remove "$DEV" </dev/null >/dev/null || fail "box devices remove"
 [ "$(home_code)" = 401 ] || fail "a phone removed still sees the data"
 ok "box devices: a phone connected once, then cut off"

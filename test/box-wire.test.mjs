@@ -350,7 +350,7 @@ test('box ai: the address, the model and the key are checked before anything is 
 
 test('box ai: one short question with a tool, and what is wrong told without the key', async () => {
   const ai = { url: 'https://api.example.com/v1', model: 'some-model', key: 'sk-very-secret' }, said = [], log = (m) => said.push(m);
-  const answer = (message, status = 200) => async (url, o) => { answer.sent = { url, ...o }; return { ok: status < 300, status, json: async () => ({ choices: [{ message }] }) }; };
+  const answer = (message, status = 200) => async (url, o) => { answer.sent = { url, ...o }; return { ok: status < 300, status, text: async () => '', json: async () => ({ choices: [{ message }] }) }; };
   assert.deepEqual(await tryAi({ ...ai, log, fetchImpl: answer({ tool_calls: [{ id: '1', function: { name: 'hearthold_test', arguments: '{}' } }] }) }), { tools: true });
   assert.equal(answer.sent.url, 'https://api.example.com/v1/chat/completions'); assert.equal(answer.sent.headers.Authorization, 'Bearer sk-very-secret');
   assert.deepEqual(await tryAi({ ...ai, log, fetchImpl: answer({ content: 'Hello' }) }), { tools: false });
@@ -358,6 +358,11 @@ test('box ai: one short question with a tool, and what is wrong told without the
   for (const [status, why] of [[401, /refused the key/], [403, /refused the key/], [404, /nothing at this address/], [400, /tools/], [429, /quota/], [500, /no usable answer/]])
     await assert.rejects(tryAi({ ...ai, log, fetchImpl: answer({}, status) }), (e) => why.test(e.message) && !e.message.includes(ai.key), String(status));
   assert.ok(!said.join().includes(ai.key));
+});
+
+test('box ai: a recent model of OpenAI, that wants another name for the limit, passes the trial too', async () => {
+  const sent = [], picky = async (url, o) => { const b = JSON.parse(o.body); sent.push(b); return 'max_tokens' in b ? { ok: false, status: 400, text: async () => 'use max_completion_tokens' } : { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'x' } }] }) }; };
+  assert.deepEqual(await tryAi({ url: 'https://api.example.com/v1', model: 'm', fetchImpl: picky }), { tools: false }); assert.equal(sent.length, 2);
 });
 
 test('box ai: the configuration has no key, the rest stays, and off cuts everything that asks a model', () => {
