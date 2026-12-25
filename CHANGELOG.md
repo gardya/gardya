@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+## [0.13.2-alpha.1] - 2026-12-25
+
+**Correction de confidentialité, à installer quelle que soit votre version** : `sudo box update`. La 0.13.1 ne corrigeait qu'une partie du problème.
+
 ### Corrigé
 
 - **Confidentialité.** Un test appelle maintenant tout ce que Hearthold peut donner, sur un foyer inventé, et bloque une version si un mot privé en sort. Il a trouvé ceci, corrigé ici :
