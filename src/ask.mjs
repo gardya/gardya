@@ -5,7 +5,7 @@ import path from 'node:path';
 import { today } from './dates.mjs';
 import { estimateTokens } from './llm.mjs';
 
-const ROUNDS = 5, CALLS = 8, RESULT = 12000, TURNS = 12, QUESTION = 1000, PER_HOUR = 30;
+const ROUNDS = 5, CALLS = 8, RESULT = 12000, TURNS = 12, QUESTION = 1000, PER_HOUR = 30, ANSWER = 1500, ARGS = 2000;
 const MONEY = ['spending_by_category', 'account_balances', 'check_subscriptions'];
 
 const system = (lang) => `You are the assistant of a household. You answer questions about its papers, deadlines, subscriptions, calendar and photos with the tools given.
@@ -33,18 +33,19 @@ class Allowance {
   add(n) {
     if (!this.file) return;
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(this.file + '.tmp', JSON.stringify({ day: today(), tokens: this.used() + n }), { mode: 0o600 });
+    fs.writeFileSync(this.file + '.tmp', JSON.stringify({ day: today(), tokens: Math.max(0, this.used() + n) }), { mode: 0o600 });
     fs.renameSync(this.file + '.tmp', this.file);
   }
 }
 
-/** `llm`: { chat(messages, tools) }. `answer(…)` gives { text, papers, used } or { error }: 'limit', 'busy', 'model'. */
+/** `llm`: { chat(messages, tools) }. `answer(…)` gives { text, papers, used } or { error }: 'limit', 'busy', 'model', 'gone'.
+ *  `still()`: is this phone still allowed? Asked again before each step, as an answer takes time. */
 export function createAssistant({ llm, url = null, atHome = false, policy, stateDir, tokensPerDay, log = () => {} }) {
   const allowance = new Allowance(stateDir, tokensPerDay), asking = new Set(), recent = new Map();
   return {
     // A local address proves nothing: a gateway at home may pass everything on. Only the household can say that the model runs there.
     where: { host: url ? new URL(url).hostname : null, local: atHome },
-    async answer({ device, turns, tools, lang }) {
+    async answer({ device, turns, tools, lang, still = () => true }) {
       const hour = (recent.get(device) || []).filter((t) => Date.now() - t < 3600e3);
       if (asking.has(device)) return { error: 'busy' };
       if (hour.length >= PER_HOUR || allowance.left() <= 0) return { error: 'limit' };
@@ -56,16 +57,26 @@ export function createAssistant({ llm, url = null, atHome = false, policy, state
         const papers = new Map(), used = new Set();
         let calls = 0;
         for (let round = 0; round < ROUNDS; round++) {
-          if (allowance.left() <= 0) return { error: 'limit' };
-          const last = round === ROUNDS - 1 || calls >= CALLS;
-          const r = await llm.chat(messages, last ? [] : offered);
-          allowance.add(r.usage ? r.usage.input + r.usage.output : estimateTokens(JSON.stringify(messages) + JSON.stringify(offered)) + estimateTokens(r.text));
+          if (!still()) return { error: 'gone' };
+          const last = round === ROUNDS - 1 || calls >= CALLS, given = last ? [] : offered;
+          // Taken from the allowance BEFORE the call, corrected after: phones asking together share it, and a call that fails may be billed all the same.
+          const held = estimateTokens(JSON.stringify(messages) + JSON.stringify(given)) + ANSWER;
+          if (allowance.left() < held) return { error: 'limit' };
+          allowance.add(held);
+          let r;
+          try { r = await llm.chat(messages, given, { max_tokens: ANSWER }); } catch (e) { if (e.free) allowance.add(-held); throw e; }
+          if (r.usage) allowance.add(r.usage.input + r.usage.output - held);
+          if (!still()) return { error: 'gone' };
           if (!r.calls.length || last) return r.text ? { text: r.text.replace(/\*\*/g, '').slice(0, 6000), papers: [...papers.values()], used: [...used] } : { error: 'model' };
-          messages.push({ role: 'assistant', content: r.text || null, tool_calls: r.calls });
-          for (const c of r.calls) {
+          // What the model wrote goes back to it at each round, and is paid for each time: no more than a sound call needs.
+          const asked = r.calls.slice(0, CALLS).map((c) => ({ ...c, function: { name: String(c.function.name).slice(0, 64), arguments: String(c.function.arguments ?? '').length > ARGS ? '{}' : c.function.arguments }, long: String(c.function.arguments ?? '').length > ARGS }));
+          messages.push({ role: 'assistant', content: r.text.slice(0, 6000) || null, tool_calls: asked.map(({ long, ...c }) => c) });
+          for (const c of asked) {
+            if (!still()) return { error: 'gone' };
             let out;
             const tool = tools.find((t) => t.name === c.function?.name);
             if (!tool) out = { error: 'no such tool' };
+            else if (c.long) out = { error: 'arguments too long' };
             else if (++calls > CALLS) out = { error: 'too many calls: answer with what you have' };
             else {
               used.add(tool.name);
@@ -80,11 +91,12 @@ export function createAssistant({ llm, url = null, atHome = false, policy, state
   };
 }
 
-/** Papers whose content was given to the model, to show them under the answer. A refused paper is not one of them. */
+/** Papers the model was told about (their text, or only a title and a date), to show them under the answer. A paper withheld is not one of them. */
 function collect(tool, out, papers) {
   const add = (d) => { if (d?.id && d.title && !d.refused) papers.set(d.id, { title: d.title, link: d.link || undefined }); };
   if (tool === 'read_document') add(out);
   if (tool === 'search_documents') out.documents?.forEach(add);
+  if (tool === 'upcoming_deadlines') out.deadlines?.forEach((d) => { if (d.document_id && d.source !== 'documents (confidential)') add({ id: d.document_id, title: d.title, link: d.link }); });
 }
 
 /** The demo calls no model: prepared answers, made with the real tools on the invented household. */

@@ -12,17 +12,18 @@ const T = fr ? {
   busy: 'A question is already being answered.', limit: 'Today\'s limit is reached. It prevents a surprise bill.', model: 'The assistant did not answer. Try again in a moment.', off: 'The box cannot be reached.',
 };
 export const title = T.title;
-let turns = [], waiting = false, view = null;
+let turns = [], waiting = false, view = null, where = null;
 
 /** The field of the first screen: it opens the conversation. */
 export const askBar = () => el('a', { href: '#/ask', className: 'askbar' }, icon('spark'), text('span', '', T.field));
 
 /** Made once: the question being typed and the answers survive a refresh of the page's data. */
 export function askView(d) {
-  if (view) return view;
+  const goes = d.demo ? T.demo : d.assistant.local ? T.home : T.away(d.assistant.host);
+  if (view) { where.textContent = goes; return view; } // where the questions go may have changed on the box
   const thread = el('div', { className: 'thread' }), input = el('textarea', { rows: 1, maxLength: 1000, placeholder: T.field, enterKeyHint: 'send' }), go = el('button', { type: 'submit', className: 'go' }, icon('up'));
   thread.setAttribute('aria-live', 'polite'); input.setAttribute('aria-label', T.field); go.setAttribute('aria-label', T.send);
-  const where = text('p', 'where', d.demo ? T.demo : d.assistant.local ? T.home : T.away(d.assistant.host));
+  where = text('p', 'where', goes);
   const say = (who, className, ...kids) => { const b = el('div', { className: `said ${className}` }, text('span', 'who', who), ...kids); thread.append(b); b.scrollIntoView({ block: 'nearest' }); return b; };
   const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 160)}px`; };
   async function ask(question) {

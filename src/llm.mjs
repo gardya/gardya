@@ -27,7 +27,7 @@ export function checkLlmUrl(raw, { hasKey = false } = {}) {
 }
 
 /** The provider said no: wrong key, no rights, or quota. Never retried. */
-export class LlmRefused extends Error {}
+export class LlmRefused extends Error { free = true; }
 
 export class Llm {
   constructor({ url, model, key = '', timeout_s = 30, demo = false }, fetchImpl = fetch) {
@@ -41,9 +41,10 @@ export class Llm {
     this.jsonMode = true;
   }
 
-  /** One request, tried again once after a time-out, a network error or a 5xx. Returns { status: 400 } or { answer }. */
-  async post(body) {
-    let retried = false;
+  /** One request, tried again once (unless `once`) after a time-out, a network error or a 5xx. Returns { status: 400 } or { answer }.
+   *  An error with `free: true` cost nothing: refused, or never received. */
+  async post(body, { once = false } = {}) {
+    let retried = once;
     for (;;) {
       let r;
       try {
@@ -51,7 +52,7 @@ export class Llm {
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(this.key ? { Authorization: 'Bearer ' + this.key } : {}) }, body: JSON.stringify(body) });
       } catch (e) {
         if (!retried) { retried = true; continue; }
-        throw new Error(`model unreachable: ${e.name === 'TimeoutError' ? 'timed out' : e.message}`);
+        throw Object.assign(new Error(`model unreachable: ${e.name === 'TimeoutError' ? 'timed out' : e.message}`), { free: ['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH'].includes(e.cause?.code) });
       }
       if ([401, 403, 429].includes(r.status)) {
         throw new LlmRefused(r.status === 429 ? 'the model provider says the quota or the rate limit is reached (HTTP 429): stopped, nothing retried'
@@ -75,10 +76,10 @@ export class Llm {
     }
   }
 
-  /** One turn of a conversation with tools. Returns { text, calls, usage }. */
+  /** One turn of a conversation with tools, never sent twice: a late answer may be billed. Returns { text, calls, usage }. */
   async chat(messages, tools = [], { max_tokens = 1500 } = {}) {
-    const r = await this.post({ model: this.model, messages, max_tokens, ...(tools.length ? { tools } : {}) });
-    if (r.status) throw new Error(`model provider: HTTP ${r.status} (does this model accept tools?)`);
+    const r = await this.post({ model: this.model, messages, max_tokens, ...(tools.length ? { tools } : {}) }, { once: true });
+    if (r.status) throw Object.assign(new Error(`model provider: HTTP ${r.status} (does this model accept tools?)`), { free: true });
     const calls = Array.isArray(r.answer.tool_calls) ? r.answer.tool_calls.filter((c) => c?.id && c.function?.name).map((c) => ({ id: c.id, type: 'function', function: { name: c.function.name, arguments: c.function.arguments } })) : [];
     return { text: typeof r.answer.content === 'string' ? r.answer.content.trim() : '', calls, usage: r.usage };
   }

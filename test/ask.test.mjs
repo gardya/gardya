@@ -17,7 +17,7 @@ const say = (text) => ({ text, calls: [], usage: { input: 10, output: 5 } });
 /** A model that plays its part line by line, and keeps what it was given. */
 const model = (...lines) => { const seen = []; return { seen, async chat(messages, tools) { seen.push(structuredClone({ messages, tools: tools.map((t) => t.function.name) })); const l = lines.shift() ?? say('fin'); if (l instanceof Error) throw l; return l; } }; };
 const user = (content) => [{ role: 'user', content }];
-const make = (llm, extra = {}) => { const stateDir = temp(), a = createAssistant({ llm, policy: cfg.policy, stateDir, tokensPerDay: 1000, ...extra }); return { stateDir, a, ask: (q, tools = askable(app.tools, false), device = 'd') => a.answer({ device, turns: user(q), tools, lang: 'fr' }) }; };
+const make = (llm, extra = {}) => { const stateDir = temp(), a = createAssistant({ llm, policy: cfg.policy, stateDir, tokensPerDay: 100000, ...extra }); return { stateDir, a, ask: (q, tools = askable(app.tools, false), device = 'd') => a.answer({ device, turns: user(q), tools, lang: 'fr' }) }; };
 
 test('ask: tools that write are never given, money only where the screen shows it', () => {
   const t = (name, readOnlyHint) => ({ name, annotations: { readOnlyHint } }), all = [t('search_documents', true), t('create_reminder', false), t('unknown'), t('account_balances', true), t('spending_by_category', true)];
@@ -40,16 +40,41 @@ test('ask: an identifier typed in a question is masked, a tool not offered is no
 
 test('ask: rounds are counted, the last one has no tool left', async () => {
   const m = model(...Array.from({ length: 9 }, () => call('upcoming_deadlines', { days: 30 })));
-  assert.deepEqual(await make(m, { tokensPerDay: 100000 }).ask('?'), { error: 'model' });
+  assert.deepEqual(await make(m).ask('?'), { error: 'model' });
   assert.equal(m.seen.length, 5); assert.deepEqual(m.seen.at(-1).tools, []);
 });
 
 test('ask: the allowance of the day holds across a restart, and a failure is said plainly', async () => {
-  const x = make(model(say('a')), { tokensPerDay: 15 });
+  const big = { ...say('a'), usage: { input: 9000, output: 500 } }, x = make(model(big), { tokensPerDay: 10000 });
   assert.equal((await x.ask('1')).text, 'a'); assert.deepEqual(await x.ask('2'), { error: 'limit' });
-  const again = createAssistant({ llm: model(say('b')), policy: cfg.policy, stateDir: x.stateDir, tokensPerDay: 15 });
+  const again = createAssistant({ llm: model(say('b')), policy: cfg.policy, stateDir: x.stateDir, tokensPerDay: 10000 });
   assert.deepEqual(await again.answer({ device: 'e', turns: user('3'), tools: [], lang: 'fr' }), { error: 'limit' });
   assert.deepEqual(await make(model(new Error('down'))).ask('?'), { error: 'model' });
+});
+
+const spent = (x) => { try { return JSON.parse(fs.readFileSync(path.join(x.stateDir, 'assistant.json'), 'utf8')).tokens; } catch { return 0; } };
+test('ask: a call that fails may be billed, so it counts; one that was refused does not', async () => {
+  const x = make(model(new Error('timed out'))); await x.ask('?'); assert.ok(spent(x) > 1500, String(spent(x)));
+  const y = make(model(Object.assign(new Error('key'), { free: true }))); await y.ask('?'); assert.equal(spent(y), 0);
+  const z = make(model(say('ok'))); await z.ask('?'); assert.equal(spent(z), 15, 'then the true figure');
+});
+
+test('ask: phones asking together share the allowance', async () => {
+  let n = 0; const x = make({ async chat() { n++; await new Promise((r) => setTimeout(r, 20)); return { ...say('ok'), usage: { input: 5000, output: 10 } }; } }, { tokensPerDay: 10000 });
+  const r = await Promise.all(Array.from({ length: 8 }, (_, i) => x.ask('?', askable(app.tools, false), 'd' + i)));
+  assert.ok(n < 8 && n > 0, String(n)); assert.equal(r.filter((a) => a.error === 'limit').length, 8 - n);
+});
+
+test('ask: a phone removed during an answer gets nothing more, and no tool runs for it', async () => {
+  let there = true, ran = 0; const m = { async chat() { there = false; return call('t'); } }, x = make(m);
+  const tool = { name: 't', description: '', inputSchema: {}, async run() { ran++; return {}; } };
+  assert.deepEqual(await x.a.answer({ device: 'd', turns: user('?'), tools: [tool], lang: 'fr', still: () => there }), { error: 'gone' }); assert.equal(ran, 0);
+});
+
+test('ask: papers known only by a deadline are listed too; huge calls are cut', async () => {
+  const r = await make(model(call('upcoming_deadlines', { days: 400 }), say('voilà'))).ask('?'); assert.ok(r.papers.length > 0);
+  const flood = { text: '', usage: null, calls: Array.from({ length: 5000 }, (_, i) => call('search_documents', { query: 'a'.repeat(i ? 1 : 2e6) }, 'i' + i).calls[0]) }, m = model(flood, say('fin'));
+  assert.equal((await make(m).ask('?')).text, 'fin'); assert.ok(JSON.stringify(m.seen[1].messages).length < 120000, String(JSON.stringify(m.seen[1].messages).length)); assert.match(m.seen[1].messages[3].content, /too long/);
 });
 
 test('ask: one question at a time by phone, thirty an hour', async () => {
@@ -88,6 +113,7 @@ test('llm: a turn with tools, and the key never in an error', async () => {
   let sent; const reply = (status, body) => new Llm({ url: 'http://ollama:11434/v1', model: 'm', key: 'SECRET' }, async (u, o) => { sent = JSON.parse(o.body); return new Response(JSON.stringify(body), { status }); });
   const r = await reply(200, { choices: [{ message: { content: null, tool_calls: [{ id: 'a', function: { name: 't', arguments: '{}' } }, { nope: 1 }] } }], usage: { prompt_tokens: 3, completion_tokens: 2 } }).chat(user('q'), [{ type: 'function', function: { name: 't' } }]);
   assert.deepEqual([r.text, r.calls.length, r.usage], ['', 1, { input: 3, output: 2 }]); assert.equal(sent.tools.length, 1); assert.equal(sent.response_format, undefined);
+  let tries = 0; await assert.rejects(new Llm({ url: 'http://ollama:11434/v1', model: 'm' }, async () => { tries++; return new Response('{}', { status: 500 }); }).chat(user('q'))); assert.equal(tries, 1, 'never sent twice');
   await assert.rejects(reply(400, {}).chat(user('q')), (e) => /HTTP 400/.test(e.message) && !/SECRET/.test(e.message));
 });
 

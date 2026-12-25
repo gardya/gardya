@@ -23,7 +23,7 @@ export function parseHome(raw = {}) {
   for (const k of Object.keys(h)) if (!['enabled', 'state_dir', 'public_url', 'links', 'budget', 'deposit', 'assistant', 'assistant_tokens_per_day', 'notifications', 'notifications_at', 'timezone'].includes(k)) throw new Error(`home: unknown setting "${k}"`);
   if (typeof h.enabled !== 'boolean') throw new Error('home.enabled: true or false');
   for (const k of ['budget', 'deposit', 'assistant', 'notifications']) if (typeof h[k] !== 'boolean') throw new Error(`home.${k}: true or false`);
-  if (!(Number.isInteger(h.assistant_tokens_per_day) && h.assistant_tokens_per_day >= 1000 && h.assistant_tokens_per_day <= 100000000)) throw new Error('home.assistant_tokens_per_day: integer in 1000..100000000');
+  if (!(Number.isInteger(h.assistant_tokens_per_day) && h.assistant_tokens_per_day >= 10000 && h.assistant_tokens_per_day <= 100000000)) throw new Error('home.assistant_tokens_per_day: integer in 10000..100000000');
   if (typeof h.notifications_at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(h.notifications_at)) throw new Error('home.notifications_at: a time such as "08:00"');
   try { localTime(new Date(0), h.timezone); } catch { throw new Error('home.timezone: unknown time zone'); }
   if (typeof h.state_dir !== 'string' || !h.state_dir) throw new Error('home.state_dir: a folder is expected');
@@ -148,7 +148,7 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
   }
 
   /** One question. The conversation lives in the page: the box keeps nothing of it, only the audit log of what the tools gave. */
-  async function ask(req, send, who, device) {
+  async function ask(req, send, who, device, still) {
     if (!assistant) return send(403, { error: 'the assistant is off' }, { Connection: 'close' });
     let size = 0, turns = null, lang;
     const chunks = [];
@@ -156,7 +156,8 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
     try { const b = JSON.parse(Buffer.concat(chunks).toString('utf8')); turns = parseTurns(b.turns); lang = b.lang === 'en' ? 'en' : 'fr'; } catch { /* refused below */ }
     if (!turns) return send(400, { error: 'a question is expected' });
     const tools = askable(buildTools({ ...who.sources, englishOnly, policy, audit: audit.forClient(`home:${who.id || 'household'}`) }), home.budget && who.id === null);
-    const r = await assistant.answer({ device, turns, tools, lang });
+    const r = await assistant.answer({ device, turns, tools, lang, still });
+    if (r.error === 'gone') return send(401, { error: 'not paired' }, { 'Set-Cookie': cookie('', 0) });
     if (r.papers) r.papers = r.papers.map((p) => ({ title: p.title, link: demo ? undefined : p.link }));
     return send(r.error ? { limit: 429, busy: 409 }[r.error] || 502 : 200, r);
   }
@@ -210,7 +211,7 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
       if (d && (!who || name === 'leave')) { devices.remove(d.id); push?.forget(d.id); }
       if (name === 'leave') return send(200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
       if (!who) return send(401, { error: 'not paired' }, given ? { 'Set-Cookie': cookie('', 0) } : {});
-      if (name === 'ask') return ask(req, send, who, d.id);
+      if (name === 'ask') return ask(req, send, who, d.id, () => !!devices.find(given));
       if (name === 'push') return notifications(req, send, d.id);
       if (name === 'deposit') {
         if (!deposit || !d.deposit) return send(403, { error: 'this phone may not add papers' }, { Connection: 'close' });
