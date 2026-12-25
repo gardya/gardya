@@ -12,8 +12,9 @@ function luhn(s) {
   return sum % 10 === 0;
 }
 
-// What may stand between two groups of a number: any space (the no-break ones of PDFs and phones too), a dot, a hyphen, an invisible character.
-const SEP = '(?:[^\\S\\r\\n]|[.\\-\\u2010\\u2011\\u00ad\\u200b\\u2060])?';
+// What may stand between two groups of a number: up to three spaces (the no-break ones of PDFs and phones too) or invisible characters,
+// or one dot or dash. Not a dash between spaces: « 2026-12-25 - 2027-01-03 » is a period.
+const SEP = '(?:(?:[^\\S\\r\\n]|[\\u00ad\\u200b\\u2060]){1,3}|[.\\-\\u2010-\\u2015])?';
 const spaced = (source, flags = 'g') => new RegExp(source.replaceAll('_', SEP), flags);
 const digits = (s) => s.replace(/\D/g, '').length;
 
