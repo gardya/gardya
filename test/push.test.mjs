@@ -133,6 +133,15 @@ test('push: « home alert » reads its text, and says when nobody was told', () 
   assert.equal(run({}).status, 1); const r = run({ notifications: true }); assert.equal(r.status, 3, r.stderr); assert.deepEqual(JSON.parse(r.stdout), { sent: 0, waiting: 0 });
 });
 
+test('push: what a phone is told about is on its screen too, even far ahead', async () => {
+  const cfg = loadConfig({ demo: true }), dir = temp(), devices = new Devices(dir), now = new Date().toISOString().slice(0, 10), far = addDays(now, 45), type = 'Contrat', policy = Object.assign(Object.create(cfg.policy), { reminderDays: () => 90 });
+  const doc = (id, title, deadline) => ({ id, title, type, deadline, tags: [], content: '' }), sources = { documents: { withDeadlines: async () => [doc(1, 'Bail', far), doc(2, 'Trop loin', addDays(now, 110))] } };
+  const home = createHome({ home: { ...parseHome({}), state_dir: dir }, principals: [{ id: null, sources }], policy, audit: buildApp(cfg, { log: () => {} }).audit });
+  const { cookie } = devices.exchange(devices.newCode(null), 'Android'); let body;
+  await home({ method: 'GET', headers: { cookie: '__Secure-hearthold_home=' + cookie } }, { writeHead() {}, end(b) { body = b; } }, new URL('http://x/home/data'));
+  assert.deepEqual(JSON.parse(body).deadlines.map((e) => [e.title, e.date]), [['Bail', far]]);
+});
+
 test('push: over HTTP, off by default, from a paired phone only', async () => {
   const dir = temp(), devices = new Devices(dir), cfg = loadConfig({ demo: true }), app = buildApp(cfg, { log: () => {} }), sent = [];
   const start = async (raw) => { const s = createHttpServer({ server: app.server, token: 'x'.repeat(40), sources: app.sources, cfg: { http: {} }, home: createHome({ home: { ...parseHome(raw), state_dir: dir }, principals: app.principals, policy: cfg.policy, audit: app.audit, fetchImpl: async (u) => { sent.push(u); return new Response(null, { status: 201 }); } }) }); await new Promise((r) => s.listen(0, '127.0.0.1', r)); return s; };

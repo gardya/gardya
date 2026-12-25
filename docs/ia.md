@@ -6,7 +6,7 @@ Hearthold marche **sans IA** : agenda, échéances, notifications, papiers. L'IA
 
 | | Chez vous | Un service en ligne |
 |---|---|---|
-| Ce qui sort de la maison | rien | la question et les extraits utiles, après les [règles de confidentialité](confidentialite.md) |
+| Ce qui sort de la maison | rien | la question et ce qu'il faut pour y répondre (titres et extraits de papiers, échéances, agenda, abonnements, dates et lieux de photos, budget si vous l'affichez), après les [règles de confidentialité](confidentialite.md) |
 | Matériel | une machine assez puissante, souvent avec une carte graphique | aucun |
 | Qualité des réponses | dépend beaucoup de la machine | bonne avec les modèles récents |
 | Prix | l'électricité | à l'usage, souvent quelques centimes par jour |

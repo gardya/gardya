@@ -84,5 +84,5 @@ The key, if any, goes in `HEARTHOLD_LLM_KEY`. The model must be able to call too
 
 - Same [privacy rules](confidentialite.en.md) as for the AI, same separation between [members](membres.en.md).
 - Each phone has its own key, which opens this page only. Hearthold keeps a fingerprint of it, not the key. A phone not used for 180 days is forgotten.
-- The data is not stored on the phone. When the box cannot be reached, the page says so and shows nothing old.
+- The data is not stored on the phone, except the notifications shown, until you clear them. When the box cannot be reached, the page says so and shows nothing old.
 - **After restoring a backup** without the box, a phone removed since could come back: empty `state_dir`, then pair the phones again.

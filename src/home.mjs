@@ -7,7 +7,7 @@ import path from 'node:path';
 import { buildTools, collectDeadlines } from './tools.mjs';
 import { addDays, today } from './dates.mjs';
 import { createDeposit } from './deposit.mjs';
-import { createPush, parseSubscription } from './push.mjs';
+import { createPush, HORIZON, parseSubscription } from './push.mjs';
 import { localTime } from './triage-schedule.mjs';
 import { askable, createAssistant, FakeChat, parseTurns } from './ask.mjs';
 
@@ -145,7 +145,8 @@ export function createHome({ home, principals, policy, audit, demo = false, depo
     const spending = home.budget && who.id === null && sources.finances ? buildTools({ finances: sources.finances, policy, audit: seen }).find((t) => t.name === 'spending_by_category') : null;
     const [week, due, money] = await Promise.all([
       cal ? part(() => cal.run({ days: 7 })) : undefined,
-      sources.documents || sources.subscriptions ? part(() => collectDeadlines({ ...sources, policy }, addDays(today(), -7), addDays(today(), 30))) : undefined,
+      sources.documents || sources.subscriptions ? part(async () => (await collectDeadlines({ ...sources, policy }, addDays(today(), -7), addDays(today(), HORIZON)))
+        .filter((e) => e.date <= addDays(today(), 30) || (e.reminder != null && addDays(e.date, -e.reminder) <= today()))) : undefined,
       spending ? part(() => spending.run({ months: 1 })) : undefined]);
     if (due) seen.record({ tool: 'home_deadlines', args: {}, shown: due.filter((e) => e.document_id).map((e) => e.document_id) });
     return { today: today(), events: week && week.events, tasks: week && week.tasks,

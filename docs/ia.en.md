@@ -6,7 +6,7 @@ Hearthold works **without AI**: calendar, deadlines, notifications, papers. The 
 
 | | At home | An online service |
 |---|---|---|
-| What leaves the house | nothing | the question and the useful excerpts, after the [privacy rules](confidentialite.en.md) |
+| What leaves the house | nothing | the question and what is needed to answer it (titles and excerpts of papers, deadlines, calendar, subscriptions, dates and places of photos, budget if you show it), after the [privacy rules](confidentialite.en.md) |
 | Hardware | a machine that is powerful enough, often with a graphics card | none |
 | Quality of the answers | depends a lot on the machine | good with recent models |
 | Price | electricity | by use, often a few cents a day |

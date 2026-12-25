@@ -10,7 +10,9 @@ import { collectDeadlines } from './tools.mjs';
 import { localTime } from './triage-schedule.mjs';
 
 const b64 = (b) => Buffer.from(b).toString('base64url'), raw = (s) => Buffer.from(s, 'base64url');
-const CURVE = 'prime256v1', ITEMS = 5, HORIZON = 120, BLOCK = 512, TESTS = 5;
+/** How far ahead a reminder may come from; the screen shows the same ones. */
+export const HORIZON = 120;
+const CURVE = 'prime256v1', ITEMS = 5, BLOCK = 512, TESTS = 5;
 // A phone gives the address to send to: only the services of the browsers, or it could make the box call anything on the home network.
 const SERVICES = [/^fcm\.googleapis\.com$/, /^([a-z0-9-]+\.)*push\.apple\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^([a-z0-9-]+\.)*notify\.windows\.com$/];
 

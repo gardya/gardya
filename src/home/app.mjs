@@ -87,7 +87,7 @@ const SCREENS = {
   },
   due(d) {
     if (!d.deadlines) return [empty(d.deadlines === null ? T.down : T.none)];
-    const all = dues(d), paid = all.filter((e) => e.kind === 'payment' && e.amount > 0), sums = new Map();
+    const all = dues(d), paid = all.filter((e) => e.kind === 'payment' && e.amount > 0 && e.days <= 30), sums = new Map();
     for (const e of paid) sums.set(e.currency, (sums.get(e.currency) || 0) + e.amount);
     const part = (title, f) => { const l = all.filter(f); return l.length ? section(title, list(l.map(dueRow))) : null; };
     return [paid.length ? el('section', { className: 'total' }, text('h2', '', T.pay), text('p', 'sum', [...sums].map(([c, n]) => money(n, c, 2)).join(' + ')), text('p', 'why', T.payments(paid.length))) : null,
