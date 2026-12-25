@@ -30,27 +30,77 @@ final class PairUITests: XCTestCase {
         field.typeText(link + "\n")
     }
 
-    private var leave: XCUIElement { app.webViews.buttons["Ne plus relier cet appareil"] }
+    private var page: XCUIElement { app.webViews.firstMatch }
+    private var house: XCUIElement { page.links["Maison"] }   // the last tab
+    private var leave: XCUIElement { page.buttons["Ne plus relier cet appareil"] }
+    private func reach(_ e: XCUIElement, _ what: String) {
+        XCTAssertTrue(e.waitForExistence(timeout: 40), what)
+        for _ in 0..<8 where !e.isHittable { app.swipeUp() }
+    }
 
     func testConnectsStaysConnectedAndLeaves() throws {
         XCTAssertTrue(app.staticTexts["Reliez votre box"].waitForExistence(timeout: 20))
         picture("1-connect")
         try connect(link())
-        XCTAssertTrue(leave.waitForExistence(timeout: 40), "the page of the box, with this phone connected")
+        XCTAssertTrue(house.waitForExistence(timeout: 40), "the page of the box, with this phone connected")
         picture("2-home")
 
         app.terminate()
         app.launchArguments.removeAll { $0 == "-forget" }
         app.launch()
-        XCTAssertTrue(leave.waitForExistence(timeout: 40), "still connected after closing the application")
-
-        for _ in 0..<8 where !leave.isHittable { app.swipeUp() }
-        picture("3-home-end")
+        XCTAssertTrue(house.waitForExistence(timeout: 40), "still connected after closing the application")
+        house.tap()
+        reach(leave, "the end of the last tab")
+        picture("3-house")
         leave.tap()
-        let sure = app.webViews.buttons["Toucher encore pour confirmer"]
+        let sure = page.buttons["Toucher encore pour confirmer"]
         XCTAssertTrue(sure.waitForExistence(timeout: 5))
         sure.tap()
         XCTAssertTrue(app.textFields["link"].waitForExistence(timeout: 20), "disconnected: a new code is asked for")
+    }
+
+    /// What the box keeps about the notifications of the phones connected in these tests.
+    private func told() -> [[String: Any]] {
+        let push = URL(fileURLWithPath: folder + "/state/push")
+        return ((try? FileManager.default.contentsOfDirectory(at: push, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" && $0.lastPathComponent != "keys.json" }
+            .compactMap { (try? Data(contentsOf: $0)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } }
+    }
+    private func until(_ what: String, _ ok: () -> Bool) {
+        for _ in 0..<40 { if ok() { return }; Thread.sleep(forTimeInterval: 0.5) }
+        XCTFail(what)
+    }
+
+    /// The application open; being woken by iOS cannot be tried in the simulator.
+    func testNotifications() throws {
+        try connect(link())
+        XCTAssertTrue(house.waitForExistence(timeout: 40))
+        house.tap()
+        let on = page.links["Activer sur cet appareil"]
+        reach(on, "the page knows it is in the application")
+        on.tap()
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = system.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
+        if allow.waitForExistence(timeout: 20) { allow.tap() }   // asked once only
+        let said = app.alerts["Les notifications sont activées"]
+        XCTAssertTrue(said.waitForExistence(timeout: 20))
+        picture("5-notifications-on")
+        XCTAssertEqual(told().count, 1, "the box knows")
+        said.buttons["OK"].tap()
+        let banner = system.otherElements.matching(NSPredicate(format: "label CONTAINS 'échéance'")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 20), "the message of the box")
+        picture("6-message")
+        until("the box is told that it was shown") { !((told().first?["sent"] as? [String: Any]) ?? [:]).isEmpty }
+
+        let change = page.links["Modifier"]
+        reach(change, "the page says that they are on")
+        until("the banner is gone") { !banner.exists }
+        change.tap()
+        let off = app.buttons["Couper"].firstMatch
+        XCTAssertTrue(off.waitForExistence(timeout: 10))
+        picture("7-change")
+        off.tap()
+        XCTAssertTrue(on.waitForExistence(timeout: 20), "the page says that they are off")
+        XCTAssertEqual(told().count, 0, "the box forgets")
     }
 
     func testAnotherBoxGetsNothing() throws {

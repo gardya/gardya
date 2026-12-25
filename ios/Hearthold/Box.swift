@@ -1,5 +1,6 @@
 import Foundation
 import os
+import WebKit
 
 private let log = Logger(subsystem: "org.hearthold.app", category: "box")
 
@@ -30,6 +31,26 @@ struct Box: Codable, Equatable {
         guard let authority, let trust = challenge.protectionSpace.serverTrust else { return (.performDefaultHandling, nil) }
         guard challenge.protectionSpace.host.lowercased() == host, Trust.accepts(trust, host: host, authority: authority) else { return (.cancelAuthenticationChallenge, nil) }
         return (.useCredential, URLCredential(trust: trust))
+    }
+
+    /// The key of this phone, where WebKit keeps it. Nil when it was taken back, or when the phone does not give it (locked since it started).
+    @MainActor func key() async -> HTTPCookie? {
+        await WKWebsiteDataStore.default().httpCookieStore.allCookies().first { $0.name == Box.cookie && $0.domain == host }
+    }
+
+    /// /home/`name` with the right of this phone. The key leaves only once the box is recognised.
+    func post(_ name: String, _ what: [String: Any]) async throws -> (code: Int, body: Data) {
+        guard let key = await key() else { throw PairError.codeRefused }
+        var r = URLRequest(url: home.appending(path: name))
+        r.httpMethod = "POST"
+        r.httpBody = try JSONSerialization.data(withJSONObject: what)
+        for (field, value) in ["Content-Type": "application/json", "Origin": origin, "Cookie": "\(key.name)=\(key.value)"] { r.setValue(value, forHTTPHeaderField: field) }
+        let session = Connection { answer($0) }.session()
+        defer { session.invalidateAndCancel() }
+        do {
+            let (body, response) = try await session.data(for: r)
+            return ((response as? HTTPURLResponse)?.statusCode ?? 0, body)
+        } catch { note(error); throw PairError.unreachable }
     }
 
     /// The code leaves the phone only once the box is recognised.

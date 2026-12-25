@@ -14,6 +14,18 @@ Une box sans nom de domaine a sa propre autorité, que l'iPhone ne connaît pas.
 
 Avec un nom de domaine public, il n'y a pas d'empreinte : l'iPhone vérifie comme pour n'importe quel site.
 
+## Les notifications
+
+L'application demande elle-même à la box s'il y a un message. Rien ne passe par Apple ni par un relais. En contrepartie, **c'est l'iPhone qui décide quand elle peut regarder**, et Apple ne garantit rien :
+
+- un message peut arriver des heures plus tard, ou seulement à l'ouverture de l'application. Elle regarde à chaque ouverture, et la box garde un message jusqu'à ce qu'il soit affiché ;
+- une application fermée en la balayant ne regarde plus, jusqu'à la prochaine ouverture ;
+- il faut « Actualiser en arrière-plan » dans les réglages, et être à la maison ou relié par le VPN.
+
+L'application le dit au moment d'activer. Pour être prévenu à l'heure, la page `/home/` ajoutée à l'écran d'accueil est plus sûre : ses messages passent par le service d'Apple, chiffrés de la box au téléphone. Pour une panne de la box, préférez ntfy ou Discord (`sudo box alerts on --to ADRESSE`).
+
+Le réveil par iOS **n'a pas été essayé** : le simulateur ne le permet pas. Seule l'application ouverte l'a été.
+
 ## Essayer
 
 Il faut un Mac avec Xcode 26. `node ios/ci/box.mjs /tmp/box` lance une box d'essai au foyer inventé (OpenSSL 3.4 ou plus récent), puis `TEST_RUNNER_BOX_FOLDER=/tmp/box xcodebuild test -project ios/Hearthold.xcodeproj -scheme Hearthold -destination …`. La CI fait de même (`.github/workflows/ios.yml`) et garde les images de l'écran.

@@ -36,7 +36,7 @@ make('old-root', null, CA, ...PAST);
 
 const chain = (name, mid) => ({ key: fs.readFileSync(file(`${name}.key`)), cert: fs.readFileSync(file(`${name}.crt`)) + fs.readFileSync(file(`${mid}.crt`)) });
 const cfg = loadConfig({ demo: true }), state = file('state'), app = buildApp(cfg, { log: () => {} }), devices = new Devices(state);
-const home = createHome({ home: { ...cfg.home, state_dir: state }, principals: app.principals, policy: cfg.policy, audit: app.audit, log: console.error });
+const home = createHome({ home: { ...cfg.home, state_dir: state, notifications: true, notifications_at: '00:00' }, principals: app.principals, policy: cfg.policy, audit: app.audit, log: console.error });
 const serve = (req, res) => { console.log(req.socket.localPort, req.method, req.url); home(req, res, new URL(req.url, 'http://localhost')).catch((e) => { console.error(e); res.destroy(); }); };
 https.createServer(chain('good', 'box-mid'), serve).listen(8444);
 https.createServer(chain('stranger', 'other-mid'), serve).listen(8445);

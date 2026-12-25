@@ -8,8 +8,9 @@ struct HeartholdApp: App {
     @State private var attempt = 0
 
     init() {
+        Notices.prepare()
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-forget") { Box.forget() }   // tests
+        if ProcessInfo.processInfo.arguments.contains("-forget") { Box.forget(); Notices.stop() }   // tests
         #endif
         _box = State(initialValue: Box.load())
     }
@@ -27,7 +28,7 @@ struct HeartholdApp: App {
                         Button("Connect again with a new code", action: forget)
                     }
                 } else {
-                    HomePage(box: box, failed: { problem = $0 }, left: forget).id(attempt).ignoresSafeArea(edges: .bottom)
+                    HomeScreen(box: box, failed: { problem = $0 }, left: forget).id(attempt)
                 }
             } else {
                 PairView { link in
@@ -35,12 +36,14 @@ struct HeartholdApp: App {
                     let store = WKWebsiteDataStore.default()
                     await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
                     for c in cookies { await store.httpCookieStore.setCookie(c) }
+                    Notices.stop()   // another connection: to be asked for again
                     new.save()
                     box = new
                 }
             }
         }
+        .backgroundTask(.appRefresh(Notices.task)) { await Notices.wake() }
     }
 
-    private func forget() { Box.forget(); problem = nil; box = nil }
+    private func forget() { Notices.stop(); Box.forget(); problem = nil; box = nil }
 }

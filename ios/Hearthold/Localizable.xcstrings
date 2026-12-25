@@ -161,6 +161,116 @@
           }
         }
       }
+    },
+    "Notifications are on": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications sont activées"
+          }
+        }
+      }
+    },
+    "Turn off": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couper"
+          }
+        }
+      }
+    },
+    "Turn on again": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer de nouveau"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les réglages"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Allow notifications for Hearthold in the settings of the phone, then try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisez les notifications de Hearthold dans les réglages du téléphone, puis réessayez."
+          }
+        }
+      }
+    },
+    "The box did not answer. Nothing was changed.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La box n’a pas répondu. Rien n’a été changé."
+          }
+        }
+      }
+    },
+    "The phone refuses notifications": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le téléphone refuse les notifications"
+          }
+        }
+      }
+    },
+    "The iPhone decides when Hearthold may look: a message can come hours late, or only when you open the application. Do not close it by swiping it away: it would not look any more until you open it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C’est l’iPhone qui décide quand Hearthold peut regarder : un message peut arriver des heures plus tard, ou seulement quand vous ouvrez l’application. Ne la fermez pas en la balayant : elle ne regarderait plus jusqu’à ce que vous l’ouvriez."
+          }
+        }
+      }
+    },
+    "The iPhone does not let Hearthold look by itself (Settings → General → Background App Refresh). Messages will come only when you open the application.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’iPhone ne laisse pas Hearthold regarder tout seul (Réglages → Général → Actualiser en arrière-plan). Les messages n’arriveront que quand vous ouvrirez l’application."
+          }
+        }
+      }
     }
   }
 }
