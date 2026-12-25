@@ -1,0 +1,89 @@
+import Foundation
+
+enum PairError: Error { case notTheBox, codeRefused, unreachable }
+
+/// The box this phone is connected to. Its address and its authority change only by connecting again.
+struct Box: Codable, Equatable {
+    let origin: String
+    let host: String
+    let authority: Data?   // nil: a public domain, the authorities of the phone decide
+
+    var home: URL { URL(string: origin + "/home/")! }
+    static let cookie = "__Secure-hearthold_home"
+
+    // Nothing secret here: the key of this phone is the cookie, kept by WebKit.
+    static func load() -> Box? { UserDefaults.standard.data(forKey: "box").flatMap { try? JSONDecoder().decode(Box.self, from: $0) } }
+    func save() { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: "box") }
+    static func forget() { UserDefaults.standard.removeObject(forKey: "box") }
+
+    /// What to do with the certificate a server shows. For any other kind of question: what the system does.
+    func answer(_ challenge: URLAuthenticationChallenge) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        guard let authority, let trust = challenge.protectionSpace.serverTrust else { return (.performDefaultHandling, nil) }
+        guard challenge.protectionSpace.host.lowercased() == host, Trust.accepts(trust, host: host, authority: authority) else { return (.cancelAuthenticationChallenge, nil) }
+        return (.useCredential, URLCredential(trust: trust))
+    }
+
+    /// The code leaves the phone only once the box is recognised.
+    static func pair(_ link: Link) async throws -> (Box, [HTTPCookie]) {
+        var authority: Data?
+        if let print = link.fingerprint {
+            guard let file = try await download("https://\(link.host)/hearthold-box-root.crt"), let der = Trust.authority(file, fingerprint: print) else { throw PairError.notTheBox }
+            authority = der
+        }
+        let box = Box(origin: link.origin, host: link.host, authority: authority), guardian = Connection { box.answer($0) }
+        var r = URLRequest(url: box.home.appending(path: "pair"))
+        r.httpMethod = "POST"
+        r.httpBody = try JSONEncoder().encode(["code": link.code])
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue(box.origin, forHTTPHeaderField: "Origin")
+        r.setValue("Hearthold (iPhone)", forHTTPHeaderField: "User-Agent")
+        let session = guardian.session()
+        defer { session.invalidateAndCancel() }
+        let response: URLResponse
+        do { response = try await session.data(for: r).1 } catch { throw guardian.refused ? PairError.notTheBox : PairError.unreachable }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw PairError.codeRefused }
+        let cookies = HTTPCookie.cookies(withResponseHeaderFields: http.allHeaderFields as? [String: String] ?? [:], for: box.home).filter { $0.name == cookie }
+        guard !cookies.isEmpty else { throw PairError.codeRefused }
+        return (box, cookies)
+    }
+
+    /// The authority of the box, from a server not known yet: a public file, whose fingerprint decides. Nothing is sent this way.
+    private static func download(_ address: String) async throws -> Data? {
+        let session = Connection { c in c.protectionSpace.serverTrust.map { (.useCredential, URLCredential(trust: $0)) } ?? (.performDefaultHandling, nil) }.session()
+        defer { session.invalidateAndCancel() }
+        do {
+            let (bytes, response) = try await session.bytes(from: URL(string: address)!)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            var file = Data()
+            for try await b in bytes { file.append(b); if file.count > 16 << 10 { return nil } }
+            return file
+        } catch { throw PairError.unreachable }
+    }
+}
+
+/// Connections that keep nothing, follow no redirection, and show each certificate to `decide`.
+private final class Connection: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    typealias Answer = (URLSession.AuthChallengeDisposition, URLCredential?)
+    private let decide: @Sendable (URLAuthenticationChallenge) -> Answer
+    private let lock = NSLock()
+    private var said = false
+    var refused: Bool { lock.withLock { said } }
+
+    init(_ decide: @escaping @Sendable (URLAuthenticationChallenge) -> Answer) { self.decide = decide }
+
+    func session() -> URLSession {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpShouldSetCookies = false
+        c.httpCookieAcceptPolicy = .never
+        c.timeoutIntervalForRequest = 15
+        return URLSession(configuration: c, delegate: self, delegateQueue: nil)
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let (what, credential) = decide(challenge)
+        if what == .cancelAuthenticationChallenge { lock.withLock { said = true } }
+        completionHandler(what, credential)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}

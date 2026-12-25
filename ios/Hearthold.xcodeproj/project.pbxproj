@@ -1,0 +1,394 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		485400000000000000000001 /* prod Hearthold */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Hearthold.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		485400000000000000000002 /* dir Hearthold */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Hearthold;
+			sourceTree = "<group>";
+		};
+		485400000000000000000003 /* src Hearthold */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		485400000000000000000004 /* fw Hearthold */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		485400000000000000000005 /* res Hearthold */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		485400000000000000000007 /* target Hearthold */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 485400000000000000000006;
+			buildPhases = (
+				485400000000000000000003,
+				485400000000000000000004,
+				485400000000000000000005,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				485400000000000000000002,
+			);
+			name = Hearthold;
+			productName = Hearthold;
+			productReference = 485400000000000000000001;
+			productType = "com.apple.product-type.application";
+		};
+		485400000000000000000008 /* prod HeartholdTests */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = HeartholdTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		485400000000000000000009 /* dir HeartholdTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HeartholdTests;
+			sourceTree = "<group>";
+		};
+		48540000000000000000000A /* src HeartholdTests */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		48540000000000000000000B /* fw HeartholdTests */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		48540000000000000000000C /* res HeartholdTests */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		48540000000000000000000E /* proxy HeartholdTests */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 48540000000000000000000D;
+			proxyType = 1;
+			remoteGlobalIDString = 485400000000000000000007;
+			remoteInfo = Hearthold;
+		};
+		48540000000000000000000F /* dep HeartholdTests */ = {
+			isa = PBXTargetDependency;
+			target = 485400000000000000000007;
+			targetProxy = 48540000000000000000000E;
+		};
+		485400000000000000000011 /* target HeartholdTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 485400000000000000000010;
+			buildPhases = (
+				48540000000000000000000A,
+				48540000000000000000000B,
+				48540000000000000000000C,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				48540000000000000000000F,
+			);
+			fileSystemSynchronizedGroups = (
+				485400000000000000000009,
+			);
+			name = HeartholdTests;
+			productName = HeartholdTests;
+			productReference = 485400000000000000000008;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		485400000000000000000012 /* prod HeartholdUITests */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = HeartholdUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		485400000000000000000013 /* dir HeartholdUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HeartholdUITests;
+			sourceTree = "<group>";
+		};
+		485400000000000000000014 /* src HeartholdUITests */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		485400000000000000000015 /* fw HeartholdUITests */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		485400000000000000000016 /* res HeartholdUITests */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		485400000000000000000017 /* proxy HeartholdUITests */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 48540000000000000000000D;
+			proxyType = 1;
+			remoteGlobalIDString = 485400000000000000000007;
+			remoteInfo = Hearthold;
+		};
+		485400000000000000000018 /* dep HeartholdUITests */ = {
+			isa = PBXTargetDependency;
+			target = 485400000000000000000007;
+			targetProxy = 485400000000000000000017;
+		};
+		48540000000000000000001A /* target HeartholdUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 485400000000000000000019;
+			buildPhases = (
+				485400000000000000000014,
+				485400000000000000000015,
+				485400000000000000000016,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				485400000000000000000018,
+			);
+			fileSystemSynchronizedGroups = (
+				485400000000000000000013,
+			);
+			name = HeartholdUITests;
+			productName = HeartholdUITests;
+			productReference = 485400000000000000000012;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		48540000000000000000001B /* products */ = {
+			isa = PBXGroup;
+			children = (
+				485400000000000000000001,
+				485400000000000000000008,
+				485400000000000000000012,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		48540000000000000000001C /* main */ = {
+			isa = PBXGroup;
+			children = (
+				485400000000000000000002,
+				485400000000000000000009,
+				485400000000000000000013,
+				48540000000000000000001B,
+			);
+			sourceTree = "<group>";
+		};
+		48540000000000000000000D /* project */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = 48540000000000000000001D;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				fr,
+				Base,
+			);
+			mainGroup = 48540000000000000000001C;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 48540000000000000000001B;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				485400000000000000000007,
+				485400000000000000000011,
+				48540000000000000000001A,
+			);
+		};
+		48540000000000000000001E /* Debug project */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 0.1;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		48540000000000000000001F /* Release project */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 0.1;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		48540000000000000000001D /* configs project */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				48540000000000000000001E,
+				48540000000000000000001F,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		485400000000000000000020 /* Debug Hearthold */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Hearthold;
+				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code of the box, and to photograph a paper you add.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "To reach your box, which is on your home network.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				PRODUCT_BUNDLE_IDENTIFIER = org.hearthold.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		485400000000000000000021 /* Release Hearthold */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Hearthold;
+				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code of the box, and to photograph a paper you add.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "To reach your box, which is on your home network.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				PRODUCT_BUNDLE_IDENTIFIER = org.hearthold.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		485400000000000000000006 /* configs Hearthold */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				485400000000000000000020,
+				485400000000000000000021,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		485400000000000000000022 /* Debug HeartholdTests */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = org.hearthold.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Hearthold.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Hearthold";
+			};
+			name = Debug;
+		};
+		485400000000000000000023 /* Release HeartholdTests */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = org.hearthold.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Hearthold.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Hearthold";
+			};
+			name = Release;
+		};
+		485400000000000000000010 /* configs HeartholdTests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				485400000000000000000022,
+				485400000000000000000023,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		485400000000000000000024 /* Debug HeartholdUITests */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = org.hearthold.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Hearthold;
+			};
+			name = Debug;
+		};
+		485400000000000000000025 /* Release HeartholdUITests */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = org.hearthold.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Hearthold;
+			};
+			name = Release;
+		};
+		485400000000000000000019 /* configs HeartholdUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				485400000000000000000024,
+				485400000000000000000025,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 48540000000000000000000D;
+}
