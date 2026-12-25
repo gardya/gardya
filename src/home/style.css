@@ -140,4 +140,4 @@ textarea{flex:1;min-width:0;max-height:10rem;padding:.7rem .5rem .7rem 1rem;bord
 .pair{display:flex;gap:.5rem;margin-top:1rem}.pair button{flex:1}.second{min-height:3rem;padding:.6rem 1rem;border-radius:1rem;background:var(--wash);color:var(--main);font-weight:650}
 /* The keyboard is open: the room goes to the conversation. */
 @media (max-width:55.99rem){body:has(textarea:focus) nav{display:none}body:has(textarea:focus) .composer{bottom:calc(.6rem + env(safe-area-inset-bottom))}}
-a.primary{display:grid;place-items:center;text-decoration:none}
+a.primary,a.quiet{display:grid;place-items:center;text-decoration:none}

@@ -1,5 +1,5 @@
 // The household's screen: four tabs drawn from one answer of the box (« data »). Nothing is kept on the phone.
-import { capital, day, daysTo, el, fr, icon, money, plus, text } from './ui.mjs';
+import { capital, day, daysTo, el, fr, icon, inApp, money, plus, text } from './ui.mjs';
 document.documentElement.lang = fr ? 'fr' : 'en';
 const ua = navigator.userAgent, apple = /iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 document.documentElement.dataset.os = apple ? 'apple' : /Android/.test(ua) ? 'android' : 'other';
@@ -9,7 +9,7 @@ const T = fr ? {
   free: 'Rien de prévu aujourd\'hui.', nothing: 'Rien de prévu ces 7 prochains jours.', tasks: 'À faire', late: 'En retard', soon: 'Dans les 7 jours', later: 'Plus tard', none: 'Aucune échéance dans les 30 jours.', pay: 'À payer d\'ici 30 jours', payments: (n) => `${n} paiement${n > 1 ? 's' : ''} d'abonnement`,
   secret: 'Papier confidentiel', busy: 'Occupé', all: 'Journée', end: 'Fin d\'abonnement', payment: 'Abonnement', budget: 'Budget du mois', spent: 'dépensés', received: (m) => `sur ${m} reçus`, over: 'Budgets dépassés', asof: 'Chiffres au', links: 'Applications', device: 'Cet appareil',
   down: 'Indisponible pour le moment.', away: 'La box est injoignable', offline: 'Êtes-vous sur le Wi-Fi de la maison ?', retry: 'Réessayer',
-  pair: 'Bienvenue à la maison', how: 'Tapez le code affiché par la box pour relier cet appareil.', keep: 'Pour garder Hearthold comme une appli, ajoutez d\'abord cette page à votre écran d\'accueil (menu du navigateur), puis ouvrez-la.', code: 'Code', go: 'Relier cet appareil',
+  pair: 'Bienvenue à la maison', how: 'Tapez le code affiché par la box pour relier cet appareil.', keep: 'Pour garder Hearthold comme une appli, ajoutez d\'abord cette page à votre écran d\'accueil (menu du navigateur), puis ouvrez-la.', code: 'Code', go: 'Relier cet appareil', other: 'Scanner le QR code d\'une box',
   bad: 'Code refusé : il ne sert qu\'une fois et pendant 5 minutes. Demandez-en un nouveau sur la box.', leave: 'Ne plus relier cet appareil', sure: 'Toucher encore pour confirmer', demo: 'Démonstration : ce foyer est inventé.', close: 'Fermer',
 } : {
   tabs: { home: 'Home', week: 'Calendar', due: 'Deadlines', more: 'House' }, nav: 'Screens', add: 'Add a paper', today: 'Today', tomorrow: 'Tomorrow',
@@ -17,7 +17,7 @@ const T = fr ? {
   free: 'Nothing planned today.', nothing: 'Nothing planned in the next 7 days.', tasks: 'To do', late: 'Late', soon: 'Within 7 days', later: 'Later', none: 'No deadline in the next 30 days.', pay: 'To pay within 30 days', payments: (n) => `${n} subscription payment${n > 1 ? 's' : ''}`,
   secret: 'Confidential paper', busy: 'Busy', all: 'All day', end: 'Subscription ends', payment: 'Subscription', budget: 'Budget this month', spent: 'spent', received: (m) => `of ${m} received`, over: 'Budgets exceeded', asof: 'Figures as of', links: 'Applications', device: 'This device',
   down: 'Not available for now.', away: 'The box cannot be reached', offline: 'Are you on the home Wi-Fi?', retry: 'Try again',
-  pair: 'Welcome home', how: 'Type the code shown by the box to connect this device.', keep: 'To keep Hearthold as an app, first add this page to your home screen (browser menu), then open it.', code: 'Code', go: 'Connect this device',
+  pair: 'Welcome home', how: 'Type the code shown by the box to connect this device.', keep: 'To keep Hearthold as an app, first add this page to your home screen (browser menu), then open it.', code: 'Code', go: 'Connect this device', other: 'Scan the QR code of a box',
   bad: 'Code refused: it works once, for 5 minutes. Ask the box for a new one.', leave: 'Disconnect this device', sure: 'Tap again to confirm', demo: 'Demonstration: this household is invented.', close: 'Close',
 };
 const { askBar, askView, forget, title: askTitle } = await import('./ask.mjs');
@@ -159,7 +159,9 @@ function pair(message) {
     e.preventDefault(); go.disabled = true;
     try { const r = await post('pair', { code: input.value }); history.replaceState(null, '', location.pathname); if (r.ok) load(); else pair(T.bad); } catch { offline(); }
   });
-  alone(text('h1', '', T.pair), text('p', 'soft', T.how), form, matchMedia('(display-mode: standalone)').matches ? null : text('p', 'soft small', T.keep));
+  alone(text('h1', '', T.pair), text('p', 'soft', T.how), form,
+    // In the Hearthold application there is nothing to add to a home screen; it catches this address to connect to another box.
+    inApp ? el('a', { className: 'quiet', href: 'app/pair', textContent: T.other }) : matchMedia('(display-mode: standalone)').matches ? null : text('p', 'soft small', T.keep));
 }
 async function load() {
   if (document.querySelector('.camera')) return; // pages being photographed

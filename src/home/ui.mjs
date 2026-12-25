@@ -1,6 +1,8 @@
 // Building blocks of the screen: elements, icons (drawn here, no font and no file to fetch), dates.
 // Titles of papers and events come from outside: textContent only, never HTML.
 export const fr = (navigator.language || 'fr').toLowerCase().startsWith('fr');
+/** Shown by the Hearthold application, which catches a few addresses (app/…). */
+export const inApp = / HeartholdApp\//.test(navigator.userAgent);
 export const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.flat().filter((k) => k != null)); return e; };
 export const text = (tag, className, textContent) => el(tag, { className, textContent });
 

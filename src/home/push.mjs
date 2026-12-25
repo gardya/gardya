@@ -1,5 +1,5 @@
 // Notifications of this phone: turned on by a tap, tried at once, turned off as easily.
-import { el, fr, text } from './ui.mjs';
+import { el, fr, inApp, text } from './ui.mjs';
 const T = fr ? {
   title: 'Notifications', why: 'Une échéance approche ? Ce téléphone vous le dit, une fois, sans ouvrir l\'appli.', on: 'Activer sur cet appareil', isOn: (h) => `Activées. Un message au plus par jour, vers ${h}.`, off: 'Couper', change: 'Modifier', test: 'Envoyer un essai',
   sent: 'Essai envoyé : il arrive dans un instant.', failed: 'L\'envoi n\'a pas marché. La box a-t-elle Internet ?', denied: 'Le téléphone les refuse : autorisez les notifications pour cette page dans ses réglages.',
@@ -32,7 +32,7 @@ async function turnOff() {
 
 export function pushSection(push, refresh) {
   // In the Hearthold application, the application itself asks the phone: it catches this address.
-  if (/ HeartholdApp\//.test(navigator.userAgent)) return el('section', {}, text('h2', '', T.title), el('div', { className: 'panel' }, text('p', '', push.on ? T.isOn(push.at) : T.why), el('a', { className: 'primary', href: 'app/notifications', textContent: push.on ? T.change : T.on })));
+  if (inApp) return el('section', {}, text('h2', '', T.title), el('div', { className: 'panel' }, text('p', '', push.on ? T.isOn(push.at) : T.why), el('a', { className: 'primary', href: 'app/notifications', textContent: push.on ? T.change : T.on })));
   const said = el('p', { className: 'why', hidden: true });
   said.setAttribute('role', 'status');
   const say = (t) => { said.textContent = t; said.hidden = !t; };
