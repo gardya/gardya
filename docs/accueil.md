@@ -2,7 +2,7 @@
 
 [English version](accueil.en.md)
 
-Une page pour le téléphone, à l'adresse `/home/` de Hearthold : les rendez-vous des 7 prochains jours, les tâches, les échéances des 30 jours et des liens vers vos applications. Aucune IA n'intervient, et rien ne peut y être modifié. Éteint par défaut.
+Une page pour le téléphone, à l'adresse `/home/` de Hearthold : les rendez-vous des 7 prochains jours, les tâches, les échéances des 30 jours et des liens vers vos applications. Aucune IA n'intervient, sauf si vous allumez l'assistant, et rien ne peut y être modifié. Éteint par défaut.
 
 ```json
 "home": {
@@ -32,6 +32,25 @@ Une page pour le téléphone, à l'adresse `/home/` de Hearthold : les rendez-vo
 - Le téléphone n'apprend que l'état de ses propres envois. Un membre ne sait pas si quelqu'un d'autre avait déjà ajouté le même papier.
 - Avec des membres, un papier qui vient d'arriver n'est attribué à personne : il leur reste caché tant que vous ne l'avez pas classé ([membres.md](membres.md)).
 - Dans Paperless, un papier ajouté par l'API appartient au compte qui l'envoie : le compte de lecture ne le voit pas. Créez un workflow Paperless (déclencheur « début de la consommation ») qui retire ce propriétaire. **Un papier sans propriétaire est visible de tous les comptes Paperless qui ont le droit de voir les documents**, jusqu'à ce que vous lui en donniez un.
+
+## Poser une question à la maison (assistant)
+
+`"assistant": true` ajoute un champ « Posez une question à la maison ». C'est éteint par défaut, et Hearthold n'impose aucun modèle :
+
+```json
+"llm": { "url": "http://ollama:11434/v1", "model": "le-modèle-choisi", "at_home": true },
+"home": { "enabled": true, "assistant": true, "assistant_tokens_per_day": 150000 }
+```
+
+La clé éventuelle va dans `HEARTHOLD_LLM_KEY`. Le modèle doit savoir appeler des outils.
+
+- **Ce qui part vers le modèle** : la question, et ce que les outils ont trouvé, après les [règles de confidentialité](confidentialite.md) et le cloisonnement par membre. Les papiers confidentiels ne partent pas ; IBAN et numéros longs sont masqués, même tapés dans la question.
+- **`at_home: true`** affiche « rien ne sort de la maison ». Ne le mettez que si le modèle tourne vraiment chez vous : une passerelle locale peut tout transmettre à un service extérieur, et Hearthold ne peut pas le savoir.
+- **Service extérieur** : lisez ses conditions (entraînement sur vos données, conservation, pays) avant de le choisir.
+- **Lecture seule** : l'assistant n'a aucun outil qui écrit, même si les rappels sont permis à une autre IA. Le budget ne lui est ouvert que si l'écran le montre (`"budget": true`, téléphones du foyer).
+- **Pas de facture surprise** : la limite du jour vaut pour tout le foyer et tient après un redémarrage. En plus, 30 questions par heure et par téléphone.
+- Sous chaque réponse : les papiers montrés à l'IA. La conversation n'est gardée ni sur le téléphone ni sur la box ; le journal d'audit note les outils appelés, avec leurs mots de recherche.
+- Une IA peut se tromper : ouvrez le papier avant de payer ou de signer.
 
 ## Relier un téléphone
 

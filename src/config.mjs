@@ -8,7 +8,7 @@ import { parseHome } from './home.mjs';
 import { parseTriage } from './triage.mjs';
 import { parseNotify, checkNotifyUrl } from './notify.mjs';
 import { parseDossiers } from './dossier.mjs';
-import { checkLlmUrl } from './llm.mjs';
+import { checkLlmUrl, isLocalHost } from './llm.mjs';
 import { parsePdf } from './pdf.mjs';
 
 const DEFAULTS = {
@@ -28,7 +28,7 @@ const DEFAULTS = {
   notify: {}, //      deadline notifications (hearthold notify), see docs/notifications.en.md
   dossiers: {}, //    lists of papers for hearthold dossier, see docs/dossier.en.md
   pdf: null, //       { url } of Gotenberg: hearthold dossier --recipient, all the papers in one stamped PDF
-  llm: null, //       { url, model, timeout_s? }: any OpenAI-compatible API, for the triage and the assistant of the home screen
+  llm: null, //       { url, model, timeout_s?, at_home? }: any OpenAI-compatible API, for the triage and the assistant of the home screen
 };
 
 /** Read a secret from NAME or from the file named by NAME_FILE (Docker secrets). */
@@ -80,6 +80,8 @@ export function loadConfig({ file, demo = false, env = process.env } = {}) {
     const { warning } = checkLlmUrl(cfg.llm.url, { hasKey: !!cfg.llm.key });
     if (warning) cfg.warnings.push(warning);
     cfg.llm.timeout_s ??= 30;
+    if (![undefined, true, false].includes(cfg.llm.at_home)) throw new Error('llm.at_home: true or false');
+    if (cfg.llm.at_home && !isLocalHost(new URL(cfg.llm.url).hostname)) throw new Error('llm.at_home: true, but llm.url is not at home');
     if (!(Number.isInteger(cfg.llm.timeout_s) && cfg.llm.timeout_s >= 5 && cfg.llm.timeout_s <= 600)) throw new Error('llm.timeout_s: integer in 5..600');
   }
   cfg.triage.state_dir = path.resolve(base, cfg.triage.state_dir);

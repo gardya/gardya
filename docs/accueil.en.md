@@ -2,7 +2,7 @@
 
 [Version française](accueil.md)
 
-One page for the phone, at `/home/` of Hearthold: the appointments of the next 7 days, the tasks, the deadlines of the next 30 days and links to your apps. There is no AI in it. Off by default.
+One page for the phone, at `/home/` of Hearthold: the appointments of the next 7 days, the tasks, the deadlines of the next 30 days and links to your apps. There is no AI in it unless you turn the assistant on. Off by default.
 
 ## On the box
 
@@ -44,6 +44,25 @@ The code works **once, for 5 minutes**; five wrong tries cancel it. To keep Hear
 - PDF, JPEG, PNG, WebP and TIFF, 30 MB at most, 60 per hour and per phone. Hearthold keeps no copy on its disk.
 - Nothing leaves from "Share" until you press "Send".
 - In Paperless, a paper added through the API belongs to the account that sends it, so the reading account does not see it. Create a Paperless workflow (trigger: consumption started) that removes this owner. **A paper without an owner is visible to every Paperless account that may view documents**, until you give it one.
+
+## Asking the house a question (assistant)
+
+`"assistant": true` adds a field, "Ask the house a question". It is off by default, and Hearthold imposes no model:
+
+```json
+"llm": { "url": "http://ollama:11434/v1", "model": "the-model-you-chose", "at_home": true },
+"home": { "enabled": true, "assistant": true, "assistant_tokens_per_day": 150000 }
+```
+
+The key, if any, goes in `HEARTHOLD_LLM_KEY`. The model must be able to call tools.
+
+- **What goes to the model**: the question, and what the tools found, after the [privacy rules](confidentialite.en.md) and the narrowing by member. Confidential papers do not go; bank account and long numbers are masked, even when typed in the question.
+- **`at_home: true`** shows "nothing leaves the house". Set it only when the model really runs at home: a local gateway may pass everything on to an outside service, and Hearthold cannot know.
+- **Outside service**: read its terms (training on your data, retention, country) before choosing it.
+- **Read-only**: the assistant has no tool that writes, even when another AI may add reminders. It sees the budget only when the screen shows it (`"budget": true`, phones of the household).
+- **No surprise bill**: the limit of the day covers the whole household and survives a restart. On top of it, 30 questions an hour for each phone.
+- Under each answer: the papers shown to the AI. The conversation is kept neither on the phone nor on the box; the audit log records the tools called, with their search words.
+- An AI can be wrong: open the paper before paying or signing.
 
 ## What is protected
 

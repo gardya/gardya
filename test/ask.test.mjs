@@ -95,5 +95,10 @@ test('config: the assistant needs a model, chosen by the household', () => {
   const f = path.join(temp(), 'c.json'), load = (c) => { fs.writeFileSync(f, JSON.stringify(c)); return loadConfig({ file: f, env: {} }); };
   assert.throws(() => load({ home: { enabled: true, assistant: true } }), /home\.assistant needs llm\.url/);
   assert.equal(load({ wallos: { db: 'wallos.db' }, home: { enabled: true, assistant: true }, llm: { url: 'http://ollama:11434/v1', model: 'm' } }).llm.timeout_s, 30);
+  const llm = { url: 'http://ollama:11434/v1', model: 'm' }, home = { enabled: true, assistant: true }, wallos = { db: 'wallos.db' };
+  assert.equal(load({ wallos, home, llm }).llm.at_home, undefined, 'a local address alone does not mean that nothing leaves');
+  assert.equal(load({ wallos, home, llm: { ...llm, at_home: true } }).llm.at_home, true);
+  assert.throws(() => load({ wallos, home, llm: { url: 'https://ia.example/v1', model: 'm', at_home: true } }), /not at home/);
+  assert.deepEqual(createAssistant({ llm: {}, url: llm.url, policy: cfg.policy, stateDir: temp(), tokensPerDay: 1 }).where, { host: 'ollama', local: false });
   assert.throws(() => parseHome({ assistant_tokens_per_day: 5 }), /assistant_tokens_per_day/);
 });

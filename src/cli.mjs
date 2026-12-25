@@ -261,7 +261,7 @@ async function main(argv) {
     if (!t) { log(`member ${p.id}: no ${ENV_PREFIX}TOKEN${envSuffix(p.id)}, not served over HTTP`); continue; }
     members.push({ id: p.id, server: p.server, sources: p.sources, token: t, calendarToken: secret('CALENDAR_TOKEN' + envSuffix(p.id)) || null });
   }
-  const srv = createHttpServer({ server, token, calendarToken, sources, members, home: cfg.home.enabled ? createHome({ home: cfg.home, principals, policy: cfg.policy, audit, log, demo, englishOnly: demo ? false : cfg.immich?.english_only ?? true, llm: cfg.home.assistant && !demo ? new Llm(cfg.llm) : null, llmUrl: cfg.llm?.url, depositTo: cfg.home.deposit && !demo ? { url: cfg.paperless.url, token: secret('PAPERLESS_DEPOSIT_TOKEN') } : null }) : null, cfg, log });
+  const srv = createHttpServer({ server, token, calendarToken, sources, members, home: cfg.home.enabled ? createHome({ home: cfg.home, principals, policy: cfg.policy, audit, log, demo, englishOnly: demo ? false : cfg.immich?.english_only ?? true, llm: cfg.home.assistant && !demo ? new Llm(cfg.llm) : null, llmUrl: cfg.llm?.url, llmAtHome: cfg.llm?.at_home === true, depositTo: cfg.home.deposit && !demo ? { url: cfg.paperless.url, token: secret('PAPERLESS_DEPOSIT_TOKEN') } : null }) : null, cfg, log });
   srv.listen(cfg.http.port, cfg.http.host, () => {
     log(`${VERSION} ready on http://${cfg.http.host}:${cfg.http.port}/mcp${demo ? ' (demo household)' : ''}`);
     if (demo && cfg.home.enabled) log(`open this in a browser: http://127.0.0.1:${cfg.http.port}/home/`);

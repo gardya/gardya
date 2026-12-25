@@ -116,11 +116,11 @@ function parts(e) {
 
 /** `principals`: the household (id null) and each member of the configuration, with their own sources. `demo`: the household is
  *  invented, the screen opens to anyone, without a code or a cookie. */
-export function createHome({ home, principals, policy, audit, demo = false, depositTo = null, llm = null, llmUrl = null, englishOnly = true, log = () => {}, fetchImpl }) {
+export function createHome({ home, principals, policy, audit, demo = false, depositTo = null, llm = null, llmUrl = null, llmAtHome = false, englishOnly = true, log = () => {}, fetchImpl }) {
   const devices = new Devices(home.state_dir);
   const files = Object.fromEntries(Object.entries(FILES).map(([k, [f, type]]) => [k, { type, body: fs.readFileSync(new URL(`./home/${f}`, import.meta.url)) }]));
   const deposit = home.deposit && depositTo ? createDeposit({ ...depositTo, audit: audit.forClient('home'), log, fetchImpl }) : null;
-  const assistant = home.assistant && (llm || demo) ? createAssistant({ llm: demo ? new FakeChat() : llm, url: demo ? null : llmUrl, policy, stateDir: home.state_dir, tokensPerDay: home.assistant_tokens_per_day, log }) : null;
+  const assistant = home.assistant && (llm || demo) ? createAssistant({ llm: demo ? new FakeChat() : llm, url: demo ? null : llmUrl, atHome: llmAtHome, policy, stateDir: home.state_dir, tokensPerDay: home.assistant_tokens_per_day, log }) : null;
   if (deposit) { // « Share » of Android offers Hearthold only where papers can be added
     const m = files['manifest.webmanifest'];
     m.body = JSON.stringify({ ...JSON.parse(m.body), share_target: { action: '/home/share', method: 'POST', enctype: 'multipart/form-data', params: { files: [{ name: 'files', accept: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/tiff'] }] } } });

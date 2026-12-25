@@ -4,6 +4,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [S
 
 ## [Unreleased]
 
+### Ajouté
+
+- Écran du foyer redessiné : quatre onglets (accueil, agenda, échéances, maison), la prochaine échéance en grand, les montants, une allure Android ou iPhone, et une vraie mise en page sur ordinateur.
+- Assistant dans l'écran du foyer, éteint par défaut : poser une question depuis le téléphone, avec les papiers montrés à l'IA sous la réponse, une limite par jour et aucun droit d'écriture.
+
 ## [0.12.1-alpha.1] - 2026-12-24
 
 **Une installation coupée reprend toute seule avec la même commande.** C'est une version d'essai : gardez une autre copie de ce qui compte.
