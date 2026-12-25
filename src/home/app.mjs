@@ -20,6 +20,7 @@ const T = fr ? {
   pair: 'Welcome home', how: 'Type the code shown by the box to connect this device.', keep: 'To keep Hearthold as an app, first add this page to your home screen (browser menu), then open it.', code: 'Code', go: 'Connect this device',
   bad: 'Code refused: it works once, for 5 minutes. Ask the box for a new one.', leave: 'Disconnect this device', sure: 'Tap again to confirm', demo: 'Demonstration: this household is invented.', close: 'Close',
 };
+const { askBar, askView, forget, title: askTitle } = await import('./ask.mjs');
 const { depositSection, dropShared } = await import('./deposit.mjs'); // after the language is known
 const main = document.getElementById('main'), nav = document.getElementById('nav');
 const post = (name, body = {}) => fetch(name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -59,7 +60,7 @@ function ribbon(d, all) {
 // ---------------------------------------------------------------- the four screens
 const SCREENS = {
   home(d) {
-    const out = [], all = dues(d), late = all.filter(isLate), next = all.find((e) => !isLate(e));
+    const out = d.assistant ? [askBar()] : [], all = dues(d), late = all.filter(isLate), next = all.find((e) => !isLate(e));
     if (d.deadlines === null) out.push(section(T.next, empty(T.down)));
     else if (d.deadlines) {
       const big = next && (next.days <= 1 ? text('span', 'word', next.days ? T.tomorrow : T.today) : el('span', { className: 'count' }, text('b', '', String(next.days)), text('span', '', T.inDays(next.days))));
@@ -75,6 +76,7 @@ const SCREENS = {
     if (d.tasks?.length) out.push(section(T.tasks, list(d.tasks.map((t) => taskRow(t, d.today)))));
     return out;
   },
+  ask: (d) => (d.assistant ? askView(d) : []),
   week(d) {
     if (!d.events) return [empty(d.events === null ? T.down : T.nothing)];
     const map = days(d);
@@ -119,11 +121,11 @@ const tab = () => (Object.hasOwn(SCREENS, location.hash.slice(2)) && location.ha
 const ICON = { home: 'home', week: 'calendar', due: 'due', more: 'more' };
 function draw(moved) {
   if (!data) return;
-  const t = tab(), d = data, late = dues(d).filter(isLate).length;
+  const t = tab() === 'ask' && !data.assistant ? 'home' : tab(), d = data, late = dues(d).filter(isLate).length;
   const paint = () => {
     main.className = `on-${t}`;
-    main.replaceChildren(el('header', {}, text('p', 'eyebrow', t === 'home' ? capital(day(d.today, { weekday: 'long' })) : 'Hearthold'), text('h1', '', t === 'home' ? day(d.today, { day: 'numeric', month: 'long' }) : T.tabs[t])), ...SCREENS[t](d).filter(Boolean));
-    const tabs = Object.keys(SCREENS).map((k) => { const a = el('a', { href: `#/${k}`, className: 'tab' }, el('span', { className: 'pill' }, icon(ICON[k]), k === 'due' && late ? text('i', 'badge', String(late)) : null), text('span', '', T.tabs[k])); if (k === t) a.setAttribute('aria-current', 'page'); return a; });
+    main.replaceChildren(el('header', {}, text('p', 'eyebrow', t === 'home' ? capital(day(d.today, { weekday: 'long' })) : 'Hearthold'), text('h1', '', t === 'home' ? day(d.today, { day: 'numeric', month: 'long' }) : T.tabs[t] || askTitle)), ...SCREENS[t](d).filter(Boolean));
+    const tabs = Object.keys(ICON).map((k) => { const a = el('a', { href: `#/${k}`, className: 'tab' }, el('span', { className: 'pill' }, icon(ICON[k]), k === 'due' && late ? text('i', 'badge', String(late)) : null), text('span', '', T.tabs[k])); if (k === t) a.setAttribute('aria-current', 'page'); return a; });
     if (d.deposit) { const add = button('add', () => sheet.showModal(), icon('add')); add.setAttribute('aria-label', T.add); tabs.splice(2, 0, add); }
     nav.replaceChildren(...tabs); nav.hidden = false; nav.setAttribute('aria-label', T.nav);
   };
@@ -142,7 +144,7 @@ function deposit(d) {
   document.body.append(sheet);
 }
 /** A page without tabs: the connection, or a box out of reach. */
-function alone(...kids) { data = null; sheet?.close(); nav.hidden = true; main.className = 'alone'; main.replaceChildren(el('img', { src: 'icon-180.png', alt: '', width: 72, height: 72 }), ...kids.filter(Boolean)); }
+function alone(...kids) { data = null; forget(); sheet?.close(); nav.hidden = true; main.className = 'alone'; main.replaceChildren(el('img', { src: 'icon-180.png', alt: '', width: 72, height: 72 }), ...kids.filter(Boolean)); }
 const offline = () => alone(text('h1', '', T.away), text('p', 'soft', T.offline), button('primary', load, T.retry));
 function pair(message) {
   // After the #, the code of the link reaches no server and no log; it is used only when the button is pressed.

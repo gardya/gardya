@@ -32,7 +32,7 @@ const connect = async (member) => cookieOf(await pair(devices.newCode(member)));
 test('home: the page is open, holds no data and allows nothing foreign', async () => {
   const r = await fetch(base + '/home', { redirect: 'manual' });
   assert.equal(r.status, 308); assert.equal(r.headers.get('location'), '/home/');
-  for (const f of ['', 'app.mjs', 'sw.mjs', 'style.css', 'ui.mjs', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png']) assert.equal((await fetch(`${base}/home/${f}`)).status, 200, f);
+  for (const f of ['', 'app.mjs', 'sw.mjs', 'style.css', 'ask.mjs', 'ui.mjs', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png']) assert.equal((await fetch(`${base}/home/${f}`)).status, 200, f);
   const page = await fetch(base + '/home/');
   assert.match(page.headers.get('content-security-policy'), /^default-src 'none'; script-src 'self';/);
   assert.doesNotMatch(page.headers.get('content-security-policy'), /unsafe/);

@@ -41,31 +41,46 @@ export class Llm {
     this.jsonMode = true;
   }
 
-  /** One chat completion that must answer a JSON object. Returns { json, usage: { input, output } | null }. */
-  async complete(messages, { max_tokens = 300 } = {}) {
+  /** One request, tried again once after a time-out, a network error or a 5xx. Returns { status: 400 } or { answer }. */
+  async post(body) {
     let retried = false;
     for (;;) {
       let r;
       try {
-        const body = { model: this.model, messages, temperature: 0, max_tokens, ...(this.jsonMode ? { response_format: { type: 'json_object' } } : {}) };
         r = await this.fetch(this.url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(this.timeout),
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(this.key ? { Authorization: 'Bearer ' + this.key } : {}) }, body: JSON.stringify(body) });
       } catch (e) {
-        if (!retried) { retried = true; continue; } // time-out or network error: one more try
+        if (!retried) { retried = true; continue; }
         throw new Error(`model unreachable: ${e.name === 'TimeoutError' ? 'timed out' : e.message}`);
       }
       if ([401, 403, 429].includes(r.status)) {
         throw new LlmRefused(r.status === 429 ? 'the model provider says the quota or the rate limit is reached (HTTP 429): stopped, nothing retried'
           : `the model provider refused the key (HTTP ${r.status}): check HEARTHOLD_LLM_KEY and its rights; stopped, nothing retried`);
       }
-      if (r.status === 400 && this.jsonMode) { this.jsonMode = false; continue; } // provider without response_format
+      if (r.status === 400) return { status: 400 };
       if (r.status >= 500) { if (!retried) { retried = true; continue; } throw new Error(`model provider error (HTTP ${r.status})`); }
       if (!r.ok) throw new Error(`model provider: HTTP ${r.status}`);
-      const j = await r.json();
-      const text = j?.choices?.[0]?.message?.content ?? '';
-      const u = j?.usage;
-      return { json: parseJson(text), usage: u && Number.isFinite(u.prompt_tokens) ? { input: u.prompt_tokens, output: u.completion_tokens || 0 } : null };
+      const j = await r.json(), u = j?.usage;
+      return { answer: j?.choices?.[0]?.message ?? {}, usage: u && Number.isFinite(u.prompt_tokens) ? { input: u.prompt_tokens, output: u.completion_tokens || 0 } : null };
     }
+  }
+
+  /** One chat completion that must answer a JSON object. Returns { json, usage: { input, output } | null }. */
+  async complete(messages, { max_tokens = 300 } = {}) {
+    for (;;) {
+      const r = await this.post({ model: this.model, messages, temperature: 0, max_tokens, ...(this.jsonMode ? { response_format: { type: 'json_object' } } : {}) });
+      if (r.status === 400 && this.jsonMode) { this.jsonMode = false; continue; } // provider without response_format
+      if (r.status) throw new Error(`model provider: HTTP ${r.status}`);
+      return { json: parseJson(r.answer.content ?? ''), usage: r.usage };
+    }
+  }
+
+  /** One turn of a conversation with tools. Returns { text, calls, usage }. */
+  async chat(messages, tools = [], { max_tokens = 1500 } = {}) {
+    const r = await this.post({ model: this.model, messages, max_tokens, ...(tools.length ? { tools } : {}) });
+    if (r.status) throw new Error(`model provider: HTTP ${r.status} (does this model accept tools?)`);
+    const calls = Array.isArray(r.answer.tool_calls) ? r.answer.tool_calls.filter((c) => c?.id && c.function?.name).map((c) => ({ id: c.id, type: 'function', function: { name: c.function.name, arguments: c.function.arguments } })) : [];
+    return { text: typeof r.answer.content === 'string' ? r.answer.content.trim() : '', calls, usage: r.usage };
   }
 }
 

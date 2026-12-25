@@ -1,5 +1,5 @@
 // Keeps the empty page only, to open without the network. Never /home/data: nothing of the household stays on the phone.
-const CACHE = 'hearthold-home-3', SHELL = ['./', 'app.mjs', 'deposit.mjs', 'ui.mjs', 'style.css', 'manifest.webmanifest', 'icon-180.png'];
+const CACHE = 'hearthold-home-3', SHELL = ['./', 'app.mjs', 'deposit.mjs', 'ask.mjs', 'ui.mjs', 'style.css', 'manifest.webmanifest', 'icon-180.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith('hearthold-home-') && n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
 /** « Share » of Android: kept here for the page, which sends them itself. The server never takes a file from another site. */
