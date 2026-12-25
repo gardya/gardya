@@ -25,11 +25,18 @@ final class ByAsync: Base, URLSessionTaskDelegate, @unchecked Sendable {
 let text = try String(contentsOfFile: CommandLine.arguments[1] + "/link.txt", encoding: .utf8), link = Link(text)!
 let url = URL(string: "https://\(link.host)/hearthold-box-root.crt")!
 for d in [BySession(), ByTask(), ByAsync()] as [Base & URLSessionTaskDelegate] {
-    for way in ["data", "bytes"] {
+    for way in ["data", "bytes", "data, delegate of the task", "completion"] {
         d.asked = 0
         let s = URLSession(configuration: .ephemeral, delegate: d, delegateQueue: nil)
         var said = "ok"
-        do { if way == "data" { _ = try await s.data(from: url) } else { _ = try await s.bytes(from: url) } } catch { said = "failed \((error as NSError).code)" }
+        do {
+            switch way {
+            case "data": _ = try await s.data(from: url)
+            case "bytes": _ = try await s.bytes(from: url)
+            case "completion": try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in s.dataTask(with: url) { _, _, e in if let e { c.resume(throwing: e) } else { c.resume() } }.resume() }
+            default: _ = try await s.data(from: url, delegate: d)
+            }
+        } catch { said = "failed \((error as NSError).code)" }
         print("probe \(type(of: d)) \(way): \(said), asked \(d.asked)")
         s.invalidateAndCancel()
     }
